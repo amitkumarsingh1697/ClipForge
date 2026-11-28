@@ -1008,7 +1008,7 @@ $("statsBtn").onclick = async () => {
   setMsg($("earnMsg"), "Reading views…");
   try {
     const r = await api("/api/stats/refresh", { method: "POST" });
-    setMsg($("earnMsg"), `${r.clips} published clips · ${nf(r.views)} views · ~$${r.earnings_est.toFixed(2)}` + (r.errors.length ? ` · ${r.errors.join("; ")}` : ""), r.errors.length ? "err" : "good");
+    setMsg($("earnMsg"), `${r.clips} published clips · ${nf(r.views)} views · ~$${r.earnings_est.toFixed(2)}` + (r.learning ? ` · ${r.learning}` : "") + (r.errors.length ? ` · ${r.errors.join("; ")}` : ""), r.errors.length ? "err" : "good");
     loadCampaigns(); refresh();
   } catch (e) { setMsg($("earnMsg"), e.message, "err"); }
 };

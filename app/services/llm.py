@@ -191,8 +191,14 @@ META_SYSTEM = (
     "PAYOFF_SECOND: the second (from the markers) where the funniest, most shocking or most satisfying moment "
     "happens, or null if you can't tell.\n"
     "VIRALITY: your honest 0-100 estimate of how this clip would perform on its own.\n"
-    "Also 2 ALT_HOOKS and 2 ALT_TITLES in different styles (question, bold claim, emotion) for A/B tests.\n"
-    "Reply with JSON only: {\"hook\": str, \"title\": str, \"alt_hooks\": [str], \"alt_titles\": [str], "
+    "HOOKS: the hook in 3 styles for A/B tests, each 3-7 words: curiosity (a gap the clip closes, 'Wait for "
+    "what he says next'), question ('Would you survive this?'), bold_claim ('Worst driver in GTA history'). The "
+    "HOOK above is your favourite of the three.\n"
+    "COVER_TEXT: 2-4 words for the thumbnail, readable at a glance on a phone, different from the hook "
+    "('HE LOST IT', 'NO WAY 😱', '1 IN A MILLION'). COVER_WORD: the one word of it to colour yellow.\n"
+    "Also 2 ALT_TITLES in different styles (question, bold claim, emotion) for A/B tests.\n"
+    "Reply with JSON only: {\"hook\": str, \"hooks\": {\"curiosity\": str, \"question\": str, "
+    "\"bold_claim\": str}, \"cover_text\": str, \"cover_word\": str, \"title\": str, \"alt_titles\": [str], "
     "\"caption\": str, \"description\": str, \"search_phrases\": [str], \"hashtags\": [str], "
     "\"keywords\": [str], \"payoff_second\": number|null, \"virality\": int}."
 )
@@ -233,12 +239,32 @@ def clip_metadata(transcript: str, source_title: str, fmt: str, cfg: dict | None
         return " ".join(str(x or "").strip().strip('"').split()[:9])
 
     hook = short_hook(d.get("hook"))
-    alt_h = d.get("alt_hooks") or []
+    by_style: dict[str, str] = {}
+    hs = d.get("hooks")
+    if isinstance(hs, dict):
+        for k, v in hs.items():
+            k = str(k).lower().replace(" ", "_").replace("-", "_")
+            if k in ("curiosity", "question", "bold_claim") and short_hook(v):
+                by_style[k] = short_hook(v)
+    elif isinstance(hs, list):  # some small models answer with a plain list
+        for k, v in zip(("curiosity", "question", "bold_claim"), hs):
+            if short_hook(v):
+                by_style[k] = short_hook(v)
+    alt_h = d.get("alt_hooks") or list(by_style.values())
     alt_t = d.get("alt_titles") or []
     hooks = list(dict.fromkeys(h for h in [hook, *(short_hook(x) for x in (alt_h if isinstance(alt_h, list) else []))] if h))
     titles = list(dict.fromkeys(t for t in [title, *(str(x).strip().strip('"')[:100] for x in
                                                      (alt_t if isinstance(alt_t, list) else []))] if t))
+    if not hook and by_style:
+        hook = next(iter(by_style.values()))
+        hooks = list(dict.fromkeys([hook, *hooks]))
+    if hook and not by_style:
+        by_style["curiosity"] = hook
+    cover = " ".join(str(d.get("cover_text") or "").strip().strip('"').split()[:5])
+    cword = str(d.get("cover_word") or "").strip().strip('"').split()
+    cword = cword[0] if cword and cover and cword[0].lower().strip(".,!?") in cover.lower() else None
     return {"title": title, "hook": hook, "hook_options": hooks[:3], "title_options": titles[:3],
+            "hooks_by_style": by_style, "cover_text": cover or None, "cover_word": cword,
             "caption": str(d.get("caption") or "").strip()[:1500],
             "description": str(d.get("description") or "").strip()[:1500],
             "search_phrases": _str_list(d.get("search_phrases"), 12),

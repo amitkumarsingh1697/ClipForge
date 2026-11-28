@@ -12,7 +12,8 @@ import traceback
 from pathlib import Path
 
 from app.config import get_settings
-from app.services import highlight_ai, ingest, llm, moments, music, rights, seo, telegram_bot, transcriber, video_editor
+from app.services import (highlight_ai, ingest, learning, llm, moments, music, rights, seo, telegram_bot, transcriber,
+                          video_editor)
 from app.utils import campaigns, progress, runtime_settings
 from app.utils.job_store import get_store
 
@@ -281,8 +282,12 @@ def llm_pick(raw: Path, hls: list, n: int, title: str | None, rs: dict, job_id: 
         a = (audio - audio.mean()) / (audio.std() or 1.0)
         l_raw = np.array([llm_scores.get(i, 5.0) for i in range(len(hls))])
         lz = (l_raw - l_raw.mean()) / (l_raw.std() or 1.0)
-        order = np.argsort(-(0.5 * a + 0.5 * lz))[:n]
-        get_store().update(job_id, meta={"llm_rank": {str(i): llm_scores.get(i) for i in range(len(hls))}})
+        w = learning.weights()  # 50/50 until your own views say otherwise
+        order = np.argsort(-(w["audio"] * a + w["llm"] * lz))[:n]
+        for i, h in enumerate(hls):
+            h.llm_rank = llm_scores.get(i)
+        get_store().update(job_id, meta={"llm_rank": {str(i): llm_scores.get(i) for i in range(len(hls))},
+                                         "rank_weights": w})
         return sorted((hls[int(i)] for i in order), key=lambda h: h.start)
     except Exception as e:
         log.warning("LLM ranking skipped: %s", e)
@@ -313,7 +318,9 @@ def _make_clips(parent_id: str, job: dict, raw: Path, hls, title: str | None, op
                                           "replay": opts.get("replay", True),
                                           "beat": opts.get("beat", True),
                                           "campaign": opts.get("campaign"),
-                                          "audio_score": round(float(h.score), 3)}))
+                                          "audio_score": round(float(h.score), 3),
+                                          "reaction_score": getattr(h, "reaction", None),
+                                          "llm_rank_score": getattr(h, "llm_rank", None)}))
     return ids
 
 
@@ -366,9 +373,12 @@ def clean_llm_text(md: dict, source_title: str, *refs: str) -> dict:
     """Spell-check what the AI wrote against the real video title and creator ('Kai Centa' -> 'Kai Cenat',
     'doomday' -> 'doomsday'), and drop repeated search phrases."""
     out = dict(md or {})
-    for k in ("title", "hook", "caption", "description"):
+    for k in ("title", "hook", "caption", "description", "cover_text"):
         if isinstance(out.get(k), str):
             out[k] = seo.fix_spelling(out[k], source_title, *refs)
+    if isinstance(out.get("hooks_by_style"), dict):
+        out["hooks_by_style"] = {k: seo.fix_spelling(str(v), source_title, *refs)
+                                 for k, v in out["hooks_by_style"].items()}
     for k in ("search_phrases", "hashtags", "keywords"):
         if isinstance(out.get(k), list):
             vals = [seo.fix_spelling(str(v), source_title, *refs) for v in out[k]]
@@ -449,27 +459,36 @@ def zoom_times(words: list, keywords: set[str], duration: float) -> list[tuple[f
 
 
 def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out_h: int, crop_x,
-               text: str | None, payoff: float | None = None) -> tuple[Path, float]:
+               text: str | None, payoff: float | None = None, highlight: str | None = None,
+               src_width: int | None = None) -> tuple[Path, float, dict]:
     """Cover image: the user's own picture, or their chosen moment, or the sharpest frame around the
-    payoff (the reaction everyone wants to see), with the hook in big bold text."""
+    payoff (the reaction everyone wants to see: biggest smiling/reacting face, else the sharpest frame), with
+    a short line in big outlined capitals and one word in yellow. Returns (image, time, why-this-frame)."""
     s, store = get_settings(), get_store()
     meta = store.get(job_id)["meta"]
     dst = s.processed_dir / f"{job_id}.jpg"
     cover_ass = transcriber.write_ass([], s.temp_dir / f"{job_id}_cover.ass", out_w, out_h, font=s.caption_font,
-                                      style="none", hook=text, hook_seconds=5, animate_hook=False, hook_scale=1.7)
+                                      style="none", hook=text, hook_seconds=5, animate_hook=False, hook_scale=1.5,
+                                      hook_look="thumb", hook_highlight=highlight)
     try:
         custom = meta.get("cover_image")
         if custom and Path(custom).exists():
-            return video_editor.cover_from_image(Path(custom), dst, out_w, out_h, cover_ass), start
-        t = meta.get("cover_time")
+            return video_editor.cover_from_image(Path(custom), dst, out_w, out_h, cover_ass), start, {}
+        crop = None
+        if crop_x is not None and src_width:
+            info = video_editor.probe(raw)
+            cw = video_editor.crop_width(info, out_w / out_h)
+            crop = (crop_x / src_width, min(1.0, (crop_x + cw) / src_width))
+        t, why = meta.get("cover_time"), {}
         if t is not None and 0 <= float(t) <= end - start:
             t = start + float(t)
         elif payoff is not None:
-            t = video_editor.pick_cover_time(raw, start + max(0.0, payoff - 1.5), start + min(end - start, payoff + 0.7),
-                                             samples=8)
+            # around the payoff, wide enough to catch the reaction face right after it
+            t, why = video_editor.pick_cover_frame(raw, start + max(0.0, payoff - 1.5),
+                                                   start + min(end - start, payoff + 1.5), samples=10, crop=crop)
         else:
-            t = video_editor.pick_cover_time(raw, start, end)
-        return video_editor.make_cover(raw, dst, t, out_w, out_h, crop_x, cover_ass), t
+            t, why = video_editor.pick_cover_frame(raw, start, end, crop=crop)
+        return video_editor.make_cover(raw, dst, t, out_w, out_h, crop_x, cover_ass), t, why
     finally:
         if cover_ass:
             cover_ass.unlink(missing_ok=True)
@@ -585,9 +604,24 @@ def render_clip(job_id: str) -> Path | None:
             if new_title and new_title != job["title"]:
                 store.update(job_id, title=new_title)
                 job["title"] = new_title
-        hook = None
+        hook, hook_style = None, None
         if meta.get("hook", s.hook_overlay):
-            hook = meta.get("hook_custom") or md.get("hook") or fallback_hook(source_title)
+            by_style = md.get("hooks_by_style") or {}
+            if not meta.get("hook_custom") and by_style:
+                hook_style = meta.get("hook_style") if meta.get("hook_style") in by_style else None
+                if hook_style is None:  # A/B test: rotate styles, then favour the one your views prefer
+                    sibs = store.children(job["parent_id"]) if job.get("parent_id") else []
+                    used: dict[str, int] = {}
+                    for c in sibs:
+                        st = (c.get("meta") or {}).get("hook_style")
+                        if c["id"] != job_id and st:
+                            used[st] = used.get(st, 0) + 1
+                    import random
+                    order = sorted(c["id"] for c in sibs) or [job_id]
+                    hook_style = learning.choose_hook_style(list(by_style), rng=random.Random(job_id), used_count=used,
+                                                            offset=order.index(job_id) if job_id in order else 0)
+            hook = meta.get("hook_custom") or (by_style.get(hook_style) if hook_style else None) or md.get("hook") \
+                or fallback_hook(source_title)
             if hook and not meta.get("hook_custom"):
                 hook = seo.fix_spelling(hook, source_title, *refs)
 
@@ -659,9 +693,16 @@ def render_clip(job_id: str) -> Path | None:
         P("cover", detail="Picking the most expressive frame and adding bold text…")
         cover, cover_t = None, start
         try:
-            cover, cover_t = make_cover(job_id, raw, start, end, out_w, out_h, crop_x,
-                                        meta.get("cover_text") or hook, payoff=payoff)
-            P("cover", "done", detail=f"Frame at {cover_t - start:.1f} s" + (" with hook text" if (meta.get("cover_text") or hook) else ""))
+            cover_text = meta.get("cover_text") or md.get("cover_text") or hook
+            cover_word = None if meta.get("cover_text") else md.get("cover_word")
+            cover, cover_t, why = make_cover(job_id, raw, start, end, out_w, out_h, crop_x, cover_text,
+                                             payoff=payoff, highlight=cover_word, src_width=info_src.width)
+            bits = [f"Frame at {cover_t - start:.1f} s"]
+            if why.get("face"):
+                bits.append("biggest face" + (" (smiling)" if why.get("smile") else ""))
+            if cover_text:
+                bits.append(f"text '{cover_text}'")
+            P("cover", "done", detail=", ".join(bits))
         except Exception as e:
             log.warning("cover failed for %s: %s", job_id, e)
             P("cover", "warn", detail=f"No cover: {str(e)[:150]}")
@@ -685,8 +726,12 @@ def render_clip(job_id: str) -> Path | None:
             store.update(job_id, meta={"cover_path": str(cover),
                                        "cover_offset_ms": 0 if intro else int((cover_t - start) * 1000)})
         score = virality_score(meta.get("audio_score", job.get("score") or 0), md.get("virality"))
+        feats = learning.features_of({**meta, "llm_virality": md.get("virality")})
+        score = learning.calibrated_virality(score, feats)
         store.update(job_id, output_path=str(out), score=score,
                      meta={"caption_words": len(words) if style != "none" else 0, "hook_text": hook,
+                           "hook_style": hook_style if hook and not meta.get("hook_custom") else None,
+                           "llm_virality": md.get("virality"),
                            "virality": score, "duration": round(out_dur, 1),
                            "cuts": (len(keep) - 1 + (keep[0][0] > 0) + (keep[-1][1] < duration - 0.01)) if keep else 0,
                            "seconds_removed": round(duration - sum(b - a for a, b in keep), 1) if keep else 0,
@@ -1116,7 +1161,7 @@ def publish_clip(job_id: str) -> dict:
         store.update(job_id, status="failed", error="; ".join(errors))
         _notify(f"⚠️ Clip {job_id} publish problems: {'; '.join(errors)}")
     else:
-        store.update(job_id, status="published")
+        store.update(job_id, status="published", meta={"published_at": meta.get("published_at") or time.time()})
         links = campaigns.post_links({**meta, **results})
         camp = campaigns.get(meta.get("campaign"))
         msg = "✅ Published:\n" + "\n".join(f"{l['platform']}: {l['url']}" for l in links)
@@ -1192,9 +1237,14 @@ def refresh_stats() -> dict:
         store.update(c["id"], meta={"views_youtube": views, "views_instagram": ig, "earnings_est": est})
         total_views += views + ig
         total_est += est
+    learned_txt = None
+    try:  # compare what picked each clip with the views it really got
+        learned_txt = learning.summary(learning.learn(store.by_status("published")))
+    except Exception as e:
+        log.warning("learning from views failed: %s", e)
     return {"clips": len(clips), "views": total_views, "earnings_est": round(total_est, 2),
             "not_public": sum(1 for v in yt_status.values() if v.get("privacy") != "public"),
-            "errors": list(dict.fromkeys(errors))}
+            "learning": learned_txt, "errors": list(dict.fromkeys(errors))}
 
 
 def start_scheduler(interval_s: float = 30.0) -> None:
@@ -1293,8 +1343,25 @@ def record_live(job_id: str, realtime_input: bool = False) -> list[str]:
                 return False
             return bool(chat.messages) or time.time() - t_start < 120  # give it 2 min to show messages
 
+        saved: list[tuple[float, float]] = []
+
+        def overlap(a: float, b: float, c: float, d: float) -> float:
+            return max(0.0, min(b, d) - max(a, c)) / max(1e-6, min(b - a, d - c))
+
+        def add_pending(a: float, b: float, reason: str, score: float) -> None:
+            """Queue a window; one moment seen by both audio and chat becomes one clip, not two."""
+            if any(overlap(a, b, c, d) > 0.5 for c, d in saved):
+                return
+            for i, (c, d, r, sc) in enumerate(pending):
+                if overlap(a, b, c, d) > 0.5:
+                    why = r if reason in r else f"{r} + {reason}"
+                    pending[i] = (min(a, c), max(b, d), why, max(sc, score) + 0.25)
+                    return
+            pending.append((a, b, reason, score))
+
         def save(a: float, b: float, reason: str, score: float) -> None:
             nonlocal n_spikes
+            saved.append((a, b))
             n_spikes += 1
             got = buf.save_window(a, b, out_dir / f"moment_{n_spikes:03d}.mp4")
             if not got:
@@ -1319,26 +1386,48 @@ def record_live(job_id: str, realtime_input: bool = False) -> list[str]:
             log.info("live %s moment %s (%s) at %.0f s into the stream", job_id, f.name, reason, a - t0)
 
         P("watch", detail="Warming up: learning what normal chat speed looks like…")
+        levels: list[tuple[float, float]] = []  # (wall second, loudness) to line chat up with the stream
+        seg_lifts: list[tuple[float, float, float]] = []  # (wall start, wall end, loudness vs recent)
+        lag, lag_src, last_lag = float(s.live_chat_lag_s), "default", 0.0
+
+        def audio_lift_near(a: float, b: float) -> float:
+            return max([x for sa, sb, x in seg_lifts if sb > a and sa < b] or [0.0])
+
         while True:
             for seg in buf.poll():
-                if chat_usable():
-                    continue
-                try:  # fallback signal: this segment much louder/busier than the recent ones
-                    score = highlight_ai.peak_score(seg["file"], s.temp_dir)
+                try:  # every piece is measured: it is the fallback signal and it backs up chat spikes
+                    lv = highlight_ai.segment_levels(seg["file"], s.temp_dir)
                 except Exception as e:
                     log.warning("segment %s unreadable: %s", seg["file"].name, e)
                     continue
+                score = lv["peak"] * (1.0 + lv["reaction"])  # people reacting beats plain game noise
+                step = seg["dur"] / max(1, len(lv["per_s"]))
+                levels += [(seg["wall_start"] + k * step, v) for k, v in enumerate(lv["per_s"])]
+                del levels[:-600]
                 baseline = statistics.median(history[-10:]) if len(history) >= 3 else None
                 history.append(score)
-                if baseline is not None and score > s.live_highlight_ratio * baseline:
+                lift = score / baseline if baseline else 0.0
+                seg_lifts.append((seg["wall_start"], seg["wall_end"], lift))
+                del seg_lifts[:-60]
+                need = s.live_audio_with_chat_ratio if chat_usable() and chat.messages else s.live_highlight_ratio
+                if baseline is not None and lift > need:
                     mid = (seg["wall_start"] + seg["wall_end"]) / 2
-                    if not pending or mid - pending[-1][1] > 5:
-                        pending.append((mid - clip_s / 2 - 6, mid + clip_s / 2 + 6,
-                                        f"audio/action {score / baseline:.1f}x louder", score / baseline))
+                    why = f"audio/action {lift:.1f}x louder" + (" (chat quiet)" if need != s.live_highlight_ratio else "")
+                    add_pending(mid - clip_s / 2 - 6, mid + clip_s / 2 + 6, why, lift)
             if chat_usable() and chat.messages:
+                now = time.time()
+                if now - last_lag > 60:  # re-measure this stream's chat delay every minute
+                    last_lag = now
+                    est = moments.estimate_lag(chat.messages, levels)
+                    if est is not None:
+                        lag, lag_src = est, "measured"
                 sp = det.check(chat.messages)
-                if sp:  # chat reacts a few seconds after the moment, so most of the window is before it
-                    pending.append((sp.at - clip_s * 0.75 - 8, sp.at + clip_s * 0.25 + 6, sp.reason, sp.score))
+                if sp:  # chat reacts `lag` seconds after the moment, so most of the window is before it
+                    moment = sp.at - lag
+                    a, b = moment - clip_s * 0.7 - 4, max(moment + clip_s * 0.3 + 4, sp.at + 2)
+                    al = audio_lift_near(moment - 5, moment + 3)
+                    reason = sp.reason + (f" + audio {al:.1f}x" if al >= 1.3 else "")
+                    add_pending(a, b, reason, sp.score + 0.5 * max(0.0, al - 1.0))
             ready = [p for p in pending if buf.latest_end >= p[1] or not buf.running]
             for p in ready:
                 pending.remove(p)
@@ -1346,7 +1435,8 @@ def record_live(job_id: str, realtime_input: bool = False) -> list[str]:
             now = time.time()
             if now - last_note > 5:
                 last_note = now
-                sig = (f"{chat.name}: {det.last_rate * 60:.0f} msgs/min (normal {det.baseline * 60:.0f})"
+                sig = (f"{chat.name}: {det.last_rate * 60:.0f} msgs/min (normal {det.baseline * 60:.0f}), "
+                       f"chat delay {lag:.0f} s ({lag_src}) + audio"
                        if chat_usable() and chat.messages else
                        ("audio/action levels" + (f" ({chat.name} unavailable)" if chat else "")))
                 P("watch", detail=f"{(now - t_start) / 60:.0f} min watched · {sig} · {len(clip_ids)} clip(s) · "

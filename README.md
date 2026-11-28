@@ -138,9 +138,22 @@ ClipForge never needs the whole stream on disk:
 | Source | Signal | What is downloaded / kept |
 |---|---|---|
 | A finished YouTube video or an **ended live stream** (paste it under Link, or under Live: an ended stream switches over by itself) | YouTube's **Most replayed** graph (the curve above the progress bar showing what viewers rewatch). The highest peaks become the clips | Only those peaks plus a few seconds around each (for example 3 minutes of a 6-hour VOD) |
-| A stream that is **live right now** (YouTube or Twitch) | **Live chat**: a sudden jump in message speed (2.5x normal by default) or a flood of reactions ("LMAO", "KEKW", "💀", "no way", "clip it"). Chat reacts a few seconds after the moment, so most of the saved window is from before the spike | A **rolling buffer** of the last 5 minutes, overwritten as it goes. Only the window around each spike is saved; everything else is thrown away |
+| A stream that is **live right now** (YouTube or Twitch) | **Live chat + sound together**: a sudden jump in message speed (2.5x normal by default) or a flood of reactions ("LMAO", "KEKW", "💀", "no way", "clip it"). Super Chats, Twitch bits and "clip it" messages count 3x. ClipForge measures how many seconds this stream's chat lags behind the video and places the clip on the moment, not on the chat reaction. A very loud reaction counts too, even if chat is slow (2.2x normal) | A **rolling buffer** of the last 5 minutes, overwritten as it goes. Only the window around each spike is saved; everything else is thrown away |
 | Live with no readable chat (Kick, chat turned off) | Sound and action: a 10-second piece much louder/busier than the last few minutes | The same rolling buffer |
 | Videos without a Most replayed graph (new or short videos, other sites, uploads) | Sound, laughter/shouting and on-screen action across the whole video (plus the AI's pick, if on) | The whole video |
+
+**Laughing beats loud.** The sound score separates people reacting from game noise: voices sit in a certain pitch range and have a tone, explosions and gunfire are noise, and laughter pulses 3 to 7 times a second. A loud game with nobody reacting no longer beats a genuinely funny moment.
+
+**It learns from your views.** Every clip remembers what picked it (sound score, how much was people reacting, the AI's rank, the AI's virality guess, the hook style). Each time you press **Refresh stats** on Earn, ClipForge compares that with the views each clip really got. It does this only for clips at least 2 days old, and only once there are 8 of them. Then:
+- the audio vs AI balance for picking moments moves toward whatever actually got you views (it starts at 50/50, and stays between 15% and 85%),
+- **Virality X/100** turns into "this clip looks like your top X% so far" instead of a guess,
+- the hook style that gets the most views (curiosity, question or bold claim) is used for about 70% of new clips. The other 30% keep testing the other styles.
+
+The more clips you publish, the more it trusts what it learned (8 clips: about 30%, 20 clips: 50%, 60 clips: 75%). It saves what it learned in `data/learned.json`. Delete that file to start over.
+
+**Hook A/B tests.** The AI writes the hook in 3 styles. Clips from the same video use different styles, so you see which style works for your audience.
+
+**Covers.** ClipForge looks at frames around the payoff and picks the biggest face that the clip actually shows, preferring a smiling or reacting face. If no face is on screen, it picks the sharpest, well-lit frame. The AI writes a separate 2-4 word cover line ("HE LOST IT") in big white capitals with a black outline, with one word in yellow, and the colours are boosted a little. You can still pick your own frame, text or image.
 
 The job shows what it is watching, for example *"12 min watched · YouTube chat: 340 msgs/min (normal 90) · 2 clips · only the last 5 min on disk"*, and each live clip says why it was cut. Settings: `LIVE_BUFFER_S`, `LIVE_CHAT`, `LIVE_CHAT_RATIO`, `MOST_REPLAYED` (section 10).
 
@@ -410,6 +423,8 @@ Most things are set in the app. `.env` holds secrets and defaults; restart after
 | `LIVE_BUFFER_S` / `LIVE_SEGMENT_S` | 300 / 10 | Live: seconds kept in the rolling buffer, and the size of each piece |
 | `LIVE_CHAT` / `LIVE_CHAT_RATIO` | true / 2.5 | Live: watch the chat, and how much faster than normal counts as a spike (lower = more clips) |
 | `LIVE_HIGHLIGHT_RATIO` | 1.6 | Live without chat: how much louder/busier than normal counts as a spike |
+| `LIVE_AUDIO_WITH_CHAT_RATIO` | 2.2 | Live with chat: how much louder than normal a moment must be to be clipped while chat stays calm |
+| `LIVE_CHAT_LAG_S` | 8 | Seconds chat reacts after the moment, used until ClipForge has measured it for the stream (after about 2 minutes) |
 | `WHISPER_MODEL` | small | tiny, base, small, medium, large-v3 |
 | `YOUTUBE_CATEGORY_ID` | 20 | Only a fallback: each clip gets the category that matches it (1 Film & Animation, 17 Sports, 20 Gaming, 22 People & Blogs, 23 Comedy, 24 Entertainment) |
 | `PUBLISH_SPACING_MIN` | 90 | Clips from the same video are posted at least this many minutes apart; 0 turns it off |

@@ -94,6 +94,61 @@ HYPE = re.compile(r"(\blo+l\b|\blmf?a+o+\b|\bkekw\b|\bomegalul\b|\blul\b|\bpog\w
                   r"😂|🤣|💀|😭|🔥|😱|🤯|:face-with-tears-of-joy:|:skull:|:fire:)", re.I)
 
 
+PAID = "[paid] "  # prefix for Super Chats / Twitch bits: people paid to react, so they count more
+CLIP_ASK = re.compile(r"\bclip\b|\bclip (it|that)\b|\bclipped\b", re.I)
+
+
+def message_weight(text: str) -> float:
+    """How much one chat message counts: paid messages and "clip it" requests 3x, everything else 1x."""
+    text = text or ""
+    if text.startswith(PAID):
+        return 3.0
+    if CLIP_ASK.search(text):
+        return 3.0
+    return 1.0
+
+
+def estimate_lag(messages, levels: list[tuple[float, float]], max_lag: int = 20, min_lag: int = -10,
+                 min_s: int = 120, min_corr: float = 0.25) -> float | None:
+    """How many seconds chat reacts after something happens on stream, for this stream.
+
+    Chat speed per second is compared with the stream's loudness per second, shifted by min_lag..max_lag s;
+    the shift where they line up best is the delay (reading + typing, minus how far our copy of the video runs
+    behind the real stream, so it can even be negative). None when there is too little data or no clear match
+    (then the default delay is used)."""
+    if len(levels) < min_s or not messages:
+        return None
+    import numpy as np
+
+    t0 = int(min(t for t, _ in levels))
+    t1 = int(max(t for t, _ in levels)) + 1
+    n = t1 - t0
+    loud = np.full(n, np.nan)
+    for t, v in levels:
+        loud[int(t) - t0] = v
+    if np.isnan(loud).all():
+        return None
+    loud = np.where(np.isnan(loud), np.nanmedian(loud), loud)
+    pre = max(0, -min_lag)
+    chat = np.zeros(pre + n + max_lag)  # chat[pre + i] = chat at second t0 + i
+    for t, x in messages:
+        i = int(t) - t0 + pre
+        if 0 <= i < len(chat):
+            chat[i] += message_weight(x)
+
+    def z(a):
+        sd = a.std()
+        return (a - a.mean()) / sd if sd > 1e-9 else np.zeros_like(a)
+    lz = z(loud)
+    best, best_lag = -1.0, None
+    for lag in range(min_lag, max_lag + 1):
+        c = z(chat[pre + lag:pre + lag + n])
+        r = float((lz * c).mean())
+        if r > best:
+            best, best_lag = r, lag
+    return float(best_lag) if best >= min_corr else None
+
+
 class ChatSource:
     """Collects (wall_time, text) from a live chat on a background thread."""
 
@@ -142,8 +197,8 @@ class TwitchChat(ChatSource):
     def run(self) -> None:
         s = socket.create_connection((self.host, self.port), timeout=30)
         s.settimeout(5)
-        s.sendall(b"PASS SCHMOOPIIE\r\nNICK justinfan%d\r\nJOIN #%s\r\n" % (int(time.time()) % 90000 + 10000,
-                                                                          self.channel.encode()))
+        s.sendall(b"CAP REQ :twitch.tv/tags\r\nPASS SCHMOOPIIE\r\nNICK justinfan%d\r\nJOIN #%s\r\n"
+                  % (int(time.time()) % 90000 + 10000, self.channel.encode()))
         buf = b""
         while not self._stop.is_set():
             try:
@@ -159,8 +214,23 @@ class TwitchChat(ChatSource):
                 if line.startswith("PING"):
                     s.sendall(b"PONG" + raw[4:] + b"\r\n")
                 elif " PRIVMSG " in line:
-                    self.add(line.split(" :", 1)[-1] if " :" in line else "")
+                    text = self.parse_privmsg(line)
+                    if text is not None:
+                        self.add(text)
         s.close()
+
+    @staticmethod
+    def parse_privmsg(line: str) -> str | None:
+        """'@bits=100;... :nick!nick@nick.tmi.twitch.tv PRIVMSG #chan :text' -> text (with PAID if bits)."""
+        tags = {}
+        if line.startswith("@"):
+            raw_tags, _, line = line[1:].partition(" ")
+            tags = dict(kv.partition("=")[::2] for kv in raw_tags.split(";"))
+        _, sep, text = line.partition(" PRIVMSG ")
+        if not sep:
+            return None
+        text = text.split(" :", 1)[1] if " :" in text else ""
+        return (PAID + text) if tags.get("bits") else text
 
 
 class YouTubeChat(ChatSource):
@@ -223,7 +293,10 @@ class YouTubeChat(ChatSource):
                 at = int(r.get("timestampUsec")) / 1e6
             except (TypeError, ValueError):
                 at = None
-            self.add(" ".join(p for p in parts if p), at if at and abs(at - time.time()) < 600 else None)
+            text = " ".join(p for p in parts if p)
+            if item.get("liveChatPaidMessageRenderer"):
+                text = PAID + text
+            self.add(text, at if at and abs(at - time.time()) < 600 else None)
 
     def stop(self) -> None:
         super().stop()
@@ -251,7 +324,8 @@ class Spike:
 
 class SpikeDetector:
     """Chat speed (messages per second over the last window_s) against the median of the last few minutes,
-    plus the share of reaction messages ("LMAO", "💀", "clip it"...)."""
+    plus the share of reaction messages ("LMAO", "💀", "clip it"...). Paid messages and "clip it" count 3x
+    (message_weight), so ten people asking for a clip outweigh thirty saying hi."""
 
     def __init__(self, window_s: float = 10.0, history_s: float = 300.0, ratio: float = 2.5,
                  min_msgs: int = 8, hype_share: float = 0.35, cooldown_s: float = 45.0, warmup_s: float = 60.0):
@@ -265,12 +339,13 @@ class SpikeDetector:
 
     def check(self, messages, now: float | None = None) -> Spike | None:
         now = now or time.time()
-        recent = [t for t, _ in messages if now - self.window_s <= t <= now]
         texts = [x for t, x in messages if now - self.window_s <= t <= now]
+        recent = texts
         if self.first is None and messages:
             self.first = min(t for t, _ in messages)
-        rate = len(recent) / self.window_s
-        hype = sum(1 for x in texts if HYPE.search(x or "")) / max(1, len(texts))
+        weights = [message_weight(x) for x in texts]
+        rate = sum(weights) / self.window_s
+        hype = sum(w for x, w in zip(texts, weights) if HYPE.search(x or "")) / max(1.0, sum(weights))
         while self.rates and now - self.rates[0][0] > self.history_s:
             self.rates.popleft()
         base = statistics.median(r for _, r in self.rates) if len(self.rates) >= 5 else None
