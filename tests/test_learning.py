@@ -182,3 +182,32 @@ def test_parallel_renders_still_get_different_styles():
     styles = list(learning.HOOK_STYLES)
     picks = {learning.choose_hook_style(styles, data={}, used_count={}, offset=i) for i in range(3)}
     assert picks == set(styles)
+
+
+def test_learning_ignores_too_few_views_and_noise():
+    # Amit's first run: 27 clips, 11 views between them -> nothing to learn
+    clips = _clips(27, lambda a, r: 0)
+    for c in clips[:11]:
+        c["meta"]["views_youtube"] = 1
+    d = learning.learn(clips)
+    assert d["waiting_for"] == "views" and d["weights"] == learning.DEFAULT_WEIGHTS and d["model"] is None
+    assert "only 11 views" in learning.summary(d)
+    assert learning.calibrated_virality(63, {"audio": 2.0}, d) == 63
+    # plenty of views, but every clip got the same
+    d = learning.learn(_clips(30, lambda a, r: 500))
+    assert d["waiting_for"] == "spread" and d["weights"] == learning.DEFAULT_WEIGHTS
+    # views that vary but have nothing to do with what picked the clips
+    rng = random.Random(7)
+    d = learning.learn(_clips(40, lambda a, r: rng.lognormvariate(5, 1.2)))
+    assert d["waiting_for"] == "signal" and d["weights"] == learning.DEFAULT_WEIGHTS, d.get("r2")
+
+
+def test_hook_styles_not_trusted_without_real_views():
+    styles = list(learning.HOOK_STYLES)
+    clips = _clips(30, lambda a, r: 0, style_fn=lambda i: styles[i % 3])
+    for c in clips:
+        c["meta"]["views_youtube"] = 2 if c["meta"]["hook_style"] == "question" else 0
+    d = learning.learn(clips)
+    assert not d["hook_styles_trusted"]
+    # still rotating, not locked onto "question"
+    assert learning.choose_hook_style(styles, data=d, used_count={}, offset=0) == "curiosity"
