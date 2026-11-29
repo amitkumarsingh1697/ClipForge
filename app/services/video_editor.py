@@ -505,26 +505,83 @@ def make_preview(src: Path, dst: Path, max_mb: float = 45.0) -> Path:
     return dst
 
 
-def pick_cover_time(src: Path, start: float, end: float, samples: int = 12) -> float:
-    """Sharpest, busiest frame in the clip (skips blurry motion frames and black frames)."""
+@lru_cache(maxsize=1)
+def _smile_detector():
+    try:
+        import cv2
+
+        d = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_smile.xml")
+        return None if d.empty() else d
+    except Exception:
+        return None
+
+
+def score_cover_frame(frame, crop: tuple[float, float] | None = None) -> dict:
+    """What makes a frame stop the scroll: sharp, not too dark/bright, a big face (inside the part of the
+    frame the clip keeps), ideally laughing/smiling or with a big open-mouth reaction."""
+    import cv2
+
+    g = cv2.cvtColor(cv2.resize(frame, (480, int(480 * frame.shape[0] / frame.shape[1]))), cv2.COLOR_BGR2GRAY)
+    sharp = float(cv2.Laplacian(g, cv2.CV_64F).var())
+    bright = float(g.mean())
+    out = {"sharp": sharp, "bright_ok": not (bright < 25 or bright > 235), "face": 0.0, "smile": 0.0}
+    det = _face_detector()
+    if det is None:
+        return out
+    gh, gw = g.shape
+    x0, x1 = (crop[0] * gw, crop[1] * gw) if crop else (0, gw)
+    faces = [f for f in det.detectMultiScale(g, scaleFactor=1.15, minNeighbors=5, minSize=(max(16, gw // 25),) * 2)
+             if x0 <= f[0] + f[2] / 2 <= x1]
+    if not len(faces):
+        return out
+    fx, fy, fw, fh = max(faces, key=lambda f: f[2] * f[3])
+    out["face"] = float(fw * fh) / float(max(1.0, (x1 - x0) * gh))  # share of the visible frame
+    sm = _smile_detector()
+    if sm is not None:
+        mouth = g[fy + fh // 2: fy + fh, fx: fx + fw]
+        if mouth.size:
+            hits = sm.detectMultiScale(mouth, scaleFactor=1.4, minNeighbors=18, minSize=(max(8, fw // 5),) * 2)
+            out["smile"] = 1.0 if len(hits) else 0.0
+    return out
+
+
+def pick_cover_frame(src: Path, start: float, end: float, samples: int = 12,
+                     crop: tuple[float, float] | None = None) -> tuple[float, dict]:
+    """Best cover moment and why: (time, scores). With faces on screen the biggest, smiling/reacting face
+    wins (sharpness still counts); without faces it is the sharpest, well-lit frame."""
     import cv2
 
     cap = cv2.VideoCapture(str(src))
-    best_t, best = start + (end - start) * 0.3, -1.0
+    cands = []
     for k in range(samples):
         t = start + (end - start) * (k + 0.5) / samples
         cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
         ok, f = cap.read()
         if not ok:
             continue
-        g = cv2.cvtColor(cv2.resize(f, (480, int(480 * f.shape[0] / f.shape[1]))), cv2.COLOR_BGR2GRAY)
-        sharp = cv2.Laplacian(g, cv2.CV_64F).var()
-        bright = g.mean()
-        score = sharp * (0.3 if bright < 25 or bright > 235 else 1.0)
-        if score > best:
-            best, best_t = score, t
+        cands.append((t, score_cover_frame(f, crop)))
     cap.release()
-    return best_t
+    if not cands:
+        return start + (end - start) * 0.3, {}
+    max_sharp = max(c["sharp"] for _, c in cands) or 1.0
+    max_face = max(c["face"] for _, c in cands)
+    best_t, best, why = cands[0][0], -1.0, {}
+    for t, c in cands:
+        sharp_n = c["sharp"] / max_sharp
+        if max_face > 0:
+            score = 0.4 * sharp_n + 0.45 * (c["face"] / max_face) + 0.15 * c["smile"]
+        else:
+            score = sharp_n
+        score *= 1.0 if c["bright_ok"] else 0.3
+        if score > best:
+            best, best_t, why = score, t, {**c, "score": round(score, 3)}
+    return best_t, why
+
+
+def pick_cover_time(src: Path, start: float, end: float, samples: int = 12,
+                    crop: tuple[float, float] | None = None) -> float:
+    """Best cover moment in [start, end] (see pick_cover_frame)."""
+    return pick_cover_frame(src, start, end, samples, crop)[0]
 
 
 def make_cover(src: Path, dst: Path, t: float, out_w: int, out_h: int, crop_x: int | None = None,
@@ -535,6 +592,7 @@ def make_cover(src: Path, dst: Path, t: float, out_w: int, out_h: int, crop_x: i
     if crop_x is None:
         crop_x = find_crop_x(src, max(0, t - 1), 2, info, target_aspect=target) if info.aspect > target * 1.01 else 0
     vf = frame_filter(info, crop_x, out_w, out_h)
+    vf += ",eq=contrast=1.08:saturation=1.25"  # thumbnails pop a little more than the video
     cwd = None
     if ass_file is not None and can_burn_captions():
         cwd = ass_file.parent

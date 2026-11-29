@@ -110,7 +110,8 @@ def write_ass(words: list[Word], dst: Path, width: int = 1080, height: int = 192
               keywords: set[str] | None = None, highlight: str = "#FFE600",
               keyword_color: str = "#3DFF7A", animate_hook: bool = True,
               hook_scale: float = 1.0, watermark: str | None = None,
-              labels: list[tuple[float, float, str]] | None = None) -> Path | None:
+              labels: list[tuple[float, float, str]] | None = None, hook_look: str = "box",
+              hook_highlight: str | None = None) -> Path | None:
     """Short-form captions + optional hook title. Returns None if there is nothing to draw.
 
     Styles (what viral clip tools use):
@@ -119,6 +120,8 @@ def write_ass(words: list[Word], dst: Path, width: int = 1080, height: int = 192
       classic  big white word groups with a thick outline
       minimal  smaller sentence-case text on a dark box
       none     no captions (hook title still drawn if given)
+    hook_look: "box" = black text on a white box (in-video hook); "thumb" = thumbnail text: big white
+    capitals with a thick black outline, hook_highlight (one word) in yellow.
     Vertical clips keep captions above the Shorts/Reels buttons; other shapes sit near the bottom.
     """
     style = style if style in CAPTION_STYLES else "pop"
@@ -146,6 +149,7 @@ Style: Min,{font},{base},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,10
 Style: Mark,{font},{int(min(width, height) * 0.036)},&H50FFFFFF,&H50FFFFFF,&H90000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,9,40,40,{int(height * 0.04)},1
 Style: Tag,{font},{int(min(width, height) * 0.06)},&H00000000,&H00000000,&H0000E6FF,&H0000E6FF,-1,0,0,0,100,100,0,0,3,16,0,8,70,70,{int(height * (0.12 if vertical else 0.06))},1
 Style: Hook,{font},{hook_size},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,22,0,8,70,70,{int(height * (0.12 if vertical else 0.06))},1
+Style: Thumb,{font},{int(hook_size * 1.15)},&H00FFFFFF,&H00FFFFFF,&H00000000,&HA0000000,-1,0,0,0,100,100,0,0,1,{max(6, int(hook_size * 0.12))},{max(3, int(hook_size * 0.06))},8,60,60,{int(height * (0.10 if vertical else 0.06))},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -153,7 +157,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     lines = []
     if watermark:
         lines.append(f"Dialogue: 2,{_ts(0)},9:59:59.00,Mark,,0,0,0,,{_esc(watermark)[:40]}")
-    if hook:
+    if hook and hook_look == "thumb":
+        h = _wrap_hook(_esc(hook.upper()), int((14 if vertical else 26) / max(hook_scale, 0.5)) + 2)
+        hw = (hook_highlight or "").upper().strip(".,!?\"' ")
+        if hw:
+            yellow = _bgr("#FFE600")
+            import re
+
+            h = re.sub(rf"(?:^|(?<=\s)|(?<=\\N)){re.escape(_esc(hw))}(?![\w'])",
+                       lambda m: f"{{\\c{yellow}&}}{m.group(0)}{{\\c&H00FFFFFF&}}", h, count=1)
+        lines.append(f"Dialogue: 1,{_ts(0)},{_ts(hook_seconds)},Thumb,,0,0,0,,{h}")
+    elif hook:
         h = _wrap_hook(_esc(hook), int((18 if vertical else 32) / max(hook_scale, 0.5)) + 2)
         anim = "{\\fad(150,250)\\t(0,200,\\fscx105\\fscy105)\\t(200,400,\\fscx100\\fscy100)}" if animate_hook else ""
         lines.append(f"Dialogue: 1,{_ts(0)},{_ts(hook_seconds)},Hook,,0,0,0,,{anim}{h}")

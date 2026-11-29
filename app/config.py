@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     live_chat: bool = True  # watch YouTube/Twitch live chat for spikes
     live_chat_ratio: float = 2.5  # chat speed vs its recent median that counts as a spike
     live_highlight_ratio: float = 1.6  # fallback: segment audio peak vs rolling median
+    live_audio_with_chat_ratio: float = 2.2  # with chat working, audio alone must be this much louder to clip
+    live_chat_lag_s: float = 8.0  # chat delay until it is measured for the stream (stream latency + typing)
     # Finished YouTube videos/streams: use the "Most replayed" graph and download only its peaks
     most_replayed: bool = True
 
