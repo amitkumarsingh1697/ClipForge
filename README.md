@@ -144,12 +144,12 @@ ClipForge never needs the whole stream on disk:
 
 **Laughing beats loud.** The sound score separates people reacting from game noise: voices sit in a certain pitch range and have a tone, explosions and gunfire are noise, and laughter pulses 3 to 7 times a second. A loud game with nobody reacting no longer beats a genuinely funny moment.
 
-**It learns from your views.** Every clip remembers what picked it (sound score, how much was people reacting, the AI's rank, the AI's virality guess, the hook style). Each time you press **Refresh stats** on Earn, ClipForge compares that with the views each clip really got. It does this only for clips at least 2 days old, and only once there are 8 of them. Then:
+**It learns from your views.** Every clip remembers what picked it (sound score, how much was people reacting, the AI's rank, the AI's virality guess, the hook style). Each time you press **Refresh stats** on Earn, ClipForge compares that with the views each clip really got. It does this only for clips at least 2 days old, and only once there are 8 of them with real views behind them. Together they need at least 200 views, the views have to differ between clips, and what picked the clips has to explain some of that difference. Until all of that is true, it keeps the defaults (the Earn page says which one it is waiting for). Then:
 - the audio vs AI balance for picking moments moves toward whatever actually got you views (it starts at 50/50, and stays between 15% and 85%),
 - **Virality X/100** turns into "this clip looks like your top X% so far" instead of a guess,
 - the hook style that gets the most views (curiosity, question or bold claim) is used for about 70% of new clips. The other 30% keep testing the other styles.
 
-The more clips you publish, the more it trusts what it learned (8 clips: about 30%, 20 clips: 50%, 60 clips: 75%). It saves what it learned in `data/learned.json`. Delete that file to start over.
+The more clips you publish, the more their views differ, and the better the signals explain those views, the more it trusts what it learned. It saves what it learned in `data/learned.json`. Delete that file to start over.
 
 **Hook A/B tests.** The AI writes the hook in 3 styles. Clips from the same video use different styles, so you see which style works for your audience.
 
