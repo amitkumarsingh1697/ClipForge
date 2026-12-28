@@ -31,13 +31,13 @@ export function useZone(clientId?: string): string {
 
 function Move({ post, zone, onDone }: { post: Post; zone: string; onDone: () => void }) {
   const when = useWhen(zone, post.at)
-  const move = useMove(zone)
+  const move = useMove(zone, onDone)
   return (
     <form
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!move.isPending) move.mutate({ post, at: when.iso() }, { onSuccess: onDone })
+        if (!move.isPending) move.mutate({ post, at: when.iso() })
       }}
     >
       <When when={when} />

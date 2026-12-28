@@ -45,8 +45,9 @@ export function crowded(posts: Post[]): Set<string> {
   return found
 }
 
-/** Another time for a planned post, with a way back. */
-export function useMove(zone: string) {
+/** Another time for a planned post, with a way back. `onMoved` runs even if the form is gone by then: the list may arrive
+ * first and redraw it, and then callbacks given to `mutate` are dropped. */
+export function useMove(zone: string, onMoved?: () => void) {
   const { id } = useWorkspace()
   const move = useMutation({
     mutationFn: ({ post, at }: { post: Post; at: string; back?: boolean }) =>
@@ -55,6 +56,7 @@ export function useMove(zone: string) {
       const text = `${post.title ?? 'The clip'} goes out ${dateTime(at, zone)}.`
       if (back) toast.ok(text)
       else toast.undo(text, () => move.mutate({ post, at: post.at, back: true }))
+      onMoved?.()
     },
     onError: toast.bad,
     onSettled: () => contentChanged(id),
