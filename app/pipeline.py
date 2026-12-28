@@ -8,24 +8,31 @@ from __future__ import annotations
 import logging
 import statistics
 import time
-import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app.config import get_settings
 from app.services import (highlight_ai, ingest, learning, llm, moments, music, rights, seo, telegram_bot, transcriber,
                           video_editor)
 from app.utils import campaigns, progress, runtime_settings
+from app.utils.errors import public_error, report
 from app.utils.job_store import get_store
 
 log = logging.getLogger(__name__)
 
 
-_pools: dict[str, "ThreadPoolExecutor"] = {}
+_pools: dict[str, ThreadPoolExecutor] = {}
+
+
+def _fail(job_id: str, doing: str, e: Exception) -> str:
+    """Mark a job failed. The person gets a plain message, the log gets the traceback. Returns the message."""
+    err = report(e, doing, job_id=job_id)
+    progress.fail_active(job_id, err.message)
+    get_store().update(job_id, status="failed", error=err.message, meta={"error_code": err.code, "error_ref": err.ref})
+    return err.message
 
 
 def _pool(name: str, workers: int):
-    from concurrent.futures import ThreadPoolExecutor
-
     if name not in _pools:
         _pools[name] = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
     return _pools[name]
@@ -194,10 +201,8 @@ def ingest_source(job_id: str) -> list[str]:
             _dispatch("render_clip_task", cid)
         return clip_ids
     except Exception as e:
-        log.exception("ingest failed")
-        progress.fail_active(job_id, str(e))
-        store.fail(job_id, f"{e}\n{traceback.format_exc()}")
-        _notify(f"❌ Job {job_id} failed while ingesting: {str(e)[:400]}\nRetry it from the web UI.")
+        why = _fail(job_id, "ingest", e)
+        _notify(f"❌ Job {job_id} failed while ingesting: {why}\nRetry it from the web UI.")
         return []
 
 
@@ -241,7 +246,7 @@ def _most_replayed(job_id: str, job: dict, P) -> list[str] | None:
     store.update(job_id, status="analyzing")
     P("analyze", detail="Lining up each clip on its peak…")
     clip_ids: list[str] = []
-    for n, (f, (a, b, v)) in enumerate(zip(files, peaks), 1):
+    for n, (f, (_, _, v)) in enumerate(zip(files, peaks), 1):
         try:
             h = highlight_ai.find_highlights(f, s.temp_dir, target_s=clip_s, min_s=s.clip_min_s,
                                              max_s=s.clip_max_s, top_n=1)[0]
@@ -291,7 +296,7 @@ def llm_pick(raw: Path, hls: list, n: int, title: str | None, rs: dict, job_id: 
         return sorted((hls[int(i)] for i in order), key=lambda h: h.start)
     except Exception as e:
         log.warning("LLM ranking skipped: %s", e)
-        get_store().update(job_id, meta={"llm_error": str(e)[:300]})
+        get_store().update(job_id, meta={"llm_error": public_error(e).message})
         return sorted(sorted(hls, key=lambda h: -h.score)[:n], key=lambda h: h.start)
 
 
@@ -569,8 +574,8 @@ def render_clip(job_id: str) -> Path | None:
             P("transcribe", "done", detail=f"{len(words)} words heard" if words else "No clear speech (action-only clip)")
         except Exception as e:  # captions are optional; never lose the clip over them
             log.warning("transcription failed for %s: %s", job_id, e)
-            store.update(job_id, meta={"caption_error": f"transcription failed: {str(e)[:250]}"})
-            P("transcribe", "warn", detail=f"Failed, continuing without captions: {str(e)[:150]}")
+            store.update(job_id, meta={"caption_error": f"transcription failed: {public_error(e).message}"})
+            P("transcribe", "warn", detail=f"Failed, continuing without captions: {public_error(e).message}")
         parent = store.get(job["parent_id"]) if job.get("parent_id") else None
         pmeta = (parent or {}).get("meta") or {}
         source_title = (parent or {}).get("title") or job["title"] or ""
@@ -593,8 +598,8 @@ def render_clip(job_id: str) -> Path | None:
                 P("ai", "done", detail=f"Title: {md.get('title') or '?'} · {len(md.get('hashtags') or [])} hashtags")
             except Exception as e:
                 log.warning("LLM metadata skipped for %s: %s", job_id, e)
-                store.update(job_id, meta={"llm_error": str(e)[:300]})
-                P("ai", "warn", detail=f"AI failed ({str(e)[:120]}); using automatic SEO from the source title")
+                store.update(job_id, meta={"llm_error": public_error(e).message})
+                P("ai", "warn", detail=f"AI failed ({public_error(e).message}); using automatic SEO from the source title")
         elif md:
             P("ai", "done", detail="Kept the AI text from before")
         else:
@@ -705,7 +710,7 @@ def render_clip(job_id: str) -> Path | None:
             P("cover", "done", detail=", ".join(bits))
         except Exception as e:
             log.warning("cover failed for %s: %s", job_id, e)
-            P("cover", "warn", detail=f"No cover: {str(e)[:150]}")
+            P("cover", "warn", detail=f"No cover: {public_error(e).message}")
         intro = cover if (cover and meta.get("cover_intro", s.cover_intro)) else None
         track = None
         if meta.get("beat", s.beat):
@@ -744,10 +749,7 @@ def render_clip(job_id: str) -> Path | None:
         P("finish", "done", detail="Ready for review")
         return out
     except Exception as e:
-        log.exception("render failed")
-        progress.fail_active(job_id, str(e))
-        store.fail(job_id, f"{e}\n{traceback.format_exc()}")
-        _notify(f"❌ Clip {job_id} failed to render: {e}")
+        _notify(f"❌ Clip {job_id} failed to render: {_fail(job_id, 'render', e)}")
         return None
 
 
@@ -1034,9 +1036,7 @@ def _render_compilation(job_id: str, clips: list[dict], out_w: int, out_h: int) 
         store.transition(job_id, "rendering", "awaiting_approval")
         P("finish", "done", detail=f"{dur:.0f} s compilation ready for review")
     except Exception as e:
-        progress.fail_active(job_id, str(e))
-        store.transition(job_id, "rendering", "failed", error=str(e)[:500])
-        log.warning("compilation %s failed: %s", job_id, e)
+        _fail(job_id, "compilation", e)
 
 
 def run_due_schedules() -> int:
@@ -1100,8 +1100,9 @@ def publish_clip(job_id: str) -> dict:
         return save
 
     def failed(platform: str, e: Exception) -> None:
-        errors.append(f"{progress.PLATFORM_LABEL[platform]}: {e}")
-        progress.fail_active(job_id, str(e), field=F)
+        why = report(e, f"{platform} publishing", job_id=job_id).message
+        errors.append(f"{progress.PLATFORM_LABEL[platform]}: {why}")
+        progress.fail_active(job_id, why, field=F)
         progress.skip_pending(job_id, field=F, reason="Stopped after the error above", prefix=f"{platform}.")
 
     if "youtube" in todo:
@@ -1128,7 +1129,7 @@ def publish_clip(job_id: str) -> dict:
                     P("visibility", "warn", detail=msg)
                     warnings.append(f"YouTube: {msg}")
             except Exception as e:
-                P("visibility", "warn", detail=f"Couldn't read it back ({str(e)[:120]}); check YouTube Studio")
+                P("visibility", "warn", detail=f"Couldn't read it back ({public_error(e).message}); check YouTube Studio")
             url = f"https://youtube.com/shorts/{vid}" if is_short else f"https://youtu.be/{vid}"
             P("link", "done", detail=url)
         except Exception as e:
@@ -1202,7 +1203,7 @@ def make_youtube_public(job_ids: list[str] | None = None) -> list[dict]:
             ok = st.get("privacy") == "public"
             note = "public" if ok else f"still {st.get('privacy')}: " + sp.LOCKED_HELP
         except Exception as e:
-            st, ok, note = {}, False, str(e)[:300]
+            st, ok, note = {}, False, public_error(e).message
         store.update(c["id"], meta={"youtube_privacy": st.get("privacy"), "youtube_public_note": None if ok else note})
         out.append({"id": c["id"], "youtube_id": vid, "title": c["title"], "privacy": st.get("privacy"),
                     "ok": ok, "note": note})
@@ -1225,7 +1226,7 @@ def refresh_stats() -> dict:
         try:
             yt = sp.youtube_views(yt_ids)
         except Exception as e:
-            errors.append(f"YouTube views: {str(e)[:150]} (reconnect YouTube to allow reading views)")
+            errors.append(f"YouTube views: {public_error(e).message} (reconnect YouTube to allow reading views)")
     for c in clips:
         st = yt_status.get(c["meta"].get("youtube_id"))
         if st:
@@ -1239,7 +1240,7 @@ def refresh_stats() -> dict:
             try:
                 ig = sp.instagram_views(m["instagram_id"]) or ig
             except Exception as e:
-                errors.append(f"Instagram views: {str(e)[:150]}")
+                errors.append(f"Instagram views: {public_error(e).message}")
         camp = campaigns.get(m.get("campaign"))
         est = campaigns.estimate(views + ig, camp["cpm"]) if camp else 0.0
         store.update(c["id"], meta={"views_youtube": views, "views_instagram": ig, "earnings_est": est})
@@ -1280,7 +1281,7 @@ def check_text(url: str) -> str:
     try:
         r = rights.check_url(url)
     except Exception as e:
-        return f"Couldn't check that link: {str(e)[:200]}"
+        return f"Couldn't check that link: {public_error(e).message}"
     lines = [rights.summary_line(r), f"{r.get('title') or url}" + (f" — {r['uploader']}" if r.get("uploader") else ""),
              ""] + [f"• {x}" for x in r["reasons"]] + ["", "What to do:"] + [f"• {x}" for x in r["advice"]]
     lines.append("\n(An estimate from public info, not legal advice.)")
@@ -1469,10 +1470,7 @@ def record_live(job_id: str, realtime_input: bool = False) -> list[str]:
         store.update(job_id, status="done", meta={"segments": buf.count, "clips": len(clip_ids),
                                                   "moment_source": "live chat" if chat and chat.messages else "audio"})
     except Exception as e:
-        log.exception("live recording failed")
-        progress.fail_active(job_id, str(e))
-        store.fail(job_id, f"{e}\n{traceback.format_exc()}")
-        _notify(f"❌ Live job {job_id} stopped: {e}")
+        _notify(f"❌ Live job {job_id} stopped: {_fail(job_id, 'live recording', e)}")
     finally:
         if chat:
             chat.stop()

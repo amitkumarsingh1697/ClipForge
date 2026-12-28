@@ -38,7 +38,6 @@ def _level(score: int) -> str:
 def assess(info: dict[str, Any] | None, source_type: str = "url") -> dict[str, Any]:
     info = info or {}
     reasons: list[str] = []
-    advice: list[str] = []
     extractor = str(info.get("extractor_key") or info.get("extractor") or "").lower()
     who = " ".join(str(info.get(k) or "") for k in ("channel", "uploader", "uploader_id", "creator"))
     title = str(info.get("title") or "")

@@ -138,6 +138,6 @@ def test_sibling_hooks_are_passed_to_avoid_repeats(sample_video, words, monkeypa
         n = len(seen)
         return {"title": f"T{n}", "hook": f"Hook {n}", "caption": "", "hashtags": [], "keywords": [], "virality": 60}
     monkeypatch.setattr(llm, "clip_metadata", meta)
-    job = pipeline.submit("upload", "g.mp4", raw_path=sample_video, options={"clips": 2, "clip_seconds": 20})
+    pipeline.submit("upload", "g.mp4", raw_path=sample_video, options={"clips": 2, "clip_seconds": 20})
     assert seen[0] == [] or all(x is None or x.startswith("g") for x in seen[0])
     assert "Hook 1" in seen[1]

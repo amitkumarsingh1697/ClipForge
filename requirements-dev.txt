@@ -1,0 +1,3 @@
+# Tests and checks. Not needed to run ClipForge.
+-r requirements.txt
+pytest>=8

@@ -431,6 +431,7 @@ Most things are set in the app. `.env` holds secrets and defaults; restart after
 | `PUBLISH_SPACING_MIN` | 90 | Clips from the same video are posted at least this many minutes apart; 0 turns it off |
 | `YOUTUBE_PRIVACY` | public | public, unlisted or private. Older `.env` files said `private`: change it to `public` |
 | `TIKTOK_PRIVACY` | SELF_ONLY | Unaudited TikTok apps can only post privately |
+| `LOG_FORMAT` | text | `json` writes one JSON object per line, for a server that collects logs |
 | `DATA_DIR` | ./data | Where videos, the database and tokens are kept |
 
 ---
@@ -520,4 +521,11 @@ The container port is only open on the server itself. To reach it from your othe
 
 ## Tests
 
-`pytest -q` makes synthetic videos with ffmpeg, so it needs no network and no accounts.
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+The tests make synthetic videos with ffmpeg, so they need no network and no accounts. Every pull request runs them on GitHub, together with a linter (`uvx ruff check .`), a check for known vulnerabilities and a scan for committed secrets.
+
+`requirements.txt` says what ClipForge needs. `requirements.lock` holds the exact versions the server image and the checks use. After changing the first, run `scripts/lock.sh` (needs [uv](https://docs.astral.sh/uv/)). `scripts/lock.sh --upgrade` takes newer versions, which yt-dlp needs every few weeks.
