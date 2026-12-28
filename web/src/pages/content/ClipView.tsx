@@ -6,7 +6,8 @@ import { clipQuery, clipStatus, FORMATS, media, mediaQuery, projectQuery, versio
 import { dateTime, duration, size } from '@/lib/format'
 import { requestsQuery } from '@/lib/review'
 import { useWorkspace } from '@/lib/session'
-import { Button, ButtonLink } from '@/ui/Button'
+import { Button } from '@/ui/Button'
+import { ButtonLink } from '@/ui/ButtonLink'
 import { cx } from '@/ui/cx'
 import { Confirm, Dialog } from '@/ui/Dialog'
 import { Select } from '@/ui/Field'
@@ -84,7 +85,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
         </div>
         {refused && why && (
           <div className="rounded-control border border-warning/40 bg-warning/6 px-4 py-3">
-            <p className="text-sm text-text-2">{why.by} {why.decision === 'rejected' ? 'rejected this clip' : 'asked for changes'}</p>
+            <p className="text-sm text-text-2">{why.on_behalf_of ?? why.by} {why.decision === 'rejected' ? 'rejected this clip' : 'asked for changes'}</p>
             <p className="mt-0.5 break-words whitespace-pre-wrap">{why.reason}</p>
           </div>
         )}

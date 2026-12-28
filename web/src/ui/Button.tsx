@@ -1,9 +1,8 @@
-import { Link, type LinkProps } from '@tanstack/react-router'
 import { LoaderCircle, type LucideIcon } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { cx } from './cx'
 
-type Look = 'primary' | 'secondary' | 'ghost' | 'danger'
+export type Look = 'primary' | 'secondary' | 'ghost' | 'danger'
 const LOOKS: Record<Look, string> = {
   primary: 'bg-accent text-white hover:bg-accent-hover shadow-edge',
   secondary: 'border border-line bg-surface-2 text-text hover:bg-surface-3 shadow-edge',
@@ -34,20 +33,6 @@ export function Button({ look, icon: Icon, busy, className, children, type = 'bu
       {busy ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : Icon && <Icon size={16} aria-hidden />}
       {children}
     </button>
-  )
-}
-
-export function ButtonLink({ look, icon: Icon, className, children, ...to }: LinkProps & {
-  look?: Look
-  icon?: LucideIcon
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <Link {...to} className={buttonClass(look, className)}>
-      {Icon && <Icon size={16} aria-hidden />}
-      {children}
-    </Link>
   )
 }
 

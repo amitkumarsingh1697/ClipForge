@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import uuid
+from typing import Protocol
 
 from sqlalchemy import or_, select
 
@@ -12,15 +13,25 @@ from app.modules.clients.models import ClientAssignment
 from app.utils.logs import request_id
 
 
-def record(s: TenantSession, ctx: Context, action: str, subject_type: str, subject_id: uuid.UUID | str, *,
+class Actor(Protocol):
+    """A signed-in member, or someone of a client who came through a link."""
+    user_id: uuid.UUID | None
+    user_label: str
+    ip: str | None
+
+
+def address(ip: str | None) -> str | None:
+    try:
+        return str(ipaddress.ip_address(ip or ""))
+    except ValueError:
+        return None
+
+
+def record(s: TenantSession, ctx: Context | Actor, action: str, subject_type: str, subject_id: uuid.UUID | str, *,
            client_id: uuid.UUID | None = None, **detail) -> None:
     """In the same transaction as the change, so neither exists without the other. Never put secrets in `detail`."""
-    try:
-        ip = str(ipaddress.ip_address(ctx.ip or ""))
-    except ValueError:
-        ip = None
     s.add(AuditEvent(actor_user=ctx.user_id, actor_label=ctx.user_label, action=action, subject_type=subject_type,
-                     subject_id=str(subject_id), client_id=client_id, detail=detail, ip=ip,
+                     subject_id=str(subject_id), client_id=client_id, detail=detail, ip=address(ctx.ip),
                      request_id=request_id.get()))
 
 

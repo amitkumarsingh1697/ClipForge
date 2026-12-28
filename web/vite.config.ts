@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     target: 'es2023',
+    rolldownOptions: { input: ['index.html', 'portal.html'] }, // the client portal has its own small page
     manifest: true, // scripts/budget.mjs reads it
     assetsInlineLimit: 0, // the page's security policy allows no data: fonts or styles
   },

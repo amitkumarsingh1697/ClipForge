@@ -31,8 +31,8 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 | Dashboard, search | `GET /dashboard`: counts, stages and clips per day, only of the clients a person may see. Each number has a list with a filter behind it (`GET /clips?made_on=`, `GET /sources?status=`, `GET /projects?stage=`). Search asks the lists of projects, sources and clips with `q`; there is no endpoint of its own | 3 |
 | Campaigns, work | `GET, POST /campaigns` · `GET, PATCH /campaigns/{id}` · `GET /clients/{id}/people` (colleagues who can be given that client's work) · `GET /work` (the caller's open projects and clips, the earliest due date first) | 4 |
 | Collaboration | `GET, POST /clips/{id}/comments` · `PATCH, DELETE /comments/{id}` · `PUT /clips/{id}/assignee` · `GET, PATCH /notifications` | 4 |
-| Review | `GET, POST /clips/{id}/approval-requests` · `DELETE /approval-requests/{id}` · `POST /approval-requests/{id}/decisions` · `GET /approvals` · `POST, DELETE /approval-links` | 4 |
-| Client portal | `GET /portal/{token}` · `POST /portal/{token}/verify` · `POST /portal/{token}/decisions` · `POST /portal/{token}/comments` | 4 |
+| Review | `GET, POST /clips/{id}/approval-requests` · `DELETE /approval-requests/{id}` · `POST /approval-requests/{id}/decisions` · `GET /approvals` · `GET /approval-links` · `POST /clients/{id}/approval-links` · `DELETE /approval-links/{id}` · `POST /clips/{id}/client-decision` (an answer heard on the phone) | 4 |
+| Client portal | `GET /portal` · `POST /portal/code`, `/confirm` · `POST /portal/requests/{id}/decisions`, `/comments`. The secret of the link comes in the header `X-Approval-Link`, so that no log has it · for client approvers with an account: `GET /client-review`, `POST /client-review/{id}/decisions`, `/comments` | 4 |
 | Accounts | `GET /clients/{id}/accounts` · `POST /clients/{id}/accounts/{platform}/connect` · `GET /oauth/{platform}/callback` · `DELETE /accounts/{id}` | 4 |
 | Publishing | `GET /calendar` · `POST /posts` · `PATCH /posts/{id}` (reschedule) · `POST /posts/{id}/cancel`, `/retry`, `/resolve` | 4 |
 | Reports | `GET /analytics/{scope}` · `POST /reports` · `GET /reports/{id}` | 4 basic, 6 full |
@@ -50,4 +50,4 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 
 ## 4. Limits
 
-Starting values, adjustable per plan: sign-in 10 per 15 minutes per account and 30 per address, invitations 50 a day, portal token checks 20 per minute per address, writes 120 per minute per user, reads 600.
+Starting values, adjustable per plan: sign-in 10 per 15 minutes per account and 30 per address, invitations 50 a day, wrong portal links 20 per minute per address, portal codes 10 tries per 15 minutes and 5 emails an hour per link, writes 120 per minute per user, reads 600.

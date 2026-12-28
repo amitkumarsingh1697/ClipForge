@@ -167,6 +167,31 @@
   }
 }
 
+/* For people of the client: they read in daylight, and print. The same names, so every component works in both */
+[data-theme='light'] {
+  color-scheme: light;
+  --color-canvas: #ffffff;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f4f3f7;
+  --color-surface-3: #eceaf1;
+  --color-line: #dedbe6;
+  --color-line-strong: #85818f;
+  --color-text: #17161c;
+  --color-text-2: #55525f;
+  --color-text-3: #625f6d;
+  --color-accent-text: #6139d3;
+  --color-success: #0f6a42;
+  --color-warning: #7d4b00;
+  --color-danger: #b3261e;
+  --color-info: #1f5fae;
+  --shadow-float: 0 16px 48px -12px rgb(20 16 40 / 0.28), 0 2px 8px rgb(20 16 40 / 0.12);
+  --shadow-edge: none;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+}
+
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }

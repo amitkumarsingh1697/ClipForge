@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession
-from app.modules.audit.service import record
+from app.modules.audit.service import Actor, address, record
 from app.modules.clients import service as clients
 from app.modules.clients.models import Client
 from app.modules.content.models import Clip, ClipVersion
@@ -69,6 +69,28 @@ def _current(s: TenantSession, row: Clip, number: int) -> ClipVersion:
     return current
 
 
+def client_request(s: TenantSession, ctx: Context, row: Clip, number: int, note: str | None = None) -> ApprovalRequest:
+    """The open question to the client about the newest version. Lock the clip first. It is asked now if nobody has yet."""
+    policy = s.scalar(select(Client.approval_policy).where(Client.id == row.client_id))
+    current = _current(s, row, number)
+    name = row.title or "This clip"
+    if not policy["client"]:
+        raise ApiError(409, "wrong_state", "This client's approval is not needed. You can change that in the client's settings.")
+    if row.review_status == "client_review":
+        return s.scalars(select(ApprovalRequest).where(ApprovalRequest.clip_id == row.id, ApprovalRequest.stage == "client",
+                                                       ApprovalRequest.status == "pending")).one()
+    ready = ("internal_approved",) if policy["internal"] else ("draft", "changes_requested", "rejected", "internal_approved")
+    if row.review_status == "approved":
+        raise ApiError(409, "wrong_state", f"“{name}” is already approved.")
+    if row.review_status not in ready:
+        raise ApiError(409, "wrong_state", f"“{name}” has to be approved by a colleague first.")
+    made = ApprovalRequest(client_id=row.client_id, clip_id=row.id, version_id=current.id, stage="client", note=note,
+                           requested_by=ctx.user_id, requested_label=ctx.user_label)
+    s.add(made)
+    state.set_clip(s, row, "client_review")
+    return made
+
+
 def ask(ctx: Context, clip_id: uuid.UUID, version: int, note: str | None, due_at: datetime | None) -> None:
     """Send the newest version to the colleagues who review."""
     with ctx.session() as s:
@@ -83,47 +105,69 @@ def ask(ctx: Context, clip_id: uuid.UUID, version: int, note: str | None, due_at
         record(s, ctx, "clip.sent_to_review", "clip", row.id, client_id=row.client_id, title=row.title, version=version)
 
 
-def _open(s: TenantSession, ctx: Context, request_id: uuid.UUID) -> tuple[ApprovalRequest, Clip]:
+def open_request(s: TenantSession, allowed: Any, request_id: uuid.UUID) -> tuple[ApprovalRequest, Clip]:
     """The clip is locked first, as everywhere, so a decision and an edit can't pass each other."""
-    q = select(ApprovalRequest).where(ApprovalRequest.id == request_id,
-                                      ApprovalRequest.client_id.in_(clients.visible_ids(ctx)))
-    found = s.scalar(q)
+    found = s.scalar(select(ApprovalRequest).where(ApprovalRequest.id == request_id, allowed))
     if found is None:
         raise ApiError(404, "not_found", "This request was not found.")
-    row = _clip(s, ctx, found.clip_id, lock=True)
+    row = s.scalars(select(Clip).where(Clip.id == found.clip_id).with_for_update()).one()
     s.refresh(found, with_for_update=True)
     return found, row
 
 
+def _mine(ctx: Context) -> Any:
+    return ApprovalRequest.client_id.in_(clients.visible_ids(ctx))
+
+
 def withdraw(ctx: Context, request_id: uuid.UUID) -> uuid.UUID:
     with ctx.session() as s:
-        found, row = _open(s, ctx, request_id)
+        found, row = open_request(s, _mine(ctx), request_id)
         if found.status != "pending":
             raise ApiError(409, "wrong_state", "This was already decided.")
         found.status = "cancelled"
-        state.set_clip(s, row, "draft" if found.stage == "internal" else "internal_approved")
+        policy = s.scalar(select(Client.approval_policy).where(Client.id == row.client_id))
+        state.set_clip(s, row, "internal_approved" if found.stage == "client" and policy["internal"] else "draft")
         record(s, ctx, "clip.review_withdrawn", "clip", row.id, client_id=row.client_id, title=row.title)
         return row.id
 
 
 def decide(ctx: Context, request_id: uuid.UUID, decision: str, reason: str | None, content_hash: str) -> uuid.UUID:
     with ctx.session() as s:
-        found, row = _open(s, ctx, request_id)
+        found, row = open_request(s, _mine(ctx), request_id)
         if found.stage != "internal":
             raise ApiError(403, "forbidden", "Only the client decides about this.")
-        current = s.get(ClipVersion, found.version_id)
-        if found.status == "superseded" or current.content_hash.hex() != content_hash or row.current_version_id != current.id:
-            raise ApiError(409, "version_changed", "This clip was changed in the meantime. Look at the newest version first.")
-        if found.status != "pending":
-            raise ApiError(409, "wrong_state", "This was already decided.")
-        s.add(ApprovalDecision(request_id=found.id, decision=decision, reason=reason, content_hash=current.content_hash,
-                               user_id=ctx.user_id, actor_label=ctx.user_label, ip=ctx.ip))
-        found.status = decision
-        policy = s.scalar(select(Client.approval_policy).where(Client.id == row.client_id))
-        state.set_clip(s, row, "internal_approved" if decision == "approved" and policy["client"] else decision)
-        record(s, ctx, f"clip.{decision}", "clip", row.id, client_id=row.client_id, title=row.title,
-               version=current.version, stage=found.stage)
+        settle(s, ctx, found, row, decision, reason, content_hash)
         return row.id
+
+
+def write_down(ctx: Context, clip_id: uuid.UUID, version: int, decision: str, on_behalf_of: str, reason: str) -> None:
+    """What the client said on the phone or in a message. It is stored as written down by this colleague."""
+    with ctx.session() as s:
+        row = _clip(s, ctx, clip_id, lock=True)
+        found = client_request(s, ctx, row, version)
+        s.flush()
+        settle(s, ctx, found, row, decision, reason, s.get(ClipVersion, found.version_id).content_hash.hex(),
+               on_behalf_of=on_behalf_of)
+
+
+def settle(s: TenantSession, who: Actor, found: ApprovalRequest, row: Clip, decision: str, reason: str | None,
+           content_hash: str, on_behalf_of: str | None = None, link_id: uuid.UUID | None = None) -> None:
+    """The one place where a decision is made. It counts for exactly the version with this hash."""
+    current = s.get(ClipVersion, found.version_id)
+    if found.status == "superseded" or current.content_hash.hex() != content_hash or row.current_version_id != current.id:
+        raise ApiError(409, "version_changed", "This clip was changed in the meantime. Look at the newest version first.")
+    if found.status != "pending":
+        raise ApiError(409, "wrong_state", "This was already decided.")
+    s.add(ApprovalDecision(request_id=found.id, decision=decision, reason=reason, content_hash=current.content_hash,
+                           user_id=who.user_id, link_id=link_id, on_behalf_of=on_behalf_of, actor_label=who.user_label,
+                           ip=address(who.ip)))
+    found.status = decision
+    policy = s.scalar(select(Client.approval_policy).where(Client.id == row.client_id))
+    needs_client = found.stage == "internal" and policy["client"]
+    state.set_clip(s, row, "internal_approved" if decision == "approved" and needs_client else decision)
+    said_by = {"on_behalf_of": on_behalf_of} if on_behalf_of else {}
+    record(s, who, f"clip.{decision}", "clip", row.id, client_id=row.client_id, title=row.title, version=current.version,
+           stage=found.stage, **said_by)
 
 
 # ---------------------------------------------------------------- comments
@@ -137,28 +181,34 @@ def comments(ctx: Context, clip_id: uuid.UUID) -> list[tuple[Comment, int]]:
 
 
 def comment(ctx: Context, clip_id: uuid.UUID, version: int, body: str, at_s: float | None, parent_id: uuid.UUID | None,
-            mentions: Iterable[uuid.UUID]) -> None:
+            mentions: Iterable[uuid.UUID], visibility: str = "internal") -> None:
+    if visibility == "client":
+        ctx.need("clients.manage", "posts.schedule")  # those who talk to clients
     with ctx.session() as s:
         row = _clip(s, ctx, clip_id)
-        about = s.scalar(select(ClipVersion).where(ClipVersion.clip_id == clip_id, ClipVersion.version == version))
-        if about is None:
-            raise ApiError(404, "not_found", "This clip has no such finished version.")
-        visibility = "internal"
-        if parent_id:  # an answer belongs to what it answers
-            parent = s.scalar(select(Comment).where(Comment.id == parent_id, Comment.clip_id == clip_id))
-            if parent is None or parent.parent_id:
-                raise ApiError(404, "not_found", "This comment was not found.")
-            about, at_s = s.get(ClipVersion, parent.version_id), parent.at_s
-        elif at_s is not None and at_s > about.duration_s + 0.5:
-            raise ApiError(422, "invalid", "This moment is after the end of the clip.", fields={"at_s": "too late"})
         mentions = set(mentions)
         for member_id in mentions:
             clients.check_staff(s, row.client_id, member_id)
-        made = Comment(client_id=row.client_id, clip_id=row.id, version_id=about.id, parent_id=parent_id, at_s=at_s, body=body,
-                       visibility=visibility, mentions=sorted(mentions), user_id=ctx.user_id, actor_label=ctx.user_label)
-        s.add(made)
-        s.flush()
-        record(s, ctx, "comment.added", "clip", row.id, client_id=row.client_id, title=row.title, version=about.version)
+        add_comment(s, ctx, row, version, body, at_s, parent_id, visibility, mentions=sorted(mentions))
+
+
+def add_comment(s: TenantSession, who: Actor, row: Clip, version: int, body: str, at_s: float | None,
+                parent_id: uuid.UUID | None, visibility: str, **more: Any) -> None:
+    about = s.scalar(select(ClipVersion).where(ClipVersion.clip_id == row.id, ClipVersion.version == version))
+    if about is None:
+        raise ApiError(404, "not_found", "This clip has no such finished version.")
+    if parent_id:  # an answer belongs to what it answers
+        parent = s.scalar(select(Comment).where(Comment.id == parent_id, Comment.clip_id == row.id))
+        # The client must not get an answer to something they can't see
+        if parent is None or parent.parent_id or visibility == "client" and parent.visibility != "client":
+            raise ApiError(404, "not_found", "This comment was not found.")
+        about, at_s = s.get(ClipVersion, parent.version_id), parent.at_s
+    elif at_s is not None and at_s > about.duration_s + 0.5:
+        raise ApiError(422, "invalid", "This moment is after the end of the clip.", fields={"at_s": "too late"})
+    s.add(Comment(client_id=row.client_id, clip_id=row.id, version_id=about.id, parent_id=parent_id, at_s=at_s, body=body,
+                  visibility=visibility, user_id=who.user_id, actor_label=who.user_label, **more))
+    s.flush()
+    record(s, who, "comment.added", "clip", row.id, client_id=row.client_id, title=row.title, version=about.version)
 
 
 def _comment(s: TenantSession, ctx: Context, comment_id: uuid.UUID) -> Comment:

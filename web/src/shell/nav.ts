@@ -9,6 +9,7 @@ export type NavItem = { label: string; to: LinkProps['to']; icon: LucideIcon; ne
  */
 export const NAV: NavItem[] = [
   { label: 'Dashboard', to: '/w/$slug', icon: LayoutDashboard, exact: true, phone: true },
+  { label: 'For your approval', to: '/w/$slug/review', icon: CircleCheckBig, needs: ['review.client'], phone: true },
   { label: 'My work', to: '/w/$slug/work', icon: ListChecks, needs: ['sources.create', 'review.internal'] },
   { label: 'Clients', to: '/w/$slug/clients', icon: Building2, phone: true },
   { label: 'Content Studio', to: '/w/$slug/projects', icon: Clapperboard, needs: ['sources.create', 'review.internal'] },
@@ -22,5 +23,6 @@ export const NAV: NavItem[] = [
 /** What this person may open. */
 export function useNav() {
   const { can } = useWorkspace()
-  return NAV.filter((item) => !item.needs || can(...item.needs))
+  // For people of the client, their approvals are the first page
+  return NAV.filter((item) => (item.exact ? !can('review.client') : !item.needs || can(...item.needs)))
 }
