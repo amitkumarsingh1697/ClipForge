@@ -26,8 +26,9 @@ from app.modules.audit.service import record
 from app.modules.clients import service as clients
 from app.modules.clients.models import Client
 from app.modules.content.models import Clip, ClipVersion
+from app.modules.identity import service as identity
 from app.modules.identity.service import Mail
-from app.modules.review import service
+from app.modules.review import service, state
 from app.modules.review.models import ApprovalDecision, ApprovalLink, ApprovalRequest, Comment
 from app.modules.workspaces.models import Organization
 
@@ -89,7 +90,10 @@ def create_link(ctx: Context, client_id: uuid.UUID, clips: list[tuple[uuid.UUID,
                             created_by=ctx.user_id, created_label=ctx.user_label)
         s.add(link)
         s.flush()
-        for row in rows:
+        same = identity.find_by_email(email)  # someone with an account who gets this link isn't told twice
+        for row, request in zip(rows, requests):
+            service.tell(s, ctx, state.asked(request.id), row, "{who} asks you to approve {clip}",
+                         ("client_asked", "review.client"), excerpt=note, but=same.id if same else None)
             record(s, ctx, "clip.sent_to_client", "clip", row.id, client_id=client_id, title=row.title, to=email,
                    version=wanted[row.id])
         agency = s.scalars(select(Organization.name)).one()
@@ -229,4 +233,5 @@ def comment(who: Reader, request_id: uuid.UUID, body: str, at_s: float | None, p
         if found.status in ("superseded", "cancelled"):
             raise ApiError(409, "version_changed", "This clip was changed in the meantime.")
         version = s.get(ClipVersion, found.version_id).version
-        service.add_comment(s, who, row, version, body, at_s, parent_id, "client", link_id=who.link_id)
+        service.add_comment(s, who, row, version, body, at_s, parent_id, "client", from_client=True,
+                            asked_by=[found.requested_by], link_id=who.link_id)

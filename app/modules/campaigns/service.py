@@ -13,6 +13,7 @@ from app.modules.audit.service import record
 from app.modules.brands import service as brands
 from app.modules.campaigns.models import Campaign
 from app.modules.clients import service as clients
+from app.modules.notifications import service as notifications
 from app.modules.content.models import Clip, ContentProject
 
 
@@ -66,6 +67,11 @@ def _check(row: Campaign) -> None:
         raise ApiError(422, "invalid", "A budget needs an amount and a currency.", fields={"budget_minor": "incomplete"})
 
 
+def _tell_owner(s: TenantSession, ctx: Context, row: Campaign, before: uuid.UUID | None) -> None:
+    if row.owner_membership_id != before:
+        notifications.given(s, ctx, row.owner_membership_id, row.client_id, f"the campaign “{row.name}”", f"campaigns/{row.id}")
+
+
 def create(ctx: Context, brand_id: uuid.UUID, values: dict) -> Campaign:
     with ctx.session() as s:
         brand = brands.load(s, ctx, brand_id)
@@ -75,6 +81,7 @@ def create(ctx: Context, brand_id: uuid.UUID, values: dict) -> Campaign:
         s.add(row)
         s.flush()
         record(s, ctx, "campaign.created", "campaign", row.id, client_id=row.client_id, name=row.name)
+        _tell_owner(s, ctx, row, None)
         return row
 
 
@@ -85,9 +92,11 @@ def change(ctx: Context, campaign_id: uuid.UUID, base_version: int, values: dict
             raise ApiError(409, "version_changed", "Someone else changed this campaign. Reload it first.")
         if values.get("owner_membership_id") != row.owner_membership_id:
             clients.check_staff(s, row.client_id, values.get("owner_membership_id"))
+        before = row.owner_membership_id
         for k, v in values.items():
             setattr(row, k, v)
         _check(row)
+        _tell_owner(s, ctx, row, before)
         row.version += 1
         record(s, ctx, "campaign.changed", "campaign", row.id, client_id=row.client_id, name=row.name,
                fields=sorted(values))

@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     # How account emails leave: smtps://user:password@host:465, smtp+starttls://user:password@host:587, or
     # file:///some/folder to write them to disk while developing
     mail_url: str = ""
+    notice_delay_s: int = 60         # events in this time after the first one share an email
     mail_from: str = ""               # ClipForge <no-reply@example.com>
     # Master keys for stored credentials, newest first: id:base64 of 32 bytes, separated by commas
     credential_keys: str = ""

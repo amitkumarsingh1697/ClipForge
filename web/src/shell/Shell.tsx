@@ -6,6 +6,7 @@ import { api, get } from '@/api/client'
 import { jobsQuery, moving } from '@/lib/content'
 import { MOD } from '@/lib/device'
 import { initials } from '@/lib/format'
+import { noticesQuery } from '@/lib/notices'
 import { signedOut, useMe, useWorkspace, workspacesQuery } from '@/lib/session'
 import { IconButton } from '@/ui/Button'
 import { cx } from '@/ui/cx'
@@ -185,12 +186,13 @@ const Help = lazy(() => import('./Help').then((m) => ({ default: m.Help })))
 const SEEN = 'clipforge.seen'
 
 function Bell({ onOpen }: { onOpen: () => void }) {
-  const { id } = useWorkspace()
-  const jobs = useQuery(jobsQuery(id)).data ?? []
+  const { id, can } = useWorkspace()
+  const jobs = useQuery({ ...jobsQuery(id), enabled: can('sources.create') }).data ?? []
+  const unread = useQuery(noticesQuery(id)).data?.unread ?? 0
   const [seen, setSeen] = useState(() => localStorage.getItem(SEEN) ?? '')
   const running = jobs.filter((j) => moving({ job: j })).length
   const failed = jobs.filter((j) => j.status === 'failed' && (j.finished_at ?? '') > seen).length
-  const news = [failed && `${failed} did not work`, running && `${running} in progress`].filter(Boolean).join(', ')
+  const news = [unread && `${unread} new`, failed && `${failed} did not work`, running && `${running} in progress`].filter(Boolean).join(', ')
   return (
     <span className="relative">
       <IconButton
@@ -203,9 +205,9 @@ function Bell({ onOpen }: { onOpen: () => void }) {
           onOpen()
         }}
       />
-      {(failed > 0 || running > 0) && (
-        <span aria-hidden className={cx('tabular pointer-events-none absolute -top-0.5 -right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-xs font-semibold text-canvas', failed ? 'bg-danger' : 'bg-info')}>
-          {failed || running}
+      {(unread > 0 || failed > 0 || running > 0) && (
+        <span aria-hidden className={cx('tabular pointer-events-none absolute -top-0.5 -right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-xs font-semibold text-canvas', failed ? 'bg-danger' : unread ? 'bg-accent-text' : 'bg-info')}>
+          {failed + unread || running}
         </span>
       )}
     </span>
@@ -213,7 +215,6 @@ function Bell({ onOpen }: { onOpen: () => void }) {
 }
 
 function TopBar() {
-  const { can } = useWorkspace()
   const [open, setOpen] = useState<'search' | 'tray' | 'help' | null>(null)
   const close = () => setOpen(null)
   useEffect(() => {
@@ -243,7 +244,7 @@ function TopBar() {
       </button>
       <div className="ml-auto flex items-center gap-1">
         <IconButton icon={Search} label="Search" className="md:hidden" onClick={() => setOpen('search')} />
-        {can('sources.create') && <Bell onOpen={() => setOpen('tray')} />}
+        <Bell onOpen={() => setOpen('tray')} />
         <IconButton icon={CircleQuestionMark} label="Help" className="max-md:hidden" onClick={() => setOpen('help')} />
         <span className="ml-1.5 flex"><UserMenu /></span>
       </div>

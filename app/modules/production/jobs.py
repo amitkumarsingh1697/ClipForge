@@ -21,7 +21,8 @@ from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, claim_from, tenant_session, workspaces_from
 from app.modules.audit.service import record
 from app.modules.clients import service as clients
-from app.modules.content.models import Clip, SourceVideo
+from app.modules.content.models import Clip, ContentProject, SourceVideo
+from app.modules.notifications import service as notifications
 from app.modules.production.models import Job, UnusedFile
 
 log = logging.getLogger(__name__)
@@ -130,6 +131,8 @@ def succeed(s: TenantSession, lease: Lease) -> Job:
     """In the transaction that saves the result: either both are saved or neither."""
     job = lease.take(s)
     job.status, job.finished_at, job.lease_until = "succeeded", datetime.now(UTC), None
+    if job.kind == "ingest":
+        _tell(s, job, "video_ready", "The best moments of {video} were found", None)
     return job
 
 
@@ -143,6 +146,24 @@ def _end(s: TenantSession, job: Job, status: str, code: str, message: str) -> No
     job.status, job.error_code, job.error = status, code, message
     job.finished_at, job.lease_until = datetime.now(UTC), None
     _mark_subject(s, job, "failed", message)
+    if status == "failed":
+        _tell(s, job, "failed", "{video} could not be processed" if job.kind == "ingest" else "{video} could not be made", message)
+
+
+def _tell(s: TenantSession, job: Job, kind: str, words: str, excerpt: str | None) -> None:
+    """Whoever added the video, who edits the clip, and who leads the project."""
+    if job.kind not in ("ingest", "render"):
+        return
+    row = s.get(SourceVideo if job.kind == "ingest" else Clip, job.subject_id)
+    if row is None:
+        return
+    source = row if job.kind == "ingest" else s.get(SourceVideo, row.source_id)
+    owner = s.scalar(select(ContentProject.owner_membership_id).where(ContentProject.id == row.project_id))
+    editor, clip = (None, None) if job.kind == "ingest" else (row.editor_membership_id, row.id)
+    words = words.replace("{video}", f"“{row.title}”" if row.title else "A video" if job.kind == "ingest" else "A clip")
+    notifications.tell(s, None, f"{kind}:{job.id}:{job.lease_token}", job.client_id, words,
+                       f"projects/{row.project_id}" + (f"?clip={clip}" if clip else ""),
+                       (kind, {owner, editor, source.created_by}), clip_id=clip, excerpt=excerpt)
 
 
 def cancelled(lease: Lease) -> None:

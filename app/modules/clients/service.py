@@ -48,12 +48,20 @@ def get(ctx: Context, client_id: uuid.UUID) -> Client:
         return load(s, ctx, client_id)
 
 
-def _staff(client_id: uuid.UUID) -> Select:
-    """The agency's own people who can open this client."""
+def _can_open(client_id: uuid.UUID) -> Select:
     assigned = select(ClientAssignment.membership_id).where(ClientAssignment.client_id == client_id)
     return (select(Membership, Role).join(Role, Role.id == Membership.role_id)
-            .where(Membership.status == "active", Role.is_external.is_(False),
-                   Role.all_clients | Membership.id.in_(assigned)))
+            .where(Membership.status == "active", Role.all_clients | Membership.id.in_(assigned)))
+
+
+def _staff(client_id: uuid.UUID) -> Select:
+    """The agency's own people who can open this client."""
+    return _can_open(client_id).where(Role.is_external.is_(False))
+
+
+def people(s: TenantSession, client_id: uuid.UUID) -> list[tuple[Membership, Role]]:
+    """Everyone who can open this client, also on the client's side."""
+    return [(m, r) for m, r in s.execute(_can_open(client_id))]
 
 
 def staff(ctx: Context, client_id: uuid.UUID) -> list[dict]:
@@ -61,8 +69,8 @@ def staff(ctx: Context, client_id: uuid.UUID) -> list[dict]:
     with ctx.session() as s:
         load(s, ctx, client_id)
         rows = s.execute(_staff(client_id)).all()
-    people = identity.people(m.user_id for m, _ in rows)
-    found = [{"id": m.id, "name": people[m.user_id].name, "role": r.name} for m, r in rows if m.user_id in people]
+    users_by_id = identity.people(m.user_id for m, _ in rows)
+    found = [{"id": m.id, "name": users_by_id[m.user_id].name, "role": r.name} for m, r in rows if m.user_id in users_by_id]
     return sorted(found, key=lambda p: p["name"].lower())
 
 
@@ -86,8 +94,8 @@ def names(ctx: Context, member_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUI
         return {}
     with ctx.session() as s:
         users = dict(s.execute(select(Membership.id, Membership.user_id).where(Membership.id.in_(wanted))).all())
-    people = identity.people(users.values())
-    return {m: {"id": m, "name": people[u].name} for m, u in users.items() if u in people}
+    users_by_id = identity.people(users.values())
+    return {m: {"id": m, "name": users_by_id[u].name} for m, u in users.items() if u in users_by_id}
 
 
 def _attest(ctx: Context, client: Client, values: dict) -> None:

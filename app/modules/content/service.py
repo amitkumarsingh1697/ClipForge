@@ -24,6 +24,7 @@ from app.modules.campaigns.models import Campaign
 from app.modules.clients import service as clients
 from app.modules.content import captions
 from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
+from app.modules.notifications import service as notifications
 from app.modules.production import jobs
 from app.modules.review import state as review
 from app.modules.uploads import service as uploads
@@ -125,6 +126,11 @@ def _check_links(s: TenantSession, row: ContentProject, values: dict) -> None:
         raise ApiError(404, "not_found", "This client has no such campaign.")
 
 
+def _tell_owner(s: TenantSession, ctx: Context, row: ContentProject, before: uuid.UUID | None) -> None:
+    if row.owner_membership_id != before:
+        notifications.given(s, ctx, row.owner_membership_id, row.client_id, f"the project “{row.name}”", f"projects/{row.id}")
+
+
 def create_project(ctx: Context, brand_id: uuid.UUID, values: dict) -> ContentProject:
     with ctx.session() as s:
         brand = brands.load(s, ctx, brand_id)
@@ -135,6 +141,7 @@ def create_project(ctx: Context, brand_id: uuid.UUID, values: dict) -> ContentPr
         s.add(row)
         s.flush()
         record(s, ctx, "project.created", "project", row.id, client_id=row.client_id, name=row.name)
+        _tell_owner(s, ctx, row, None)
         return row
 
 
@@ -142,8 +149,10 @@ def change_project(ctx: Context, project_id: uuid.UUID, values: dict) -> Content
     with ctx.session() as s:
         row = _load(s, ctx, ContentProject, project_id, "project", lock=True)
         _check_links(s, row, values)
+        before = row.owner_membership_id
         for k, v in values.items():
             setattr(row, k, v)
+        _tell_owner(s, ctx, row, before)
         if "stage" in values:
             s.flush()
             review.follow(s, row.id)  # clips in review decide where their project stands
@@ -238,12 +247,15 @@ def assign(ctx: Context, clip_id: uuid.UUID, values: dict) -> None:
     """Who does this clip, and until when."""
     with ctx.session() as s:
         row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
-        if values.get("editor_membership_id") != row.editor_membership_id:
-            clients.check_staff(s, row.client_id, values.get("editor_membership_id"))
+        new = values.get("editor_membership_id")
+        given = new if new != row.editor_membership_id else None
+        clients.check_staff(s, row.client_id, given)
         for k, v in values.items():
             setattr(row, k, v)
         record(s, ctx, "clip.assigned", "clip", row.id, client_id=row.client_id, title=row.title,
                member=str(row.editor_membership_id or ""))
+        notifications.given(s, ctx, given, row.client_id, f"the clip “{row.title}”" if row.title else "a clip",
+                            f"projects/{row.project_id}?clip={row.id}", clip_id=row.id)
 
 
 def my_work(ctx: Context, limit: int) -> tuple[list[ContentProject], list[tuple[Clip, ClipVersion | None, datetime | None]]]:

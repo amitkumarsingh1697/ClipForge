@@ -237,6 +237,11 @@ const clientReview = createRoute({
   path: '/review',
   component: lazyRouteComponent(() => import('./pages/client/ClientReview'), 'ClientReview'),
 })
+const notices = createRoute({
+  getParentRoute: () => workspace,
+  path: '/notifications',
+  component: lazyRouteComponent(() => import('./pages/notices/Choices'), 'Choices'),
+})
 type ApprovalSearch = { show?: 'ready' | 'client'; client?: string; after?: string }
 const approvals = createRoute({
   getParentRoute: () => workspace,
@@ -309,6 +314,7 @@ export const router = createRouter({
         review,
         approvals,
         clientReview,
+        notices,
         team.addChildren([members, roles]),
         settings.addChildren([general, ai, usage, activity]),
       ]),

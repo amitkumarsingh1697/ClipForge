@@ -7,7 +7,7 @@ test('a client looks at a clip, asks for a change, and approves the next version
   await addClient(page, home, 'Acme')
   await addBrand(page, 'Acme')
   const carl = await newPerson()
-  await hire(page, home, carl, 'Carl Client', 'Client approver', ['Acme'], 'For your approval')
+  const carlsEmail = await hire(page, home, carl, 'Carl Client', 'Client approver', ['Acme'], 'For your approval')
   await expect(carl.getByText('Nothing to approve yet')).toBeVisible()
   await page.goto(`${home}/clients`)
   await page.getByRole('main').getByRole('link', { name: 'Acme' }).first().click()
@@ -44,6 +44,9 @@ test('a client looks at a clip, asks for a change, and approves the next version
   await expect(page.getByRole('list', { name: 'Links for the client' })).toContainText('not opened yet')
   await accessible(page, 'sent')
   await shot(page, 'sent')
+
+  // Carl has one, and gets an email that leads there
+  expect(await linkFor(carlsEmail, /Choose which emails you get/)).toMatch(/\/w\/open-door[^/]*\/review$/)
 
   // Priya has no account
   const priya = await newPerson()

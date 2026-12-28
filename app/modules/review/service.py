@@ -14,7 +14,9 @@ from app.core.tenancy import TenantSession
 from app.modules.audit.service import Actor, address, record
 from app.modules.clients import service as clients
 from app.modules.clients.models import Client
-from app.modules.content.models import Clip, ClipVersion
+from app.modules.content.models import Clip, ClipVersion, ContentProject
+from app.modules.notifications import service as notifications
+from app.modules.notifications.service import person
 from app.modules.production import jobs
 from app.modules.review import state
 from app.modules.review.models import ApprovalDecision, ApprovalRequest, Comment
@@ -103,6 +105,8 @@ def ask(ctx: Context, clip_id: uuid.UUID, version: int, note: str | None, due_at
         s.add(made)
         state.set_clip(s, row, "internal_review")
         record(s, ctx, "clip.sent_to_review", "clip", row.id, client_id=row.client_id, title=row.title, version=version)
+        tell(s, ctx, state.asked(made.id), row, "{who} asks you to review {clip}", ("review_asked", "review.internal"),
+             excerpt=note)
 
 
 def open_request(s: TenantSession, allowed: Any, request_id: uuid.UUID) -> tuple[ApprovalRequest, Clip]:
@@ -125,6 +129,7 @@ def withdraw(ctx: Context, request_id: uuid.UUID) -> uuid.UUID:
         if found.status != "pending":
             raise ApiError(409, "wrong_state", "This was already decided.")
         found.status = "cancelled"
+        notifications.over(s, state.asked(found.id))
         policy = s.scalar(select(Client.approval_policy).where(Client.id == row.client_id))
         state.set_clip(s, row, "internal_approved" if found.stage == "client" and policy["internal"] else "draft")
         record(s, ctx, "clip.review_withdrawn", "clip", row.id, client_id=row.client_id, title=row.title)
@@ -162,12 +167,32 @@ def settle(s: TenantSession, who: Actor, found: ApprovalRequest, row: Clip, deci
                            user_id=who.user_id, link_id=link_id, on_behalf_of=on_behalf_of, actor_label=who.user_label,
                            ip=address(who.ip)))
     found.status = decision
+    notifications.over(s, state.asked(found.id))
     policy = s.scalar(select(Client.approval_policy).where(Client.id == row.client_id))
     needs_client = found.stage == "internal" and policy["client"]
     state.set_clip(s, row, "internal_approved" if decision == "approved" and needs_client else decision)
     said_by = {"on_behalf_of": on_behalf_of} if on_behalf_of else {}
     record(s, who, f"clip.{decision}", "clip", row.id, client_id=row.client_id, title=row.title, version=current.version,
            stage=found.stage, **said_by)
+    did = {"approved": "approved {clip}", "changes_requested": "asks for changes to {clip}", "rejected": "rejected {clip}"}[decision]
+    tell(s, who, f"decided:{found.id}", row, f"{{who}} {did}",
+         ("reviewed" if found.stage == "internal" else "client_answered", concerned(s, row) | {found.requested_by}),
+         excerpt=reason, name=f"{on_behalf_of} (client)" if on_behalf_of else None)
+
+
+def concerned(s: TenantSession, row: Clip) -> set[uuid.UUID | None]:
+    """The members whose work this clip is."""
+    return {row.editor_membership_id, s.scalar(select(ContentProject.owner_membership_id).where(ContentProject.id == row.project_id))}
+
+
+def tell(s: TenantSession, who: Actor, event: str, row: Clip, words: str, *groups: tuple, excerpt: str | None = None,
+         name: str | None = None, but: uuid.UUID | None = None) -> None:
+    """About a clip. People of the client have their own page for that."""
+    words = words.replace("{who}", name or person(who.user_label)).replace("{clip}", f"“{row.title}”" if row.title else "a clip")
+    ours, theirs = [g for g in groups if not notifications.KINDS[g[0]].client], [g for g in groups if notifications.KINDS[g[0]].client]
+    for path, some in ((f"clips/{row.id}/review", ours), ("review", theirs)):
+        if some:
+            notifications.tell(s, who, event, row.client_id, words, path, *some, clip_id=row.id, excerpt=excerpt, but=but)
 
 
 # ---------------------------------------------------------------- comments
@@ -193,8 +218,9 @@ def comment(ctx: Context, clip_id: uuid.UUID, version: int, body: str, at_s: flo
 
 
 def add_comment(s: TenantSession, who: Actor, row: Clip, version: int, body: str, at_s: float | None,
-                parent_id: uuid.UUID | None, visibility: str, **more: Any) -> None:
-    about = s.scalar(select(ClipVersion).where(ClipVersion.clip_id == row.id, ClipVersion.version == version))
+                parent_id: uuid.UUID | None, visibility: str, from_client: bool = False,
+                asked_by: Iterable[uuid.UUID | None] = (), **more: Any) -> None:
+    about, parent = s.scalar(select(ClipVersion).where(ClipVersion.clip_id == row.id, ClipVersion.version == version)), None
     if about is None:
         raise ApiError(404, "not_found", "This clip has no such finished version.")
     if parent_id:  # an answer belongs to what it answers
@@ -205,10 +231,18 @@ def add_comment(s: TenantSession, who: Actor, row: Clip, version: int, body: str
         about, at_s = s.get(ClipVersion, parent.version_id), parent.at_s
     elif at_s is not None and at_s > about.duration_s + 0.5:
         raise ApiError(422, "invalid", "This moment is after the end of the clip.", fields={"at_s": "too late"})
-    s.add(Comment(client_id=row.client_id, clip_id=row.id, version_id=about.id, parent_id=parent_id, at_s=at_s, body=body,
-                  visibility=visibility, user_id=who.user_id, actor_label=who.user_label, **more))
+    made = Comment(client_id=row.client_id, clip_id=row.id, version_id=about.id, parent_id=parent_id, at_s=at_s, body=body,
+                   visibility=visibility, user_id=who.user_id, actor_label=who.user_label, **more)
+    s.add(made)
     s.flush()
     record(s, who, "comment.added", "clip", row.id, client_id=row.client_id, title=row.title, version=about.version)
+    readers = concerned(s, row) | {parent.user_id if parent else None}
+    groups = [("client_answered" if from_client else "commented", readers | set(asked_by))]
+    if visibility == "client" and not from_client:
+        groups.append(("agency_wrote", "review.client"))
+    if made.mentions:
+        tell(s, who, f"comment:{made.id}", row, "{who} mentioned you at {clip}", ("mentioned", made.mentions), excerpt=body)
+    tell(s, who, f"comment:{made.id}", row, "{who} commented on {clip}", *groups, excerpt=body)
 
 
 def _comment(s: TenantSession, ctx: Context, comment_id: uuid.UUID) -> Comment:
