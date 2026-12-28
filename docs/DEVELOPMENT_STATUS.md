@@ -2,8 +2,8 @@
 
 **Read this first when picking up work.** Last updated 28 December 2026, during stage 2.
 
-**Now:** stage 2 (foundation). H-1, H-2, F-1, F-2, F-3, F-5, F-6 and F-9 are done.
-**Next:** F-7. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
+**Now:** stage 2 (foundation). H-1, H-2, F-1, F-2, F-3, F-5, F-6, F-7 and F-9 are done.
+**Next:** F-4. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
 
 ## How to pick up a piece
 
@@ -47,7 +47,7 @@ Written code alone is never "Tested".
 | F-4 | Engine seam | F-1, F-2, H-2 | Planned |  |
 | F-5 | Roles, permissions, audit log | F-3 | Tested | `app/modules/workspaces/`, `app/modules/audit/`, `tests/test_workspaces.py` (route sweep and role matrix) |
 | F-6 | Credential encryption, AI provider list | F-2 | Tested | `app/core/crypto.py`, `app/modules/credentials/`, `app/modules/ai_gateway/`, `tests/test_credentials.py` |
-| F-7 | Object storage, multipart upload, outbound guard, retention | F-2 | Planned |  |
+| F-7 | Object storage, multipart upload, outbound guard, retention | F-2 | Tested | `app/core/storage.py`, `app/core/outbound.py`, `app/modules/uploads/`. A 5 GB upload to a real S3 server (versitygw) went on after the server was killed at part 170 of 321, and arrived byte for byte. Checking that a file is a video, and deleting old media, come with the worker (F-8, F-10) |
 | F-8 | Reliable jobs, scheduler, isolated workers | F-4, F-7 | Planned |  |
 | F-9 | Workspaces, team, invitations, clients, client assignments, email sending | F-5 | Tested | `app/modules/workspaces/`, `app/modules/clients/`. The API only: its pages come with U-2 |
 | F-10 | Brand kits, projects, sources, clips and versions API | F-4, F-7, F-9 | Planned |  |

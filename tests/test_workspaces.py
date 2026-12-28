@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from pg import database, db  # noqa: F401
-from web import PW, api, browser, code, join, mails, newest_token, outbox, post, sql  # noqa: F401
+from web import PW, api, s3_server, storage, browser, code, join, mails, newest_token, outbox, post, sql  # noqa: F401
 
 from fastapi.routing import APIRoute, iter_route_contexts
 
@@ -122,14 +122,15 @@ def test_every_route_checks_the_session_and_the_workspace(api):
             assert checks[0] or r.methods == {"GET"}, f"{r.path} changes something without a permission"
 
 
-def test_another_agency_gets_404_on_every_route(api, agency, hire):
+def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     a, b = agency("nova"), agency("rival")
     c = client(a, "Acme")
     ed = hire(a, "ed", "editor", [c])
     a.ok("POST", "/invitations", email="new@example.com", role_id=a.roles["editor"])
-    theirs = {"client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
+    upload = a.ok("POST", "/uploads", client_id=c, name="v.mp4", bytes=1000)["id"]
+    theirs = {"upload_id": upload, "client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
               "provider": "claude", "invitation_id": a.get("/invitations")["items"][0]["id"]}
-    bodies = {"/clients": {"name": "x"}, "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
+    bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"}, "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
     routes = [(m, r.path) for r in all_routes(api) if "{org_id}" in r.path for m in r.methods]
     assert len(routes) >= 16

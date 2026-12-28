@@ -2,3 +2,4 @@
 -r requirements-saas.txt
 pytest>=8
 import-linter>=2
+moto[s3,server]>=5.1

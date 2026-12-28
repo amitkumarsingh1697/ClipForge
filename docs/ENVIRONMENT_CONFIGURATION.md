@@ -41,6 +41,12 @@ uvicorn app.hosted:create_app --factory --port 8080
 
 | `CREDENTIAL_KEYS` | Master keys for stored credentials, newest first, as `id:key`. Make one with `echo "k1:$(openssl rand -base64 32)"`. Keep it in the host's secret store **and** in a second safe place: without it, stored credentials are lost |
 
+| `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | A private bucket at any S3-compatible provider, and a key for that bucket only |
+| `STORAGE_ENDPOINT`, `STORAGE_REGION` | The provider's address, for example `https://<account>.r2.cloudflarestorage.com` with region `auto`. Empty endpoint for AWS, with the real region |
+| `HOSTED_MAX_UPLOAD_GB` | Largest single file, 10 by default |
+
+After setting up storage, run `python -m app.core.storage`. It checks that files can be written, lets the site upload to the bucket, and has the provider throw away unfinished uploads. Uploads use Amazon's multipart rules, which AWS, R2, Backblaze B2 and MinIO follow. They were tested with versitygw and moto, not yet with a paid provider.
+
 **Changing the master key:** put the new one first (`k2:…,k1:…`), restart, run `python -m app.modules.credentials.rotate`, and remove the old one when it says so.
 
 Without `MAIL_URL`, nobody can register, and the API says so. **Still needed before real use:** an account at an email provider and a domain.

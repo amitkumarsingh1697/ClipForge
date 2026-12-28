@@ -2,10 +2,13 @@
 import base64
 import email
 import re
+import uuid
 from email import policy
 
+import boto3
 import pytest
 from fastapi.testclient import TestClient
+from moto.server import ThreadedMotoServer
 from sqlalchemy import text
 
 from app.config import get_settings
@@ -70,3 +73,26 @@ def sql(db, query, **params):
     with db.owner.begin() as c:
         r = c.execute(text(query), params)
         return r.all() if r.returns_rows else None
+
+
+@pytest.fixture(scope="session")
+def s3_server():
+    """A storage server on this computer."""
+    server = ThreadedMotoServer(ip_address="127.0.0.1", port=0, verbose=False)
+    server.start()
+    host, port = server.get_host_and_port()
+    yield f"http://{host}:{port}"
+    server.stop()
+
+
+@pytest.fixture
+def storage(s3_server, monkeypatch):
+    bucket = f"test-{uuid.uuid4().hex[:12]}"
+    s3 = boto3.client("s3", endpoint_url=s3_server, region_name="us-east-1", aws_access_key_id="test",
+                      aws_secret_access_key="testtest")
+    s3.create_bucket(Bucket=bucket)
+    for k, v in {"ENDPOINT": s3_server, "REGION": "us-east-1", "BUCKET": bucket, "ACCESS_KEY": "test",
+                 "SECRET_KEY": "testtest"}.items():
+        monkeypatch.setenv(f"STORAGE_{k}", v)
+    get_settings.cache_clear()
+    return s3, bucket
