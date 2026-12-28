@@ -1,6 +1,6 @@
 # API design
 
-Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` with the web app in `web/`: Identity (F-3), Workspaces with `usage` (F-12), Team, Clients without `overview` (F-5, F-9), AI (F-6), Uploads (F-7), Jobs without `events` (F-8), Brands, Projects, sources and Clips (F-10), Campaigns with assignments and `GET /work` (W-1). The existing endpoints stay as they are in the local edition.
+Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` with the web app in `web/`: Identity (F-3), Workspaces with `usage` (F-12), Team, Clients without `overview` (F-5, F-9), AI (F-6), Uploads (F-7), Jobs without `events` (F-8), Brands, Projects, sources and Clips (F-10), Campaigns with assignments and `GET /work` (W-1), the clip editor (W-3). The existing endpoints stay as they are in the local edition.
 
 ## 1. Conventions
 
@@ -25,6 +25,7 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 | Uploads | `POST /uploads` (multipart start) · `GET /uploads/{id}` (which parts arrived) · `POST /uploads/{id}/parts` · `POST /uploads/{id}/complete` · `DELETE /uploads/{id}` | 2 |
 | Projects, sources | `GET, POST /projects` · `GET, PATCH /projects/{id}` · `GET, POST /sources` (from a finished upload) · `GET, DELETE /sources/{id}` · trying again: `POST /jobs/{id}/retry`. Lists of projects, sources and clips take `q` (part of the name); sources and clips carry `progress` and their newest `job` | 2 |
 | Clips | `GET /clips` · `GET, DELETE /clips/{id}` · `POST /clips/{id}/versions` · `GET /clips/{id}/versions` · `GET /clips/{id}/media` (signed URL) | 2 |
+| Clip editor | `GET /clips/{id}/editing`: where an edit starts, with a small copy of the original around the clip and the captions as lines · `POST /clips/{id}/versions` saves it · `POST /clips/{id}/versions/{number}/restore` | 4 |
 | AI | `GET /ai/providers` · `PUT, DELETE /ai/providers/{id}/key` · `GET /ai/providers/{id}/models` · `GET, PUT /ai/choice` | 2 |
 | Jobs | `GET /jobs` · `POST /jobs/{id}/cancel` · `POST /jobs/{id}/retry` · `GET /events` | 2 |
 | Dashboard, search | `GET /dashboard`: counts, stages and clips per day, only of the clients a person may see. Each number has a list with a filter behind it (`GET /clips?made_on=`, `GET /sources?status=`, `GET /projects?stage=`). Search asks the lists of projects, sources and clips with `q`; there is no endpoint of its own | 3 |

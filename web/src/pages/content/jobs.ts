@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { api, get } from '@/api/client'
-import { contentChanged } from '@/lib/content'
+import { clipQuery, contentChanged, type Clip } from '@/lib/content'
+import { queryClient } from '@/lib/query'
 import { useWorkspace } from '@/lib/session'
 import { toast } from '@/ui/toast'
 
@@ -25,6 +26,22 @@ export function useDeleteClips(onDone: () => void) {
       toast.ok(ids.length === 1 ? 'The clip was deleted.' : `${ids.length} clips were deleted.`)
       onDone()
     },
+    onSettled: () => contentChanged(id),
+  })
+}
+
+/** An older version becomes the newest one. */
+export function useRestore(clip: Clip, onDone: () => void) {
+  const { id } = useWorkspace()
+  return useMutation({
+    mutationFn: (number: number) =>
+      get(api.POST('/api/v1/orgs/{org_id}/clips/{clip_id}/versions/{number}/restore', { params: { path: { org_id: id, clip_id: clip.id, number } }, body: { base_version: clip.version } })),
+    onSuccess: (saved, number) => {
+      queryClient.setQueryData(clipQuery(id, clip.id).queryKey, saved)
+      toast.ok(`Version ${number} is back, as version ${saved.version}.`)
+      onDone()
+    },
+    onError: toast.bad,
     onSettled: () => contentChanged(id),
   })
 }

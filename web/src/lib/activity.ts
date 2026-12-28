@@ -17,6 +17,7 @@ export const ACTIONS: Record<string, string> = {
   'clip.assigned': 'gave out a clip',
   'clip.deleted': 'deleted a clip',
   'clip.edited': 'edited a clip',
+  'clip.restored': 'went back to an older version of a clip',
   'invitation.revoked': 'withdrew an invitation',
   'job.cancelled': 'stopped a job',
   'job.retried': 'tried a job again',

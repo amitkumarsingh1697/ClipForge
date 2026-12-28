@@ -158,11 +158,12 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     a.ok("POST", "/invitations", email="new@example.com", role_id=a.roles["editor"])
     upload = a.ok("POST", "/uploads", client_id=c, name="v.mp4", bytes=1000)["id"]
     theirs = {"upload_id": upload, "job_id": queue_job(a, c), **one_of_each(a, c), "client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
-              "provider": "claude", "invitation_id": a.get("/invitations")["items"][0]["id"]}
+              "provider": "claude", "number": 1, "invitation_id": a.get("/invitations")["items"][0]["id"]}
     bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
               "/brands": {"name": "x"}, "/projects": {"brand_id": theirs["brand_id"], "name": "x"},
               "/campaigns": {"brand_id": theirs["brand_id"], "name": "x"}, "/{campaign_id}": {"base_version": 1},
               "/{brand_id}": {"base_version": 1, "name": "x"}, "/versions": {"base_version": 0, "title": "x"},
+              "/restore": {"base_version": 0},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}

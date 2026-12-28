@@ -559,6 +559,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/editing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Editing */
+        get: operations["get_editing_api_v1_orgs__org_id__clips__clip_id__editing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clips/{clip_id}/media": {
         parameters: {
             query?: never;
@@ -588,6 +605,26 @@ export interface paths {
         put?: never;
         /** Edit Clip */
         post: operations["edit_clip_api_v1_orgs__org_id__clips__clip_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Version
+         * @description Makes a new version with the video, texts and settings of an older one.
+         */
+        post: operations["restore_version_api_v1_orgs__org_id__clips__clip_id__versions__number__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1334,6 +1371,77 @@ export interface components {
              */
             day: string;
         };
+        /** EditSource */
+        EditSource: {
+            /** Available */
+            available: boolean;
+            /** Duration S */
+            duration_s: number | null;
+            /** Height */
+            height: number | null;
+            /** Width */
+            width: number | null;
+        };
+        /**
+         * Editing
+         * @description Where the clip editor starts. Times are seconds of the original video, except `cover_time`.
+         */
+        Editing: {
+            /** Caption */
+            caption: string | null;
+            /** Cover Text */
+            cover_text: string | null;
+            /** Cover Time */
+            cover_time: number | null;
+            /** Crop */
+            crop: number | null;
+            /** Crop At */
+            crop_at: number | null;
+            effects: components["schemas"]["Effects"];
+            /** End S */
+            end_s: number;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "vertical" | "portrait" | "square" | "landscape";
+            /** Hook */
+            hook: string | null;
+            /** Lines */
+            lines: components["schemas"]["Line"][];
+            source: components["schemas"]["EditSource"];
+            /** Start S */
+            start_s: number;
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: number;
+            work_copy: components["schemas"]["WorkCopy"] | null;
+        };
+        /**
+         * Effects
+         * @description What the editor may switch on or off. Left out: the engine's own choice.
+         */
+        Effects: {
+            /** Beat */
+            beat?: boolean | null;
+            /** Caption Style */
+            caption_style?: ("pop" | "classic" | "minimal" | "none") | null;
+            /** Captions */
+            captions?: boolean | null;
+            /** Cover Intro */
+            cover_intro?: boolean | null;
+            /** Jump Cuts */
+            jump_cuts?: boolean | null;
+            /** Progress Bar */
+            progress_bar?: boolean | null;
+            /** Replay */
+            replay?: boolean | null;
+            /** Tease */
+            tease?: boolean | null;
+            /** Zoom */
+            zoom?: boolean | null;
+        };
         /** EventOut */
         EventOut: {
             /** Action */
@@ -1504,6 +1612,18 @@ export interface components {
              * @default
              */
             watermark: string;
+        };
+        /**
+         * Line
+         * @description A line of the captions, in seconds of the original video.
+         */
+        Line: {
+            /** End S */
+            end_s: number;
+            /** Start S */
+            start_s: number;
+            /** Text */
+            text: string;
         };
         /** Login */
         Login: {
@@ -1789,12 +1909,16 @@ export interface components {
             cover_text?: string | null;
             /** Cover Time */
             cover_time?: number | null;
+            /** Crop */
+            crop?: number | null;
             /** End S */
             end_s?: number | null;
             /** Hook */
             hook?: string | null;
             /** Jump Cuts */
             jump_cuts?: boolean | null;
+            /** Lines */
+            lines?: components["schemas"]["Line"][] | null;
             /** Progress Bar */
             progress_bar?: boolean | null;
             /** Replay */
@@ -1996,6 +2120,11 @@ export interface components {
             password: string;
             /** Token */
             token: string;
+        };
+        /** Restore */
+        Restore: {
+            /** Base Version */
+            base_version: number;
         };
         /** RoleList */
         RoleList: {
@@ -2358,6 +2487,20 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        };
+        /**
+         * WorkCopy
+         * @description The clip and what is around it in the original, small enough to edit with. The links work for ten minutes.
+         */
+        WorkCopy: {
+            /** End S */
+            end_s: number;
+            /** Start S */
+            start_s: number;
+            /** Strip Url */
+            strip_url: string;
+            /** Video Url */
+            video_url: string;
         };
         /** WorkList */
         WorkList: {
@@ -3860,6 +4003,38 @@ export interface operations {
             };
         };
     };
+    get_editing_api_v1_orgs__org_id__clips__clip_id__editing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Editing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_media_api_v1_orgs__org_id__clips__clip_id__media_get: {
         parameters: {
             query?: {
@@ -3940,6 +4115,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NewVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_version_api_v1_orgs__org_id__clips__clip_id__versions__number__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                number: number;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Restore"];
             };
         };
         responses: {

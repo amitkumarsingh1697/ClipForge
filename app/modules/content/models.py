@@ -82,6 +82,8 @@ class Clip(HasId, TenantOwned, Base):
         CheckConstraint("render_status IN ('queued', 'rendering', 'ready', 'failed')"),
         CheckConstraint("review_status IN ('draft', 'internal_review', 'client_review', 'changes_requested', "
                         "'approved', 'rejected')"),
+        CheckConstraint("num_nulls(work_key, strip_key, work_start_s, work_end_s) IN (0, 4)"),
+        CheckConstraint("work_end_s > work_start_s"),
         ForeignKeyConstraint(["org_id", "client_id", "project_id"],
                              ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
                              ondelete="CASCADE"),
@@ -111,6 +113,10 @@ class Clip(HasId, TenantOwned, Base):
     current_version_id: Mapped[uuid.UUID | None]
     editor_membership_id: Mapped[uuid.UUID | None]
     due_at: Mapped[datetime | None]
+    work_key: Mapped[str | None]  # the piece of the original that the editor plays, and pictures of it
+    strip_key: Mapped[str | None]
+    work_start_s: Mapped[float | None] = mapped_column(Double)
+    work_end_s: Mapped[float | None] = mapped_column(Double)
     error: Mapped[str | None]
     engine_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
     engine_files: Mapped[dict] = mapped_column(server_default=text("'{}'"))

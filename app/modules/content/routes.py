@@ -11,8 +11,9 @@ from app.core.context import Context
 from app.core.paging import after, marker
 from app.modules.clients import service as clients
 from app.modules.content import service
-from app.modules.content.schemas import (Assignment, ClipOut, ClipPage, Dashboard, DayCount, Media, NewProject, NewSource, NewVersion,
-                                         Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, ReviewStatus, SourcePage, Stage,
+from app.modules.content.schemas import (Assignment, ClipOut, ClipPage, Dashboard, DayCount, Editing,
+                                         Effects, Media, NewProject, NewSource, NewVersion,
+                                         Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
                                          StageCount, Task, VersionList, VersionOut, WorkList)
 from app.modules.workspaces.deps import require
 
@@ -27,6 +28,9 @@ Find = Annotated[str | None, Query(max_length=100)]  # part of the name
 
 def _next(rows: list, limit: int) -> str | None:
     return marker(rows[limit - 1].created_at, rows[limit - 1].id) if len(rows) > limit else None
+
+
+SHOWN_SPEC = (*service.SPEC_FIELDS, "title", "start_s", "end_s")
 
 
 def _progress(meta: dict) -> list:
@@ -187,6 +191,7 @@ def list_versions(clip_id: uuid.UUID, ctx: See) -> VersionList:
     out = []
     for v in service.versions(ctx, clip_id):
         fields = {k: getattr(v, k) for k in VersionOut.model_fields if k not in ("copy_", "content_hash")}
+        fields["edit_spec"] = {k: v.edit_spec.get(k) for k in SHOWN_SPEC}
         out.append(VersionOut(copy=v.copy, content_hash=v.content_hash.hex(), **fields))
     return VersionList(items=out)
 
@@ -194,6 +199,24 @@ def list_versions(clip_id: uuid.UUID, ctx: See) -> VersionList:
 @router.post("/clips/{clip_id}/versions")
 def edit_clip(clip_id: uuid.UUID, body: NewVersion, ctx: Edit) -> ClipOut:
     service.edit(ctx, clip_id, body.base_version, body.changes())
+    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
+
+
+@router.get("/clips/{clip_id}/editing")
+def get_editing(clip_id: uuid.UUID, ctx: Edit) -> Editing:
+    found = service.editing(ctx, clip_id)
+    copy = found["work_copy"]
+    if copy:
+        copy["video_url"] = storage.link(copy.pop("video"), "video/mp4")
+        copy["strip_url"] = storage.link(copy.pop("strip"), "image/jpeg")
+    found["effects"] = Effects(**{k: v for k, v in found["effects"].items() if k in Effects.model_fields})
+    return Editing(**found)
+
+
+@router.post("/clips/{clip_id}/versions/{number}/restore")
+def restore_version(clip_id: uuid.UUID, number: int, body: Restore, ctx: Edit) -> ClipOut:
+    """Makes a new version with the video, texts and settings of an older one."""
+    service.restore(ctx, clip_id, body.base_version, number)
     return _clips(ctx, [service.clip(ctx, clip_id)])[0]
 
 

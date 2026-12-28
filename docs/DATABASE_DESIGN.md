@@ -42,7 +42,7 @@ erDiagram
 | 6 Analytics | `learned_models` |
 | 7 Commercial | `billing_customers` |
 
-`content_projects.campaign_id` is added with `campaigns` in stage 4, and so are `clips.editor_membership_id` and `clips.due_at` (migration 0011).
+`content_projects.campaign_id` is added with `campaigns` in stage 4, and so are `clips.editor_membership_id` and `clips.due_at` (migration 0011). `clips.work_key` and `strip_key` (0012) are the files the editor works with; they go when the original does.
 
 ## 3. Decisions worth knowing
 

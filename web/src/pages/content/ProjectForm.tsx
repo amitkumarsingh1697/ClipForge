@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { api, get, type Schemas } from '@/api/client'
-import { brandsQuery, CAPTIONS, contentChanged, FORMATS, MANUAL_STAGES, projectQuery, STAGES, type Format, type Options, type Project } from '@/lib/content'
+import { brandsQuery, CAPTIONS, contentChanged, FORMATS, MANUAL_STAGES, projectQuery, STAGES, SWITCHES, type Format, type Options, type Project, type Switch } from '@/lib/content'
 import { campaignsQuery, type Campaign } from '@/lib/campaigns'
 import { clientsQuery, peopleQuery } from '@/lib/data'
 import { dayOf, endOfDay } from '@/lib/format'
@@ -12,19 +12,6 @@ import { Button } from '@/ui/Button'
 import { Dialog } from '@/ui/Dialog'
 import { Checkbox, fieldError, FormError, Select, TextField } from '@/ui/Field'
 import { toast } from '@/ui/toast'
-
-type Switch = 'captions' | 'hook' | 'cover_intro' | 'tease' | 'replay' | 'jump_cuts' | 'zoom' | 'beat' | 'progress_bar'
-const SWITCHES: Record<Switch, string> = {
-  captions: 'Captions',
-  hook: 'Hook text at the start',
-  cover_intro: 'Cover as the first frames',
-  tease: 'Start with a glimpse of the best moment',
-  replay: 'End with a slow replay',
-  jump_cuts: 'Cut out silent gaps',
-  zoom: 'Zoom in on strong moments',
-  beat: 'Background beat',
-  progress_bar: 'Progress bar',
-}
 
 /** Only what was changed is sent. Everything else stays the engine's or the brand's choice. */
 function readOptions(form: FormData): Options {

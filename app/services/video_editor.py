@@ -512,6 +512,21 @@ def make_preview(src: Path, dst: Path, max_mb: float = 45.0) -> Path:
     return dst
 
 
+STRIP_PICTURES = 16
+
+
+def make_work_copy(src: Path, dst: Path, strip: Path, start: float, end: float) -> None:
+    """A piece of the original for the clip editor: small, playable in every browser, and quick to jump around in.
+    `strip` is one image with STRIP_PICTURES frames next to each other, for the timeline."""
+    run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", src.resolve(),
+         "-map", "0:v:0", "-map", "0:a:0?", "-vf", "fps=30,scale='if(gt(iw,ih),-2,480)':'if(gt(iw,ih),480,-2)',setsar=1",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-g", "15", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", dst.resolve()])
+    run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", dst.resolve(), "-frames:v", "1", "-q:v", "5", "-vf",
+         f"fps={STRIP_PICTURES}/{probe(dst).duration:.3f},scale=-2:96,"
+         f"tpad=stop_mode=clone:stop=2,tile={STRIP_PICTURES}x1", strip.resolve()])
+
+
 @lru_cache(maxsize=1)
 def _smile_detector():
     try:

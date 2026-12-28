@@ -74,7 +74,7 @@ The scene loads after the form is usable, in its own bundle. It shows a still im
 - An item appears only when the role allows it **and** the feature exists. Until its stage ships, it is absent, not "coming soon".
 - **Client switcher** at the top of every client-scoped page, always visible, because posting to the wrong client is the worst mistake an agency can make. Publishing dialogs repeat the client and account name.
 - **Command palette** (Cmd or Ctrl K), global search, notifications, and a job tray showing real progress.
-- **Phones:** bottom bar with Dashboard, Approvals, Calendar and More. Reviewing and approving work fully on a phone. The editor asks for a larger screen.
+- **Phones:** bottom bar with Dashboard, Approvals, Calendar and More. Reviewing and approving work fully on a phone. The editor works there too, with its parts below each other, but is made for a larger screen.
 
 ## 7. Components
 

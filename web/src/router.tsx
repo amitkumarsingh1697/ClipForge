@@ -220,6 +220,11 @@ const library = createRoute({
   }),
   component: lazyRouteComponent(() => import('./pages/content/Library'), 'Library'),
 })
+const clipEditor = createRoute({
+  getParentRoute: () => workspace,
+  path: '/clips/$clipId/edit',
+  component: lazyRouteComponent(() => import('./pages/editor/Editor'), 'EditorPage'),
+})
 
 const team = createRoute({
   getParentRoute: () => workspace,
@@ -281,6 +286,7 @@ export const router = createRouter({
         projects,
         project,
         library,
+        clipEditor,
         team.addChildren([members, roles]),
         settings.addChildren([general, ai, usage, activity]),
       ]),

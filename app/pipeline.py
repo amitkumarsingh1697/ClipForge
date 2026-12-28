@@ -276,6 +276,25 @@ def _transcript(raw: Path, start: float, end: float, rs: dict) -> list:
                                         language=s.whisper_language)
 
 
+def _clip_words(job_id: str, meta: dict, raw: Path, start: float, end: float, rs: dict) -> list:
+    """What is said in a clip. With `keep_words` the words are kept in the original video's seconds, so that a person can
+    correct them: whatever was heard or corrected before is not listened to again, also after the clip was trimmed."""
+    if not rs.get("keep_words"):
+        return _transcript(raw, start, end, rs)
+    kept = meta.get("words") or {"from": start, "to": start, "items": []}
+    if not (kept["from"] <= start + 0.01 and end - 0.01 <= kept["to"]):
+        heard = [[round(start + w.start, 3), round(start + w.end, 3), w.text] for w in _transcript(raw, start, end, rs)]
+        a, b = kept["from"], kept["to"]
+        if a < b and a < end and start < b:
+            taken = [(x, y) for x, y, _ in kept["items"]] + [(a, b)]
+            heard = [w for w in heard if not any(x <= w[0] < y for x, y in taken)]
+            kept = {"from": min(a, start), "to": max(b, end), "items": sorted(kept["items"] + heard)}
+        else:
+            kept = {"from": start, "to": end, "items": heard}
+        get_store().update(job_id, meta={"words": kept})
+    return [transcriber.Word(a - start, min(b, end) - start, t) for a, b, t in kept["items"] if start <= a < end]
+
+
 def llm_pick(raw: Path, hls: list, n: int, title: str | None, rs: dict, job_id: str) -> list:
     """Re-rank audio candidates with the LLM using what is said in each; falls back to audio order."""
     import numpy as np
@@ -576,7 +595,7 @@ def render_clip(job_id: str) -> Path | None:
         duration = end - start
         P("transcribe", detail=f"Listening to {duration:.0f} s of audio ({rs['whisper_model']} model)…")
         try:
-            words = _transcript(raw, start, end, rs)
+            words = _clip_words(job_id, meta, raw, start, end, rs)
             P("transcribe", "done", detail=f"{len(words)} words heard" if words else "No clear speech (action-only clip)")
         except Exception as e:  # captions are optional; never lose the clip over them
             log.warning("transcription failed for %s: %s", job_id, e)
@@ -702,7 +721,12 @@ def render_clip(job_id: str) -> Path | None:
         info_src = video_editor.probe(raw)
         crop_x = None
         if info_src.aspect > (out_w / out_h) * 1.01:
-            crop_x = video_editor.find_crop_x(raw, start, duration, info_src, target_aspect=out_w / out_h)
+            room = info_src.width - video_editor.crop_width(info_src, out_w / out_h)
+            if meta.get("crop") is not None:  # chosen by a person: 0 is the left edge, 1 the right one
+                crop_x = video_editor.even(max(0.0, min(1.0, float(meta["crop"]))) * room)
+            else:
+                crop_x = video_editor.find_crop_x(raw, start, duration, info_src, target_aspect=out_w / out_h)
+            store.update(job_id, meta={"crop_at": round(crop_x / room, 3)})
         # Cover first: it is also the clip's opening frames, so every platform shows it as the thumbnail.
         P("cover", detail="Picking the most expressive frame and adding bold text…")
         cover, cover_t = None, start
