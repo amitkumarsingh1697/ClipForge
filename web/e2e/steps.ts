@@ -39,7 +39,7 @@ export async function addBrand(page: Page, name: string) {
 export const main = (page: Page) => page.getByRole('navigation', { name: 'Main' }).first()
 
 /** Someone new joins the workspace of `boss` with this role, for these clients. */
-export async function hire(boss: Page, home: string, person: Page, name: string, role: string, clients: string[]) {
+export async function hire(boss: Page, home: string, person: Page, name: string, role: string, clients: string[], greeting = `Hello, ${name}`) {
   const email = `${name.toLowerCase().replace(/\W/g, '')}.${Date.now()}@example.com`
   await boss.goto(`${home}/team`)
   await boss.getByRole('button', { name: 'Invite' }).first().click()
@@ -53,7 +53,7 @@ export async function hire(boss: Page, home: string, person: Page, name: string,
   await person.getByRole('link', { name: 'Create an account' }).click()
   await register(person, name, email)
   await person.getByRole('button', { name: 'Accept the invitation' }).click()
-  await expect(person.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible()
+  await expect(person.getByRole('heading', { name: greeting })).toBeVisible()
 }
 
 /** A project with one video and its finished clip, made with as few effects as possible, because those take time. */

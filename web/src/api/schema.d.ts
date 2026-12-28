@@ -297,6 +297,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/approval-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Links */
+        get: operations["list_links_api_v1_orgs__org_id__approval_links_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/approval-links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Link */
+        delete: operations["revoke_link_api_v1_orgs__org_id__approval_links__link_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/approval-requests/{request_id}": {
         parameters: {
             query?: never;
@@ -463,6 +497,57 @@ export interface paths {
         patch: operations["change_campaign_api_v1_orgs__org_id__campaigns__campaign_id__patch"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/client-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open Signed In */
+        get: operations["open_signed_in_api_v1_orgs__org_id__client_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/client-review/{request_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comment Signed In */
+        post: operations["comment_signed_in_api_v1_orgs__org_id__client_review__request_id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/client-review/{request_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Signed In */
+        post: operations["decide_signed_in_api_v1_orgs__org_id__client_review__request_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clients": {
         parameters: {
             query?: never;
@@ -500,6 +585,26 @@ export interface paths {
         head?: never;
         /** Change Client */
         patch: operations["change_client_api_v1_orgs__org_id__clients__client_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clients/{client_id}/approval-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send To Client
+         * @description Emails the link, and returns it once so that it can also be sent another way.
+         */
+        post: operations["send_to_client_api_v1_orgs__org_id__clients__client_id__approval_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/clients/{client_id}/brands": {
@@ -628,6 +733,26 @@ export interface paths {
         /** Assign Clip */
         put: operations["assign_clip_api_v1_orgs__org_id__clips__clip_id__assignee_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/client-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Down
+         * @description Nobody at the agency can decide for the client. This is stored as written down by this colleague.
+         */
+        post: operations["write_down_api_v1_orgs__org_id__clips__clip_id__client_decision_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1111,6 +1236,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open Link */
+        get: operations["open_link_api_v1_portal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Code */
+        post: operations["send_code_api_v1_portal_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm */
+        post: operations["confirm_api_v1_portal_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/requests/{request_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comment */
+        post: operations["comment_api_v1_portal_requests__request_id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/requests/{request_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide */
+        post: operations["decide_api_v1_portal_requests__request_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1444,6 +1654,21 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** ClipVersionId */
+        ClipVersionId: {
+            /**
+             * Clip Id
+             * Format: uuid
+             */
+            clip_id: string;
+            /** Version */
+            version: number;
+        };
+        /** Code */
+        Code: {
+            /** Code */
+            code: string;
+        };
         /** Colleague */
         Colleague: {
             /**
@@ -1488,6 +1713,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** From Client */
+            from_client: boolean;
             /**
              * Id
              * Format: uuid
@@ -1564,6 +1791,8 @@ export interface components {
              * @enum {string}
              */
             decision: "approved" | "changes_requested" | "rejected";
+            /** On Behalf Of */
+            on_behalf_of: string | null;
             /** Reason */
             reason: string | null;
         };
@@ -1683,6 +1912,23 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HeardDecision
+         * @description What the client said on the phone or in a message.
+         */
+        HeardDecision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "changes_requested" | "rejected";
+            /** On Behalf Of */
+            on_behalf_of: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
         };
         /** InvitationList */
         InvitationList: {
@@ -1820,6 +2066,79 @@ export interface components {
             start_s: number;
             /** Text */
             text: string;
+        };
+        /** LinkList */
+        LinkList: {
+            /** Items */
+            items: components["schemas"]["LinkOut"][];
+        };
+        /** LinkMade */
+        LinkMade: {
+            link: components["schemas"]["LinkOut"];
+            /** Url */
+            url: string;
+        };
+        /** LinkOut */
+        LinkOut: {
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /** Clips */
+            clips: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Opened At */
+            opened_at: string | null;
+            /** Reviewer Email */
+            reviewer_email: string;
+            /** Reviewer Name */
+            reviewer_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "done" | "expired" | "revoked";
+            /** Waiting */
+            waiting: number;
+        };
+        /** LinkPage */
+        LinkPage: {
+            /** Agency */
+            agency: string;
+            /** Asked By */
+            asked_by: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Items */
+            items: components["schemas"]["PortalItem"][];
+            /** Note */
+            note: string | null;
+            /** Reviewer */
+            reviewer: string;
         };
         /** Login */
         Login: {
@@ -2003,6 +2322,12 @@ export interface components {
             parent_id?: string | null;
             /** Version */
             version: number;
+            /**
+             * Visibility
+             * @default internal
+             * @enum {string}
+             */
+            visibility: "internal" | "client";
         };
         /** NewDecision */
         NewDecision: {
@@ -2041,6 +2366,34 @@ export interface components {
              * Format: password
              */
             key: string;
+        };
+        /** NewLink */
+        NewLink: {
+            /** Clips */
+            clips: components["schemas"]["ClipVersionId"][];
+            /**
+             * Days
+             * @default 7
+             */
+            days: number;
+            /** Note */
+            note?: string | null;
+            /**
+             * Reviewer Email
+             * Format: email
+             */
+            reviewer_email: string;
+            /** Reviewer Name */
+            reviewer_name: string;
+        };
+        /** NewPortalComment */
+        NewPortalComment: {
+            /** At S */
+            at_s?: number | null;
+            /** Body */
+            body: string;
+            /** Parent Id */
+            parent_id?: string | null;
         };
         /** NewProject */
         NewProject: {
@@ -2243,6 +2596,99 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** PortalComment */
+        PortalComment: {
+            /** At S */
+            at_s: number | null;
+            /** Author */
+            author: string;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mine */
+            mine: boolean;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Version */
+            version: number;
+        };
+        /** PortalDecision */
+        PortalDecision: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By */
+            by: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "changes_requested" | "rejected";
+            /** Reason */
+            reason: string | null;
+        };
+        /** PortalItem */
+        PortalItem: {
+            /** Client */
+            client: string;
+            /**
+             * Clip Id
+             * Format: uuid
+             */
+            clip_id: string;
+            /** Comments */
+            comments: components["schemas"]["PortalComment"][];
+            /** Content Hash */
+            content_hash: string;
+            /** Cover Url */
+            cover_url: string | null;
+            decision: components["schemas"]["PortalDecision"] | null;
+            /** Duration S */
+            duration_s: number;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "vertical" | "portrait" | "square" | "landscape";
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "changes_requested" | "rejected" | "superseded" | "cancelled";
+            /** Texts */
+            texts: {
+                [key: string]: string;
+            };
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: number;
+            /** Video Url */
+            video_url: string | null;
+        };
+        /** PortalPage */
+        PortalPage: {
+            /** Agency */
+            agency: string;
+            /** Items */
+            items: components["schemas"]["PortalItem"][];
         };
         /**
          * Preview
@@ -3496,6 +3942,70 @@ export interface operations {
             };
         };
     };
+    list_links_api_v1_orgs__org_id__approval_links_get: {
+        parameters: {
+            query?: {
+                client_id?: string | null;
+                clip_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_link_api_v1_orgs__org_id__approval_links__link_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                link_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     withdraw_api_v1_orgs__org_id__approval_requests__request_id__delete: {
         parameters: {
             query?: never;
@@ -3944,6 +4454,109 @@ export interface operations {
             };
         };
     };
+    open_signed_in_api_v1_orgs__org_id__client_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    comment_signed_in_api_v1_orgs__org_id__client_review__request_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPortalComment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_signed_in_api_v1_orgs__org_id__client_review__request_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_clients_api_v1_orgs__org_id__clients_get: {
         parameters: {
             query?: {
@@ -4069,6 +4682,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_to_client_api_v1_orgs__org_id__clients__client_id__approval_links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkMade"];
                 };
             };
             /** @description Validation Error */
@@ -4435,6 +5084,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Assignment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_down_api_v1_orgs__org_id__clips__clip_id__client_decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeardDecision"];
             };
         };
         responses: {
@@ -5681,6 +6366,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_link_api_v1_portal_get: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-approval-link": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_code_api_v1_portal_code_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-approval-link": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_api_v1_portal_confirm_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-approval-link": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Code"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    comment_api_v1_portal_requests__request_id__comments_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-approval-link": string;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPortalComment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_portal_requests__request_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-approval-link": string;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPage"];
                 };
             };
             /** @description Validation Error */

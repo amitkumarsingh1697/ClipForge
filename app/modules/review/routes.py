@@ -16,13 +16,14 @@ from app.modules.content.routes import clips_out
 from app.modules.content.schemas import ClipOut
 from app.modules.review import service
 from app.modules.workspaces.deps import require
-from app.modules.workspaces.schemas import Input
+from app.modules.workspaces.schemas import Input, Name
 
 router = APIRouter(prefix="/orgs/{org_id}", tags=["review"])
 See = Annotated[Context, Depends(require("sources.create", "review.internal"))]
 Edit = Annotated[Context, Depends(require("clips.edit"))]
 Decide = Annotated[Context, Depends(require("review.internal"))]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000, pattern=r"^[^\x00]*$")]
+Client = Annotated[Context, Depends(require("clients.manage", "posts.schedule"))]
 Decision = Literal["approved", "changes_requested", "rejected"]
 RequestStatus = Literal["pending", "approved", "changes_requested", "rejected", "superseded", "cancelled"]
 ReviewStage = Literal["internal", "client"]
@@ -46,10 +47,19 @@ class NewDecision(Input):
         return self
 
 
+class HeardDecision(Input):
+    """What the client said on the phone or in a message."""
+    version: Annotated[int, Field(ge=1)]
+    decision: Decision
+    on_behalf_of: Name  # who said it
+    reason: Body  # what they said, when and how
+
+
 class DecisionOut(BaseModel):
     decision: Decision
     reason: str | None
     by: str
+    on_behalf_of: str | None  # the client's person, when a colleague wrote the decision down
     at: datetime
 
 
@@ -87,6 +97,7 @@ class NewComment(Input):
     at_s: Annotated[float, Field(ge=0)] | None = None  # a moment in the finished video
     parent_id: uuid.UUID | None = None  # an answer takes the version and the moment of what it answers
     mentions: Annotated[list[uuid.UUID], Field(max_length=20)] = []
+    visibility: Literal["internal", "client"] = "internal"
 
 
 class CommentPatch(Input):
@@ -101,6 +112,7 @@ class CommentOut(BaseModel):
     body: str
     visibility: Literal["internal", "client"]
     author: str
+    from_client: bool
     mine: bool
     mentions: list[Person]
     resolved_at: datetime | None
@@ -117,6 +129,7 @@ def _name(label: str) -> str:
 
 def _request(r, version, decision) -> RequestOut:
     made = decision and DecisionOut(decision=decision.decision, reason=decision.reason, by=_name(decision.actor_label),
+                                    on_behalf_of=decision.on_behalf_of,
                                     at=decision.decided_at)
     return RequestOut(id=r.id, clip_id=r.clip_id, stage=r.stage, status=r.status, version=version.version,
                       content_hash=version.content_hash.hex(), note=r.note, requested_by=_name(r.requested_label),
@@ -162,19 +175,27 @@ def decide(request_id: uuid.UUID, body: NewDecision, ctx: Decide) -> ClipOut:
     return _clip_out(ctx, service.decide(ctx, request_id, body.decision, body.reason, body.content_hash))
 
 
+@router.post("/clips/{clip_id}/client-decision")
+def write_down(clip_id: uuid.UUID, body: HeardDecision, ctx: Client) -> ClipOut:
+    """Nobody at the agency can decide for the client. This is stored as written down by this colleague."""
+    service.write_down(ctx, clip_id, body.version, body.decision, body.on_behalf_of, body.reason)
+    return _clip_out(ctx, clip_id)
+
+
 @router.get("/clips/{clip_id}/comments")
 def list_comments(clip_id: uuid.UUID, ctx: See) -> CommentList:
     found = service.comments(ctx, clip_id)
     people = clients.names(ctx, [m for c, _ in found for m in c.mentions])
+    theirs = clients.external_users(ctx, {c.user_id for c, _ in found if c.visibility == "client"})
     return CommentList(items=[CommentOut(
         id=c.id, parent_id=c.parent_id, version=version, at_s=c.at_s, body=c.body, visibility=c.visibility,
-        author=_name(c.actor_label), mine=c.user_id == ctx.user_id, mentions=[people[m] for m in c.mentions if m in people],
+        author=_name(c.actor_label), from_client=c.link_id is not None or c.user_id in theirs, mine=c.user_id == ctx.user_id, mentions=[people[m] for m in c.mentions if m in people],
         resolved_at=c.resolved_at, created_at=c.created_at) for c, version in found])
 
 
 @router.post("/clips/{clip_id}/comments")
 def add_comment(clip_id: uuid.UUID, body: NewComment, ctx: See) -> CommentList:
-    service.comment(ctx, clip_id, body.version, body.body, body.at_s, body.parent_id, body.mentions)
+    service.comment(ctx, clip_id, body.version, body.body, body.at_s, body.parent_id, body.mentions, body.visibility)
     return list_comments(clip_id, ctx)
 
 

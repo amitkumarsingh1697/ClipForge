@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, Pencil, Send, ThumbsDown, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Clip } from '@/lib/content'
+import { clientQuery } from '@/lib/data'
 import { ago, dateTime } from '@/lib/format'
 import { DECIDED, requestsQuery, type Request } from '@/lib/review'
 import { useWorkspace } from '@/lib/session'
@@ -10,6 +11,7 @@ import { Dialog } from '@/ui/Dialog'
 import { FormError, TextArea } from '@/ui/Field'
 import { toast } from '@/ui/toast'
 import { useReview } from './actions'
+import { ToClient } from './SendToClient'
 
 type No = 'changes_requested' | 'rejected'
 const NO: Record<No, { title: string; label: string; action: string; done: string }> = {
@@ -40,6 +42,7 @@ export function Decide({ clip, next }: { clip: Clip; next: () => void }) {
   const open = requests?.find((r) => r.status === 'pending')
   const { ask, withdraw, decide } = useReview(clip)
   const [saying, setSaying] = useState<No | 'ask' | null>(null)
+  const policy = useQuery(clientQuery(id, clip.client_id)).data?.approval_policy
   const deciding = can('review.internal') && open?.stage === 'internal'
   const approve = () =>
     open && !decide.isPending && decide.mutate({ request: open, decision: 'approved' }, {
@@ -50,9 +53,9 @@ export function Decide({ clip, next }: { clip: Clip; next: () => void }) {
       onError: toast.bad,
     })
   useKeys(deciding ? { a: approve, c: () => setSaying('changes_requested') } : {})
-  if (!requests) return null
+  if (!requests || !policy) return null
 
-  const asked = clip.version > 0 && clip.render_status === 'ready' && ['draft', 'changes_requested', 'rejected'].includes(clip.review_status)
+  const may = policy.internal && clip.version > 0 && clip.render_status === 'ready' && ['draft', 'changes_requested', 'rejected'].includes(clip.review_status)
   const close = () => {
     setSaying(null)
     decide.reset()
@@ -82,11 +85,11 @@ export function Decide({ clip, next }: { clip: Clip; next: () => void }) {
     <div className="grid gap-4">
       {open && (
         <p className="text-text-2">
-          <span className="font-medium text-text">{open.requested_by}</span> asked for a review {ago(open.created_at)}.
+          <span className="font-medium text-text">{open.requested_by}</span> {open.stage === 'client' ? 'sent it to the client' : 'asked for a review'} {ago(open.created_at)}.
           {open.note && <span className="mt-1 block break-words whitespace-pre-wrap text-text">{open.note}</span>}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {deciding && (
           <>
             <Button look="primary" icon={Check} busy={decide.isPending && !saying} onClick={approve} aria-keyshortcuts="a">Approve</Button>
@@ -95,9 +98,10 @@ export function Decide({ clip, next }: { clip: Clip; next: () => void }) {
           </>
         )}
         {open?.stage === 'internal' && can('clips.edit') && <Button look="ghost" icon={Undo2} busy={withdraw.isPending} onClick={() => withdraw.mutate(open.id, { onSuccess: () => toast.ok('The request was taken back.') })}>Take back</Button>}
-        {asked && can('clips.edit') && <Button look="primary" icon={Send} onClick={() => setSaying('ask')}>Send for review</Button>}
+        {may && can('clips.edit') && <Button look="primary" icon={Send} onClick={() => setSaying('ask')}>Send for review</Button>}
       </div>
-      {open && !deciding && <p className="text-text-2">Someone who reviews clips decides next.</p>}
+      {open?.stage === 'internal' && !deciding && <p className="text-text-2">Someone who reviews clips decides next.</p>}
+      <ToClient clip={clip} />
       {saying && (
         <Dialog title={saying === 'ask' ? 'Send for review' : NO[saying].title} onClose={close}>
           <form
@@ -136,9 +140,10 @@ export function Record({ clip }: { clip: Clip }) {
       {requests.map((r) => (
         <li key={r.id} className="grid gap-0.5">
           <p className="font-medium">
-            Version {r.version}: {r.decision ? `${r.decision.by} ${DECIDED[r.decision.decision]}` : `${stageName(r)} ${DECIDED[r.status]}`}
+            Version {r.version}: {r.decision ? `${r.decision.on_behalf_of ?? r.decision.by} ${DECIDED[r.decision.decision]}${r.stage === 'client' ? ' for the client' : ''}` : `${stageName(r)} ${DECIDED[r.status]}`}
           </p>
           {r.decision?.reason && <p className="break-words whitespace-pre-wrap">{r.decision.reason}</p>}
+          {r.decision?.on_behalf_of && <p className="text-sm text-text-2">Written down by {r.decision.by}</p>}
           <p className="text-sm text-text-3">{r.decision ? dateTime(r.decision.at, org.timezone) : `${r.requested_by} asked, ${dateTime(r.created_at, org.timezone)}`}</p>
         </li>
       ))}

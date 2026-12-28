@@ -100,7 +100,8 @@ def one_of_each(boss, client_id):
         s.add(Clip(id=clip, client_id=uuid.UUID(client_id), project_id=uuid.UUID(project), source_id=source,
                    format="vertical", start_s=0, end_s=30, title="Talk", render_status="ready", engine_status="awaiting_approval"))
         s.flush()
-        version = ClipVersion(id=uuid.uuid4(), clip_id=clip, version=1, edit_spec={"start_s": 0, "end_s": 30}, copy={"title": "Talk"},
+        version = ClipVersion(id=uuid.uuid4(), clip_id=clip, version=1,
+                              edit_spec={"title": "Talk", "start_s": 0, "end_s": 30}, copy={"title": "Talk"},
                               content_hash=uuid.uuid4().bytes * 2, video_key=f"v/{clip}", video_sha256=b"0" * 32,
                               bytes=1, duration_s=30, width=1080, height=1920)
         s.add(version)
@@ -143,7 +144,10 @@ def permission_checks(dependant):
 def test_every_route_checks_the_session_and_the_workspace(api):
     """A new route without a check fails here."""
     public = {"/health", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/login",
-              "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset", "/{path:path}"}  # the last: the web app, when built
+              "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset", "/{path:path}",
+              # These need the secret of a link instead (tests/test_portal.py)
+              "/api/v1/portal", "/api/v1/portal/code", "/api/v1/portal/confirm",
+              "/api/v1/portal/requests/{request_id}/decisions", "/api/v1/portal/requests/{request_id}/comments"}  # the last: the web app, when built
     from app.modules.identity.deps import signed_in
 
     def uses(dependant, fn):
@@ -170,12 +174,20 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     path = f"/clips/{theirs['clip_id']}"
     a.ok("POST", f"{path}/approval-requests", version=1)
     theirs["request_id"] = a.get(f"{path}/approval-requests")["items"][0]["id"]
+    # A's client is asked about another clip
+    other = one_of_each(a, c := client(a, "Bolt"))["clip_id"]
+    a.ok("PATCH", f"/clients/{c}", approval_policy={"internal": False, "client": True})
+    to = {"clips": [{"clip_id": other, "version": 1}], "reviewer_name": "Priya", "reviewer_email": "priya@example.com"}
+    theirs["link_id"] = a.ok("POST", f"/clients/{c}/approval-links", **to)["link"]["id"]
+    c = theirs["client_id"]
     theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
     bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
               "/brands": {"name": "x"}, "/projects": {"brand_id": theirs["brand_id"], "name": "x"},
               "/campaigns": {"brand_id": theirs["brand_id"], "name": "x"}, "/{campaign_id}": {"base_version": 1},
               "/{brand_id}": {"base_version": 1, "name": "x"}, "/versions": {"base_version": 0, "title": "x"},
-              "/restore": {"base_version": 0}, "/approval-requests": {"version": 1}, "/{comment_id}": {"resolved": True},
+              "/restore": {"base_version": 0}, "/approval-links": to,
+              "/client-decision": {"version": 1, "decision": "approved", "on_behalf_of": "x", "reason": "x"},
+              "/approval-requests": {"version": 1}, "/{comment_id}": {"resolved": True},
               "/comments": {"version": 1, "body": "x"}, "/decisions": {"decision": "approved", "content_hash": "0" * 64},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
@@ -189,15 +201,16 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
                 continue
             body = next((v for k, v in bodies.items() if inner.endswith(k)), {})
             url = path.format(org_id=org, **theirs)
-            if org == b.org and "/ai/" in inner:  # a provider's name is not one of A's ids
+            # A provider's name is not one of A's ids. B's owner is no client (test_a_client_approver_signs_in)
+            if org == b.org and ("/ai/" in inner or "/client-review/" in inner):
                 continue
             sent = {"content": b"x", "headers": {"Content-Type": "image/png"}} if inner.endswith("/logo") else {"json": body}
             r = b.c.request(method, url, **(sent if method in ("POST", "PATCH", "PUT") else {}))
             assert code(r) == (404, "not_found"), (method, url, r.text)
-    for path in ("campaigns", "projects", "sources", "clips", "approvals", "jobs", "audit-events"):
+    for path in ("campaigns", "projects", "sources", "clips", "approvals", "approval-links", "jobs", "audit-events"):
         assert b.c.get(f"/api/v1/orgs/{b.org}/{path}?client_id={c}").json()["items"] == []
     # Nothing changed, and B can't pull A's people or roles into its own workspace
-    assert names(a) == ["Acme"] and len(a.get("/members")["items"]) == 2
+    assert names(a) == ["Acme", "Bolt"] and len(a.get("/members")["items"]) == 2
     assert code(b("POST", "/projects", brand_id=theirs["brand_id"], name="x")) == (404, "not_found")
     own = client(b, "Own")
     mine = one_of_each(b, own)

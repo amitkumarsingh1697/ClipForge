@@ -4,7 +4,7 @@ import { REVIEW, STAGES, type Clip, type Source } from './lib/content'
 import { meQuery, workspaceQuery, workspacesQuery } from './lib/session'
 import { queryClient } from './lib/query'
 import { Shell } from './shell/Shell'
-import { ButtonLink } from './ui/Button'
+import { ButtonLink } from './ui/ButtonLink'
 import { Failure, Skeleton } from './ui/Page'
 import { Toasts } from './ui/toast'
 
@@ -232,10 +232,16 @@ const review = createRoute({
   validateSearch: (s: Record<string, unknown>): { version?: number; compare?: number } => ({ version: number(s.version), compare: number(s.compare) }),
   component: lazyRouteComponent(() => import('./pages/review/Review'), 'ReviewPage'),
 })
+const clientReview = createRoute({
+  getParentRoute: () => workspace,
+  path: '/review',
+  component: lazyRouteComponent(() => import('./pages/client/ClientReview'), 'ClientReview'),
+})
+type ApprovalSearch = { show?: 'ready' | 'client'; client?: string; after?: string }
 const approvals = createRoute({
   getParentRoute: () => workspace,
   path: '/approvals',
-  validateSearch: (s: Record<string, unknown>): { client?: string; after?: string } => ({ client: id(s.client), after: cursor(s.after) }),
+  validateSearch: (s: Record<string, unknown>): ApprovalSearch => ({ show: one(s.show, ['ready', 'client']), client: id(s.client), after: cursor(s.after) }),
   component: lazyRouteComponent(() => import('./pages/review/Approvals'), 'Approvals'),
 })
 
@@ -302,6 +308,7 @@ export const router = createRouter({
         clipEditor,
         review,
         approvals,
+        clientReview,
         team.addChildren([members, roles]),
         settings.addChildren([general, ai, usage, activity]),
       ]),

@@ -15,19 +15,23 @@ import { Loaded } from '@/ui/Page'
 import { useComments } from './actions'
 
 /** Writing a comment or an answer. A person's name is put into the text, and they count as mentioned while it is there. */
-function Write({ clip, label, action, busy, error, onSend, onFocus, onCancel, children, focused }: {
+function Write({ clip, label, action, busy, error, onSend, onFocus, onCancel, children, focused, about }: {
   clip: Clip
   label: string
   action: string
   busy: boolean
   error: unknown
-  onSend: (text: string, mentions: string[], done: () => void) => void
+  onSend: (text: string, mentions: string[], visibility: Comment['visibility'], done: () => void) => void
   onFocus?: () => void
   onCancel?: () => void
   children?: React.ReactNode
   focused?: boolean
+  about?: Comment // what this answers
 }) {
-  const { id } = useWorkspace()
+  const { id, can } = useWorkspace()
+  // Nobody writes to the client by accident: it is chosen each time, except when answering them
+  const mayTell = can('clients.manage', 'posts.schedule') && about?.visibility !== 'internal'
+  const [tell, setTell] = useState(mayTell && about?.visibility === 'client')
   const people = useQuery(peopleQuery(id, clip.client_id)).data ?? []
   const [text, setText] = useState('')
   const form = useRef<HTMLFormElement>(null)
@@ -41,7 +45,10 @@ function Write({ clip, label, action, busy, error, onSend, onFocus, onCancel, ch
     caret.current = null
     return true
   }
-  const send = () => !busy && text.trim() && onSend(text.trim(), mentioned(text, people), () => setText(''))
+  const send = () => !busy && text.trim() && onSend(text.trim(), mentioned(text, people), tell ? 'client' : 'internal', () => {
+    setText('')
+    setTell(false)
+  })
   const name = (who: string) => {
     const box = form.current!.querySelector('textarea')!
     const at = box.selectionStart
@@ -72,6 +79,7 @@ function Write({ clip, label, action, busy, error, onSend, onFocus, onCancel, ch
         onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && send()}
       />
       {children}
+      {mayTell && <Checkbox checked={tell} onChange={(e) => setTell(e.target.checked)} label="The client can read this" hint={tell ? undefined : 'Now only your team sees it.'} />}
       <FormError error={error} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" busy={busy} disabled={!text.trim()}>{action}</Button>
@@ -104,7 +112,8 @@ function Text({ comment }: { comment: Comment }) {
 function Head({ comment: c }: { comment: Comment }) {
   return (
     <p className="text-sm text-text-2">
-      <span className="font-medium text-text">{c.author}</span> {ago(c.created_at)}
+      <span className="font-medium text-text">{c.author}</span>{c.from_client && ' (client)'} {ago(c.created_at)}
+      {c.visibility === 'client' && !c.from_client && <span className="block text-info">The client can read this</span>}
     </p>
   )
 }
@@ -132,7 +141,7 @@ export function Comments({ clip, version, now, show, pause }: {
         busy={add.isPending && !add.variables.parent_id}
         error={add.variables?.parent_id ? null : add.error}
         onFocus={pause}
-        onSend={(body, mentions, done) => add.mutate({ version, body, mentions, at_s: timed ? Math.round(now * 100) / 100 : null }, { onSuccess: done })}
+        onSend={(body, mentions, visibility, done) => add.mutate({ version, body, mentions, visibility, at_s: timed ? Math.round(now * 100) / 100 : null }, { onSuccess: done })}
       >
         <Checkbox checked={timed} onChange={(e) => setTimed(e.target.checked)} label={<>About the moment at <span className="tabular">{duration(Math.floor(now))}</span></>} />
       </Write>
@@ -143,7 +152,7 @@ export function Comments({ clip, version, now, show, pause }: {
           const shown = showDone ? found : found.filter((t) => !t.first.resolved_at)
           return (
             <>
-              {shown.length === 0 && <p className="flex items-center gap-2.5 text-text-2"><MessageSquare size={18} className="text-text-3" aria-hidden /> {done.length ? 'Everything is done.' : 'No comments yet. Only your team sees them.'}</p>}
+              {shown.length === 0 && <p className="flex items-center gap-2.5 text-text-2"><MessageSquare size={18} className="text-text-3" aria-hidden /> {done.length ? 'Everything is done.' : 'No comments yet.'}</p>}
               <ul aria-label="Comments" className="grid gap-3 empty:hidden">
                 {shown.map(({ first: c, answers }) => (
                   <li key={c.id} className={cx('grid gap-2.5 rounded-control border border-line bg-canvas p-3.5', c.resolved_at && 'opacity-75')}>
@@ -175,13 +184,14 @@ export function Comments({ clip, version, now, show, pause }: {
                     {answering === c.id ? (
                       <Write
                         focused
+                        about={c}
                         clip={clip}
                         label="Your answer"
                         action="Answer"
                         busy={add.isPending}
                         error={add.variables?.parent_id ? add.error : null}
                         onCancel={() => setAnswering(null)}
-                        onSend={(body, mentions) => add.mutate({ version: c.version, body, mentions, parent_id: c.id }, { onSuccess: () => setAnswering(null) })}
+                        onSend={(body, mentions, visibility) => add.mutate({ version: c.version, body, mentions, visibility, parent_id: c.id }, { onSuccess: () => setAnswering(null) })}
                       />
                     ) : (
                       !c.resolved_at && <Button look="ghost" className="-ml-3.5 justify-self-start" onClick={() => setAnswering(c.id)}>Answer</Button>

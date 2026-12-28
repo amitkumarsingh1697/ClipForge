@@ -39,7 +39,11 @@ export const test = base.extend<{ newPerson: () => Promise<Page> }>({
 export { expect }
 
 /** The link in the newest email to this address. */
-export async function linkFor(address: string, subject: RegExp): Promise<string> {
+export const linkFor = (address: string, subject: RegExp) => fromMail(address, subject, /https?:\/\/\S+/)
+/** The six digits that a client gets before their first decision. */
+export const codeFor = (address: string) => fromMail(address, /Your code for/, /^\d{6}$/m)
+
+async function fromMail(address: string, subject: RegExp, what: RegExp): Promise<string> {
   let found = ''
   await expect(() => {
     const mails = readdirSync(OUTBOX)
@@ -48,7 +52,7 @@ export async function linkFor(address: string, subject: RegExp): Promise<string>
       // Undo quoted-printable: long lines end in "=", and "=" itself is written "=3D"
       .map((f) => readFileSync(f.path, 'utf8').replace(/=\r?\n/g, '').replaceAll('=3D', '='))
     const mail = mails.find((m) => m.includes(`To: ${address}`) && subject.test(m))
-    found = mail?.match(/https?:\/\/\S+/)?.[0] ?? ''
+    found = mail?.match(what)?.[0] ?? ''
     expect(found).not.toBe('')
   }).toPass({ timeout: 10_000 })
   return found

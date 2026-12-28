@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useSearch, type LinkProps } from '@tanstack/react-router'
+import { Link, Navigate, useNavigate, useSearch, type LinkProps } from '@tanstack/react-router'
 import { ArrowRight, CircleAlert, CircleCheck, CircleCheckBig, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api, get } from '@/api/client'
@@ -12,7 +12,7 @@ import { ClipCard, ClipGrid } from '@/pages/content/Clips'
 import { ClipView } from '@/pages/content/ClipView'
 import { Event } from '@/pages/settings/Activity'
 import { USAGE_WORDS } from '@/pages/settings/Usage'
-import { ButtonLink } from '@/ui/Button'
+import { ButtonLink } from '@/ui/ButtonLink'
 import { cx } from '@/ui/cx'
 import { Meter } from '@/ui/Meter'
 import { Loaded, Page, Panel } from '@/ui/Page'
@@ -223,7 +223,8 @@ function Work() {
 
 export function Home() {
   const me = useMe()
-  const { org, can } = useWorkspace()
+  const { org, slug, can } = useWorkspace()
+  if (can('review.client')) return <Navigate to="/w/$slug/review" params={{ slug }} replace /> // the one thing they are here for
   return (
     <Page wide title={`Hello, ${me.name}`} about={org.name}>
       <div className="grid gap-6">

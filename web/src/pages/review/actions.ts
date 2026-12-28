@@ -41,7 +41,7 @@ export function useComments(clipId: string) {
   const at = (comment_id: string) => ({ params: { path: { org_id: id, comment_id } } })
   return {
     add: useMutation({
-      mutationFn: (body: { version: number; body: string; at_s?: number | null; parent_id?: string; mentions: string[] }) =>
+      mutationFn: (body: { version: number; body: string; at_s?: number | null; parent_id?: string; mentions: string[]; visibility: Comment['visibility'] }) =>
         get(api.POST('/api/v1/orgs/{org_id}/clips/{clip_id}/comments', { params: { path: { org_id: id, clip_id: clipId } }, body })),
       ...after,
     }),

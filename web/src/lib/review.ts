@@ -5,6 +5,7 @@ import { duration } from './format'
 
 export type Request = Schemas['RequestOut']
 export type Comment = Schemas['CommentOut']
+export type ApprovalLink = Schemas['LinkOut']
 export type Version = Schemas['VersionOut']
 
 export const approvalsQuery = (id: string, query: { client_id?: string; stage?: Request['stage']; cursor?: string } = {}) =>
@@ -13,6 +14,14 @@ export const approvalsQuery = (id: string, query: { client_id?: string; stage?: 
     queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/approvals', { params: { path: { org_id: id }, query } })),
     refetchInterval: 60_000,
     refetchOnMount: 'always', // whoever opens the queue wants to see what waits now
+  })
+
+export const linksQuery = (id: string, query: { client_id?: string; clip_id?: string }) =>
+  queryOptions({
+    queryKey: ['org', id, 'links', query],
+    queryFn: async () => (await get(api.GET('/api/v1/orgs/{org_id}/approval-links', { params: { path: { org_id: id }, query } }))).items,
+    refetchOnMount: 'always',
+    refetchInterval: 60_000,
   })
 
 /** Everything that was asked and decided about one clip, the newest first. */

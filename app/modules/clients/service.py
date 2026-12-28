@@ -72,6 +72,13 @@ def check_staff(s: TenantSession, client_id: uuid.UUID, member_id: uuid.UUID | N
         raise ApiError(404, "not_found", "This person doesn't work on this client.")
 
 
+def external_users(ctx: Context, user_ids: Iterable[uuid.UUID | None]) -> set[uuid.UUID]:
+    """Which of these people sit on the client's side."""
+    with ctx.session() as s:
+        return set(s.scalars(select(Membership.user_id).join(Role, Role.id == Membership.role_id)
+                             .where(Membership.user_id.in_({u for u in user_ids if u}), Role.is_external)))
+
+
 def names(ctx: Context, member_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, dict]:
     """The names of these members, for showing next to their work."""
     wanted = {m for m in member_ids if m}
