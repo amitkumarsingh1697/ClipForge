@@ -8,8 +8,10 @@ from __future__ import annotations
 import json
 import threading
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.config import get_settings
+from app.utils.private_files import tighten, write_private
 
 DEFAULTS: dict[str, Any] = {
     "llm_provider": "none",                    # see app.services.llm.PROVIDERS
@@ -17,6 +19,7 @@ DEFAULTS: dict[str, Any] = {
     "llm_model": "",
     "llm_api_key": "",                         # legacy single key (used when the provider has none in llm_keys)
     "llm_keys": {},                            # provider -> API key (cloud providers)
+    "llm_key_urls": {},                        # provider -> the address its key was saved for
     "llm_titles": True,                        # write title, caption and hashtags from the transcript
     "llm_rank": False,                         # let the LLM help pick which moments become clips (slower)
     "whisper_model": None,                     # None = WHISPER_MODEL from .env
@@ -35,6 +38,7 @@ def load() -> dict[str, Any]:
     data = dict(DEFAULTS)
     p = _path()
     if p.exists():
+        tighten(p)  # it can hold API keys
         try:
             data.update({k: v for k, v in json.loads(p.read_text()).items() if k in DEFAULTS})
         except (ValueError, OSError):
@@ -50,6 +54,7 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
         from app.services.llm import PROVIDERS
 
         key = changes.pop("llm_api_key", None)
+        _bind_keys(data)  # before the address can change
         for k, v in changes.items():
             if k not in DEFAULTS:
                 raise ValueError(f"unknown setting {k!r}")
@@ -57,31 +62,69 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
         if data["llm_provider"] not in PROVIDERS:
             raise ValueError(f"llm_provider must be one of {', '.join(PROVIDERS)}")
         if key is not None:
-            keys = dict(data.get("llm_keys") or {})
+            provider = data["llm_provider"]
+            data["llm_keys"].pop(provider, None)
+            data["llm_key_urls"].pop(provider, None)
             if key:
-                keys[data["llm_provider"]] = key
-            else:
-                keys.pop(data["llm_provider"], None)
-            data["llm_keys"] = keys
-            data["llm_api_key"] = ""
+                data["llm_keys"][provider] = key
+                data["llm_key_urls"][provider] = _address(data, provider)
         if data["whisper_model"] not in WHISPER_MODELS:
             raise ValueError(f"whisper_model must be one of {', '.join(WHISPER_MODELS)}")
-        p = _path()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(data, indent=2))
+        write_private(_path(), json.dumps(data, indent=2))
         return data
 
 
-def api_key(data: dict[str, Any], provider: str | None = None) -> str:
+def _official(provider: str) -> str:
+    from app.services.llm import PROVIDERS
+
+    return PROVIDERS.get(provider, {}).get("url", "")
+
+
+def _address(data: dict[str, Any], provider: str) -> str:
+    """Where requests for this provider go: the saved address if it is the selected one, else its own."""
+    return (data.get("llm_base_url") if provider == data.get("llm_provider") else "") or _official(provider)
+
+
+def _bind_keys(data: dict[str, Any]) -> None:
+    """Keys saved by older versions have no address: they belong to the one in use until now."""
+    keys, urls = dict(data.get("llm_keys") or {}), dict(data.get("llm_key_urls") or {})
+    if data.get("llm_api_key"):
+        keys.setdefault(data["llm_provider"], data["llm_api_key"])
+    for provider in keys:
+        urls.setdefault(provider, _address(data, provider))
+    data.update(llm_keys=keys, llm_key_urls=urls, llm_api_key="")
+
+
+def _same_address(a: str, b: str) -> bool:
+    def norm(url: str) -> tuple:
+        p = urlsplit(url.strip())
+        port = p.port or {"http": 80, "https": 443}.get(p.scheme)
+        return p.scheme, p.hostname, port, p.username, p.password, p.path.rstrip("/"), p.query
+
+    try:
+        return norm(a) == norm(b)
+    except ValueError:
+        return False
+
+
+def api_key(data: dict[str, Any], provider: str | None = None, base_url: str | None = None) -> str:
+    """The stored key for a provider, but only if it may go to `base_url` (default: the address in use): the
+    provider's own address, or the address the key was saved with. Anything else gets no key."""
     provider = provider or data.get("llm_provider", "none")
-    return (data.get("llm_keys") or {}).get(provider) or data.get("llm_api_key") or ""
+    data = dict(data)
+    _bind_keys(data)
+    key = data["llm_keys"].get(provider) or ""
+    target = base_url or _address(data, provider)
+    if key and any(u and _same_address(target, u) for u in (_official(provider), data["llm_key_urls"][provider])):
+        return key
+    return ""
 
 
 def public(data: dict[str, Any]) -> dict[str, Any]:
     """What the UI may see: API keys are reported as set/unset only."""
     from app.services.llm import PROVIDERS
 
-    out = {k: v for k, v in data.items() if k != "llm_keys"}
+    out = {k: v for k, v in data.items() if k not in ("llm_keys", "llm_key_urls")}
     out["llm_api_key"] = bool(api_key(data))
     out["llm_keys_set"] = sorted(k for k, v in (data.get("llm_keys") or {}).items() if v)
     out["whisper_models"] = WHISPER_MODELS

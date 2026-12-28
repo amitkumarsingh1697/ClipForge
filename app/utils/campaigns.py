@@ -14,6 +14,7 @@ import json
 import threading
 import uuid
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.config import get_settings
 
@@ -38,6 +39,7 @@ MARKETPLACES: dict[str, dict[str, str]] = {
                "how": "A streamer or podcaster pays you directly (per clip or per view)."},
     "other": {"name": "Other", "url": "", "how": ""},
 }
+LINK_FIELDS = ("url", "source_url")
 _lock = threading.Lock()
 
 
@@ -50,9 +52,29 @@ def load() -> list[dict[str, Any]]:
     if not p.exists():
         return []
     try:
-        return json.loads(p.read_text())
+        items = json.loads(p.read_text())
     except (ValueError, OSError):
         return []
+    for c in items:  # links stored before they were checked
+        for k in LINK_FIELDS:
+            try:
+                c[k] = web_link(c.get(k))
+            except ValueError:
+                c[k] = ""
+    return items
+
+
+def web_link(value: Any) -> str:
+    """An http(s) link, or "" when empty. Anything else (javascript:, data:, ...) could run code when clicked."""
+    url = str(value or "").strip()
+    if not url:
+        return ""
+    if "://" not in url and ":" not in url.split("/")[0]:
+        url = f"https://{url}"  # typed without a scheme, like whop.com/x
+    parts = urlsplit(url)
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        raise ValueError("Links must start with http:// or https://")
+    return url
 
 
 def _save(items: list[dict]) -> None:
@@ -74,7 +96,7 @@ def upsert(data: dict[str, Any]) -> dict[str, Any]:
             items.append(c)
         for k in ("name", "marketplace", "url", "cpm", "hashtags", "mention", "notes", "active", "source_url"):
             if k in data and data[k] is not None:
-                c[k] = data[k]
+                c[k] = web_link(data[k]) if k in LINK_FIELDS else data[k]
         if c.get("marketplace") not in MARKETPLACES:
             c["marketplace"] = "other"
         try:

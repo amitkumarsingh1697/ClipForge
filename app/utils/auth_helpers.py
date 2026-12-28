@@ -24,6 +24,7 @@ from pathlib import Path
 import httpx
 
 from app.config import get_settings
+from app.utils.private_files import write_private
 
 log = logging.getLogger(__name__)
 # upload + read-only (read-only lets ClipForge show views and estimated campaign earnings)
@@ -46,7 +47,7 @@ def youtube_credentials():
     if not creds.valid:
         if creds.expired and creds.refresh_token:
             creds.refresh(Request())  # raises RefreshError if the refresh token was revoked/expired
-            path.write_text(creds.to_json())
+            write_private(path, creds.to_json())
         else:
             raise RuntimeError("YouTube token invalid and has no refresh token; re-run youtube_auth.py")
     return creds
@@ -60,8 +61,7 @@ def run_youtube_loopback_flow(client_secrets: Path, port: int = 8765) -> Path:
                                   access_type="offline", prompt="consent")
     path = youtube_token_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(creds.to_json())
-    path.chmod(0o600)
+    write_private(path, creds.to_json())
     return path
 
 
@@ -80,7 +80,7 @@ def instagram_token(client: httpx.Client | None = None) -> str:
     issued = state.get("issued_at", 0)
     if not issued:
         state = {"access_token": token, "issued_at": time.time()}
-        path.write_text(json.dumps(state))
+        write_private(path, json.dumps(state))
         return token
     if time.time() - issued > 30 * 86400 and s.instagram_app_id and s.instagram_app_secret:
         c = client or httpx.Client(timeout=30)
@@ -92,7 +92,7 @@ def instagram_token(client: httpx.Client | None = None) -> str:
             if r.status_code == 200 and r.json().get("access_token"):
                 token = r.json()["access_token"]
                 state.update(access_token=token, issued_at=time.time())
-                path.write_text(json.dumps(state))
+                write_private(path, json.dumps(state))
                 log.info("instagram token refreshed")
             else:
                 log.warning("instagram token refresh failed: %s", r.text[:300])
@@ -120,11 +120,9 @@ def save_instagram(user_id: str, access_token: str, app_id: str = "", app_secret
     d = get_settings().secrets_dir
     d.mkdir(parents=True, exist_ok=True)
     acc = _ig_account_path()
-    acc.write_text(json.dumps({"user_id": user_id.strip(), "app_id": app_id.strip(), "app_secret": app_secret.strip()}))
-    acc.chmod(0o600)
+    write_private(acc, json.dumps({"user_id": user_id.strip(), "app_id": app_id.strip(), "app_secret": app_secret.strip()}))
     tok = _ig_state_path()
-    tok.write_text(json.dumps({"access_token": access_token.strip(), "issued_at": time.time()}))
-    tok.chmod(0o600)
+    write_private(tok, json.dumps({"access_token": access_token.strip(), "issued_at": time.time()}))
 
 
 def youtube_client_secrets_path() -> Path:
@@ -163,8 +161,7 @@ def youtube_finish(state: str, authorization_response: str) -> Path:
     flow.fetch_token(authorization_response=authorization_response)
     path = youtube_token_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(flow.credentials.to_json())
-    path.chmod(0o600)
+    write_private(path, flow.credentials.to_json())
     return path
 
 
@@ -182,10 +179,9 @@ def save_tiktok(client_key: str, client_secret: str, access_token: str, refresh_
                 expires_in: int = 86400) -> None:
     p = _tt_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"client_key": client_key.strip(), "client_secret": client_secret.strip(),
+    write_private(p, json.dumps({"client_key": client_key.strip(), "client_secret": client_secret.strip(),
                              "access_token": access_token.strip(), "refresh_token": refresh_token.strip(),
                              "expires_at": time.time() + int(expires_in or 86400) - 300}))
-    p.chmod(0o600)
 
 
 def tiktok_token(client: httpx.Client | None = None) -> str:
@@ -206,7 +202,7 @@ def tiktok_token(client: httpx.Client | None = None) -> str:
             raise RuntimeError(f"TikTok token refresh failed: {r.text[:200]}")
         st.update(access_token=d["access_token"], refresh_token=d.get("refresh_token", st["refresh_token"]),
                   expires_at=time.time() + int(d.get("expires_in", 86400)) - 300)
-        p.write_text(json.dumps(st))
+        write_private(p, json.dumps(st))
         return st["access_token"]
     finally:
         if client is None:
@@ -234,5 +230,4 @@ def facebook_configured() -> bool:
 def save_facebook(page_id: str, page_token: str) -> None:
     p = _fb_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"page_id": page_id.strip(), "page_token": page_token.strip()}))
-    p.chmod(0o600)
+    write_private(p, json.dumps({"page_id": page_id.strip(), "page_token": page_token.strip()}))

@@ -11,6 +11,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("CELERY_EAGER", "1")
     monkeypatch.setenv("API_TOKEN", "test-token")
+    monkeypatch.setenv("ALLOWED_HOSTS", "testserver")  # the name TestClient uses
     for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID", "INSTAGRAM_USER_ID", "INSTAGRAM_ACCESS_TOKEN"):
         monkeypatch.delenv(k, raising=False)
     from app.config import get_settings

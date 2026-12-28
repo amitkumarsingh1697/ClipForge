@@ -413,6 +413,7 @@ Most things are set in the app. `.env` holds secrets and defaults; restart after
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_OWNER_CHAT_ID` | empty | Telegram bot (see section 4) |
 | `API_TOKEN` | empty | Leave empty on your own computer (only this computer can open the app). Set a long random string to allow other devices |
+| `ALLOWED_HOSTS` | empty | Extra host names you open the app under, comma separated, for example a Tailscale name. `localhost`, IP addresses and this computer's own name (`my-mac.local`) always work |
 | `CLIP_MAX_S` / `CLIP_TARGET_S` / `CLIPS_PER_SOURCE` | 300 / 30 / 3 | Longest clip, default length, clips per video |
 | `OUTPUT_FORMATS` | vertical | Default shape in the app: vertical, portrait, square or landscape (Telegram links can still name several) |
 | `CAPTION_STYLE` | pop | pop, classic, minimal or none |
@@ -510,6 +511,8 @@ Things only you can do on the channel: write the **About** section and **channel
 ## Run on a server (Docker)
 
 `docker compose up -d --build` starts Redis, the web app and API, workers, and the Telegram poller (which also publishes scheduled clips). Set `API_TOKEN` in `.env`, and keep port 8000 behind Tailscale or an HTTPS tunnel.
+
+The container port is only open on the server itself. To reach it from your other devices, set `CLIPFORGE_BIND` in `.env` to the server's private address (for example its Tailscale IP). If you open the app under a host name, add that name to `ALLOWED_HOSTS`.
 
 ## Tests
 

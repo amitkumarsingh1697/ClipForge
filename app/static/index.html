@@ -982,7 +982,7 @@ async function loadCampaigns() {
   $("cMarket").innerHTML = Object.entries(mk).map(([k, m]) => `<option value="${k}">${esc(m.name)}</option>`).join("");
   const cs = campaignsData.campaigns;
   $("campRows").innerHTML = cs.length ? cs.map((c) => `<tr>
-      <td><b>${esc(c.name)}</b><div class="meta">${esc((mk[c.marketplace] || {}).name || "")}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">page ↗</a>` : ""}</div>
+      <td><b>${esc(c.name)}</b><div class="meta">${esc((mk[c.marketplace] || {}).name || "")}${/^https?:\/\//i.test(c.url || "") ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">page ↗</a>` : ""}</div>
         <div class="meta">${esc([c.hashtags, c.mention].filter(Boolean).join(" "))}</div></td>
       <td>$${(+c.cpm || 0).toFixed(2)}/1K</td><td>${c.clips}</td><td>${nf(c.views)}</td><td class="money">$${(+c.earnings_est || 0).toFixed(2)}</td>
       <td>${(c.links || []).map((l) => `<div>${esc(l.platform)}: ${/^https?:/.test(l.url) ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">open</a> <button class="btn" data-act="copy" data-url="${esc(l.url)}" type="button">Copy</button>` : esc(l.url)}</div>`).join("") || '<span class="meta">Nothing published yet</span>'}</td>
@@ -1060,9 +1060,11 @@ $("saveAi").onclick = async () => {
   if ($("llmKey").value) body.llm_api_key = $("llmKey").value.trim();
   try {
     if (body.llm_provider !== "none" && !body.llm_model) throw new Error("Pick or type a model first.");
-    await api("/api/settings", { method: "PUT", json: body });
+    const saved = await api("/api/settings", { method: "PUT", json: body });
     $("llmKey").value = "";
-    setMsg($("aiMsg"), "Saved. New clips will use this model. Press Test to try it.", "good");
+    const keyElsewhere = !saved.llm_api_key && (saved.llm_keys_set || []).includes(body.llm_provider);
+    if (keyElsewhere) setMsg($("aiMsg"), "Saved, but your API key was saved for a different server address. Paste the key again and save to use it here.", "err");
+    else setMsg($("aiMsg"), "Saved. New clips will use this model. Press Test to try it.", "good");
     initAi(); initPills();
   } catch (e) { setMsg($("aiMsg"), e.message, "err"); }
 };
