@@ -24,7 +24,7 @@ CLI ──────────┘        │
 | A-3 | PostgreSQL 16+, SQLAlchemy 2 and Alembic | Row-level security, composite keys, JSONB, `SKIP LOCKED` | Staying on SQLite; a hosted backend product |
 | A-4 | Two editions from one codebase: `EDITION=local` (default) and `EDITION=saas` | Amit's Mac app must keep working throughout, with its data, bot and Ollama | Forcing Postgres on a personal install; a fork |
 | A-5 | The engine reads its surroundings through ports, set per job | One seam, small diffs in tested code | Passing a tenant through every function; copying the engine |
-| A-6 | The database owns job state. Celery and Redis only wake workers | Fixes stuck and doubled jobs (B-03, B-08) | Trusting the broker; a new workflow engine |
+| A-6 | The database owns job state, and workers of the hosted edition look there for work once a second. No Celery, Redis or scheduler process (changed in F-8: jobs take minutes, so a second of waiting costs nothing, and there are two services less to run) | Fixes stuck and doubled jobs (B-03, B-08) | Trusting the broker; Celery and Redis only to wake workers; a new workflow engine |
 | A-7 | S3-compatible storage. Workers use a scratch folder | ffmpeg needs files, web servers must not hold them | Shared network disk |
 | A-8 | Server-side sessions in a cookie | Instant revocation, nothing readable by script | JWT with refresh tokens |
 | A-9 | New React and TypeScript front end built with Vite, served by the API under one origin | One origin keeps cookies and CSRF simple. The app sits behind a login, so server rendering adds nothing | Extending the single HTML file; Next.js |
@@ -37,9 +37,8 @@ CLI ──────────┘        │
  Client portal ─>└───────┬─────────────────────────────────────────┘
                          │                  signed URLs
    PostgreSQL <──────────┼───────────────> object storage <──── browser uploads directly
-   Redis (wake-ups)                               ▲
+                         │                        ▲
                          │                        │
-   scheduler ────────────┤                        │
    worker-media  (ingest, transcribe, render) ────┤── egress proxy ──> video sources
    worker-live   (rolling buffers) ───────────────┘
    worker-io     (publish, analytics, email, reports) ──> platform APIs

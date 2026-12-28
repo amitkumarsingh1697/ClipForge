@@ -43,7 +43,9 @@ def _id(job_id: str) -> uuid.UUID | None:
 
 
 class HostedJobStore:
-    def __init__(self, org_id: uuid.UUID, client_id: uuid.UUID, project_id: uuid.UUID):
+    def __init__(self, org_id: uuid.UUID, client_id: uuid.UUID, project_id: uuid.UUID,
+                 lease: Any = None):
+        self.lease = lease  # app.modules.production.jobs.Lease: checked in every transaction that writes
         self.org_id, self.client_id, self.project_id = org_id, client_id, project_id
         self._kinds: dict[uuid.UUID, type] = {}
 
@@ -141,6 +143,8 @@ class HostedJobStore:
         for k, v in fields.items():
             setattr(clip, COLUMNS["clip"][k], _clean(v))
         with self._session() as s:
+            if self.lease:
+                self.lease.check(s)
             s.add(clip)
         self._kinds[clip.id] = Clip
         return clip.id.hex
@@ -152,6 +156,8 @@ class HostedJobStore:
             model = self._model(s, row_id) if row_id else None
             if model is None:
                 return False
+            if self.lease:
+                self.lease.check(s)
             q = update(model).where(model.id == row_id, model.client_id == self.client_id)
             if froms is not None:
                 q = q.where(model.engine_status.in_(froms))

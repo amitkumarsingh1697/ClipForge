@@ -57,6 +57,11 @@ def new_key(org_id: uuid.UUID, client_id: uuid.UUID, kind: str, ext: str) -> str
     return f"org/{org_id}/client/{client_id}/{kind}/{uuid.uuid4()}{ext}"
 
 
+def result_key(org_id: uuid.UUID, client_id: uuid.UUID, job_id: uuid.UUID, attempt: int, name: str) -> str:
+    """Each attempt at a job has its own place, so two can't mix, and the leftovers of a failed one can be found."""
+    return f"org/{org_id}/client/{client_id}/result/{job_id}/{attempt}/{name}"
+
+
 # ---------------------------------------------------------------- uploads in parts
 def part_size(total: int) -> int:
     """At least 16 MB, and larger for files that would need more than 10,000 parts."""

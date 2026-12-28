@@ -58,6 +58,27 @@ Without `MAIL_URL`, nobody can register, and the API says so. **Still needed bef
 - Confirming an email needs the emailed link **and** the password, so nobody can prepare an account on someone else's address.
 - Attempts are counted in PostgreSQL, not in Redis as first planned. The traffic is small, and the API then needs one service less.
 
+## Workers
+
+```bash
+python -m app.modules.production.worker      # needs the same settings as the API, and ffmpeg
+```
+
+Start one for each video that should be processed at the same time. They need no coordination and no separate scheduler: jobs wait in PostgreSQL, and each worker looks there once a second. Clean-up runs in every worker.
+
+| Setting | Meaning |
+|---|---|
+| `WORK_DIR` | The worker's own disk, `/tmp/clipforge` by default. Scratch folders are removed after each job |
+| `SOURCE_CACHE_GB` | Source videos kept there for the next clips of the same video, 20 by default |
+| `HOSTED_MAX_VIDEO_HOURS` | Longest video, 6 by default |
+| `JOB_TIMEOUT_MIN` | A job that takes longer is stopped, 120 by default |
+
+- **A worker dies:** another one starts its job again after at most a minute and a half. Three attempts, then the job fails with a reason and can be retried.
+- **Deploying:** SIGTERM hands the running job back at once, and it does not count as an attempt.
+- **Untrusted videos** are opened in a child process that has no passwords or keys in its environment. Run workers as a normal user, without a route to the internal network except the database and storage (F-11).
+
+**Capacity**, measured on 4 virtual CPUs with a worst-case moving picture and all effects on, without speech recognition: finding the moments in a 70-second 1080p video took 7 s. One vertical 1080 × 1920 clip of 40 s took 77 s and 1.3 GB of memory. ffmpeg uses all CPUs, so a second worker on such a machine adds little. Speech recognition comes on top and is not measured yet.
+
 ## Adding a table
 
 1. Write the model in its module. If the row belongs to a workspace, inherit `TenantOwned` and import it in `app/modules/all_models.py`.

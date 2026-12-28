@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import BigInteger, CheckConstraint, Double, ForeignKey, ForeignKeyConstraint, Index, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import BYTEA
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.models import Base, HasId, TenantOwned, now_column
@@ -80,6 +81,10 @@ class Clip(HasId, TenantOwned, Base):
                              ["source_videos.org_id", "source_videos.project_id", "source_videos.id"],
                              ondelete="CASCADE"),
         Index("clips_client_idx", "org_id", "client_id", "review_status", text("created_at DESC")),
+        ForeignKeyConstraint(["org_id", "id", "current_version_id"],
+                             ["clip_versions.org_id", "clip_versions.clip_id", "clip_versions.id"],
+                             name="clips_current_version_fkey", ondelete="SET NULL (current_version_id)", use_alter=True,
+                             deferrable=True, initially="DEFERRED"),
         Index("clips_source_idx", "org_id", "source_id"), Index("clips_project_idx", "org_id", "project_id"))
 
     client_id: Mapped[uuid.UUID]
@@ -92,9 +97,34 @@ class Clip(HasId, TenantOwned, Base):
     score: Mapped[float | None] = mapped_column(Double)
     render_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
     review_status: Mapped[str] = mapped_column(server_default=text("'draft'"))
+    current_version_id: Mapped[uuid.UUID | None]
     error: Mapped[str | None]
     engine_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
     engine_files: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     engine_meta: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     created_at: Mapped[datetime] = now_column()
     updated_at: Mapped[datetime] = now_column()
+
+
+class ClipVersion(HasId, TenantOwned, Base):
+    """A finished render. Never changed: the runtime role has no UPDATE on this table."""
+    __tablename__ = "clip_versions"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "clip_id", "id"),
+        UniqueConstraint("org_id", "clip_id", "version"),
+        ForeignKeyConstraint(["org_id", "clip_id"], ["clips.org_id", "clips.id"], ondelete="CASCADE"))
+
+    clip_id: Mapped[uuid.UUID]
+    version: Mapped[int]
+    edit_spec: Mapped[dict]
+    copy: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    brand_kit_version: Mapped[int | None]
+    content_hash: Mapped[bytes] = mapped_column(BYTEA)
+    video_key: Mapped[str]
+    cover_key: Mapped[str | None]
+    bytes: Mapped[int] = mapped_column(BigInteger)
+    duration_s: Mapped[float] = mapped_column(Double)
+    width: Mapped[int]
+    height: Mapped[int]
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = now_column()
