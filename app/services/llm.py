@@ -214,6 +214,9 @@ def clip_metadata(transcript: str, source_title: str, fmt: str, cfg: dict | None
                   client: httpx.Client | None = None, avoid: list[str] | None = None) -> dict:
     avoid_txt = ("Other clips from this video already use these hooks/titles, so write different ones: "
                  + "; ".join(a for a in avoid if a) + "\n") if avoid else ""
+    notes = (cfg or {}).get("brand_notes")
+    if notes:
+        avoid_txt += f"Write for this brand:\n{notes}\n"
     user = (avoid_txt + f"Source video title: {source_title or 'unknown'}\n"
             f"Clip format: {fmt}\n"
             f"What is said in the clip (may be empty if it's all action):\n{transcript[:3500] or '(no speech)'}")

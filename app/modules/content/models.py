@@ -19,7 +19,9 @@ class ContentProject(HasId, TenantOwned, Base):
     __table_args__ = (
         UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
         CheckConstraint(f"stage IN {PROJECT_STAGES}"),
-        ForeignKeyConstraint(["org_id", "client_id", "brand_id"], ["brands.org_id", "brands.client_id", "brands.id"]),
+        ForeignKeyConstraint(["org_id", "client_id"], ["clients.org_id", "clients.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["org_id", "client_id", "brand_id"], ["brands.org_id", "brands.client_id", "brands.id"],
+                             deferrable=True, initially="DEFERRED"),
         ForeignKeyConstraint(["org_id", "owner_membership_id"], ["memberships.org_id", "memberships.id"],
                              ondelete="SET NULL (owner_membership_id)"),
         Index("content_projects_org_id_client_id_stage_due_at_idx", "org_id", "client_id", "stage", "due_at"))
@@ -51,7 +53,7 @@ class SourceVideo(HasId, TenantOwned, Base):
     origin: Mapped[str]
     origin_name: Mapped[str | None]
     title: Mapped[str | None]
-    object_key: Mapped[str | None]
+    object_key: Mapped[str | None] = mapped_column(unique=True)
     bytes: Mapped[int | None] = mapped_column(BigInteger)
     duration_s: Mapped[float | None] = mapped_column(Double)
     width: Mapped[int | None]
@@ -121,6 +123,7 @@ class ClipVersion(HasId, TenantOwned, Base):
     brand_kit_version: Mapped[int | None]
     content_hash: Mapped[bytes] = mapped_column(BYTEA)
     video_key: Mapped[str]
+    video_sha256: Mapped[bytes] = mapped_column(BYTEA)
     cover_key: Mapped[str | None]
     bytes: Mapped[int] = mapped_column(BigInteger)
     duration_s: Mapped[float] = mapped_column(Double)

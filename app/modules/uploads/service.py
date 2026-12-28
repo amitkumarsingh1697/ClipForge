@@ -69,7 +69,7 @@ def status(ctx: Context, upload_id: uuid.UUID) -> tuple[Upload, list[int]]:
     """The upload, and the numbers of the parts that arrived in full."""
     with ctx.session() as s:
         upload = _load(s, ctx, upload_id)
-    if upload.status == "complete":
+    if upload.status != "open":
         return upload, list(range(1, upload.part_count + 1))
     try:
         parts = storage.stored_parts(upload.object_key, upload.storage_id)
@@ -107,7 +107,7 @@ def complete(ctx: Context, upload_id: uuid.UUID) -> Upload:
     """Can be repeated: if the answer got lost, or the server stopped after joining, asking again finishes it."""
     with ctx.session() as s:
         upload = _load(s, ctx, upload_id)
-    if upload.status == "complete":
+    if upload.status != "open":
         return upload
     _must_be_open(upload)
     if storage.size(upload.object_key) != upload.bytes:
@@ -130,14 +130,25 @@ def cancel(ctx: Context, upload_id: uuid.UUID) -> None:
         s.delete(upload)
 
 
+def take(s: TenantSession, ctx: Context, upload_id: uuid.UUID) -> Upload:
+    """For the one who makes something of the file, in the same transaction. From then on it is theirs to clean up."""
+    upload = _load(s, ctx, upload_id, lock=True)
+    if upload.status != "complete":
+        raise ApiError(409, "wrong_state", "This upload is not finished yet." if upload.status == "open" else
+                       "This upload was already used.")
+    upload.status = "used"
+    return upload
+
+
 def remove_expired() -> int:
-    """Throw away uploads nobody finished, in every workspace. Runs from the scheduler (F-8)."""
+    """Throw away uploads that nobody finished or used, in every workspace. Workers call this now and then."""
     removed = 0
     for org_id in workspaces_from("system_orgs_with_expired_uploads"):
         with tenant_session(org_id) as s:
-            for upload in s.scalars(select(Upload).where(Upload.status == "open", Upload.expires_at < datetime.now(UTC))
+            for upload in s.scalars(select(Upload).where(Upload.status != "used", Upload.expires_at < datetime.now(UTC))
                                     .limit(500).with_for_update(skip_locked=True)):
-                storage.drop_parts(upload.object_key, upload.storage_id)
-                s.delete(upload)
+                if upload.status == "open":
+                    storage.drop_parts(upload.object_key, upload.storage_id)
+                s.delete(upload)  # the database notes the file of a complete one in unused_files
                 removed += 1
     return removed

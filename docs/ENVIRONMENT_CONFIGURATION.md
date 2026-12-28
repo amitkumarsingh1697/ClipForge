@@ -77,6 +77,9 @@ Start one for each video that should be processed at the same time. They need no
 - **Deploying:** SIGTERM hands the running job back at once, and it does not count as an attempt.
 - **Untrusted videos** are opened in a child process that has no passwords or keys in its environment. Run workers as a normal user, without a route to the internal network except the database and storage (F-11).
 
+- **Files are cleaned up** by the workers. Source videos go after the workspace's `retention_days` (90 by default), and finished clips stay until someone deletes them. When a clip, a video, a logo or a whole client is deleted, the database notes the files in `unused_files` and a worker removes them within a minute.
+- **AI:** the job's process gets the workspace's own AI key in memory. ffmpeg, which opens the untrusted video, does not get it.
+
 **Capacity**, measured on 4 virtual CPUs with a worst-case moving picture and all effects on, without speech recognition: finding the moments in a 70-second 1080p video took 7 s. One vertical 1080 × 1920 clip of 40 s took 77 s and 1.3 GB of memory. ffmpeg uses all CPUs, so a second worker on such a machine adds little. Speech recognition comes on top and is not measured yet.
 
 ## Adding a table

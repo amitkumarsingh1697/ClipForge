@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query
+
+from app.core import storage
+from app.core.context import Context
+from app.core.paging import after, marker
+from app.modules.content import service
+from app.modules.content.schemas import (ClipOut, ClipPage, Media, NewProject, NewSource, NewVersion, Options, ProjectOut,
+                                         ProjectPage, ProjectPatch, SourceOut, SourcePage, Stage, VersionList, VersionOut)
+from app.modules.workspaces.deps import require
+
+router = APIRouter(prefix="/orgs/{org_id}", tags=["content"])
+# Client-side people see work when it is sent to them for review (stage 4), not here
+See = Annotated[Context, Depends(require("sources.create", "review.internal"))]
+Make = Annotated[Context, Depends(require("sources.create"))]
+Edit = Annotated[Context, Depends(require("clips.edit"))]
+Limit = Annotated[int, Query(ge=1, le=100)]
+
+
+def _next(rows: list, limit: int) -> str | None:
+    return marker(rows[limit - 1].created_at, rows[limit - 1].id) if len(rows) > limit else None
+
+
+def _progress(meta: dict) -> list:
+    return (meta.get("progress") or {}).get("stages") or []
+
+
+# ---------------------------------------------------------------- projects
+def _project(p) -> ProjectOut:
+    return ProjectOut(id=p.id, client_id=p.client_id, brand_id=p.brand_id, name=p.name, stage=p.stage, due_at=p.due_at,
+                      owner_id=p.owner_membership_id, options=Options(**p.options), created_at=p.created_at)
+
+
+@router.get("/projects")
+def list_projects(ctx: See, client_id: uuid.UUID | None = None, stage: Stage | None = None, cursor: str | None = None,
+                  limit: Limit = 50) -> ProjectPage:
+    rows = service.projects(ctx, limit + 1, after(cursor, datetime), client_id=client_id, stage=stage)
+    return ProjectPage(items=[_project(p) for p in rows[:limit]], next_cursor=_next(rows, limit))
+
+
+@router.post("/projects", status_code=201)
+def create_project(body: NewProject, ctx: Make) -> ProjectOut:
+    return _project(service.create_project(ctx, body.brand_id, {
+        "name": body.name, "stage": body.stage, "due_at": body.due_at, "owner_membership_id": body.owner_id,
+        "options": body.options.model_dump(exclude_none=True)}))
+
+
+@router.get("/projects/{project_id}")
+def get_project(project_id: uuid.UUID, ctx: See) -> ProjectOut:
+    return _project(service.project(ctx, project_id))
+
+
+@router.patch("/projects/{project_id}")
+def change_project(project_id: uuid.UUID, body: ProjectPatch, ctx: Make) -> ProjectOut:
+    values = {k: getattr(body, k) for k in body.model_fields_set}
+    for required in ("name", "stage", "options"):  # only the date and the owner can be emptied
+        if values.get(required, "") is None:
+            del values[required]
+    if "owner_id" in values:
+        values["owner_membership_id"] = values.pop("owner_id")
+    if "options" in values:
+        values["options"] = body.options.model_dump(exclude_none=True)
+    return _project(service.change_project(ctx, project_id, values))
+
+
+# ---------------------------------------------------------------- source videos
+def _source(v) -> SourceOut:
+    v.progress = _progress(v.engine_meta)
+    return SourceOut.model_validate(v)
+
+
+@router.get("/sources")
+def list_sources(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UUID | None = None,
+                 cursor: str | None = None, limit: Limit = 50) -> SourcePage:
+    rows = service.sources(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id)
+    return SourcePage(items=[_source(v) for v in rows[:limit]], next_cursor=_next(rows, limit))
+
+
+@router.post("/sources", status_code=201)
+def add_source(body: NewSource, ctx: Make) -> SourceOut:
+    return _source(service.add_source(ctx, body.project_id, body.upload_id, body.title,
+                                      body.options.model_dump(exclude_none=True)))
+
+
+@router.get("/sources/{source_id}")
+def get_source(source_id: uuid.UUID, ctx: See) -> SourceOut:
+    return _source(service.source(ctx, source_id))
+
+
+@router.delete("/sources/{source_id}", status_code=204)
+def delete_source(source_id: uuid.UUID, ctx: Make) -> None:
+    """Also deletes its clips."""
+    service.delete_source(ctx, source_id)
+
+
+# ---------------------------------------------------------------- clips
+def _clip(row: tuple) -> ClipOut:
+    clip, version = row
+    clip.version, clip.progress = version or 0, _progress(clip.engine_meta)
+    return ClipOut.model_validate(clip)
+
+
+@router.get("/clips")
+def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UUID | None = None,
+               source_id: uuid.UUID | None = None, cursor: str | None = None, limit: Limit = 50,
+               render_status: Literal["queued", "rendering", "ready", "failed"] | None = None) -> ClipPage:
+    rows = service.clip_list(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
+                             source_id=source_id, render_status=render_status)
+    return ClipPage(items=[_clip(r) for r in rows[:limit]], next_cursor=_next([r[0] for r in rows], limit))
+
+
+@router.get("/clips/{clip_id}")
+def get_clip(clip_id: uuid.UUID, ctx: See) -> ClipOut:
+    return _clip(service.clip(ctx, clip_id))
+
+
+@router.delete("/clips/{clip_id}", status_code=204)
+def delete_clip(clip_id: uuid.UUID, ctx: Edit) -> None:
+    service.delete_clip(ctx, clip_id)
+
+
+@router.get("/clips/{clip_id}/versions")
+def list_versions(clip_id: uuid.UUID, ctx: See) -> VersionList:
+    out = []
+    for v in service.versions(ctx, clip_id):
+        fields = {k: getattr(v, k) for k in VersionOut.model_fields if k not in ("copy_", "content_hash")}
+        out.append(VersionOut(copy=v.copy, content_hash=v.content_hash.hex(), **fields))
+    return VersionList(items=out)
+
+
+@router.post("/clips/{clip_id}/versions")
+def edit_clip(clip_id: uuid.UUID, body: NewVersion, ctx: Edit) -> ClipOut:
+    return _clip(service.edit(ctx, clip_id, body.base_version, body.changes()))
+
+
+@router.get("/clips/{clip_id}/media")
+def get_media(clip_id: uuid.UUID, ctx: See, version: Annotated[int | None, Query(ge=1)] = None,
+              download: bool = False) -> Media:
+    clip, v = service.version(ctx, clip_id, version)
+    name = f"{clip.title or 'clip'} v{v.version}.mp4" if download else None
+    return Media(video_url=storage.link(v.video_key, "video/mp4", name),
+                 cover_url=v.cover_key and storage.link(v.cover_key, "image/jpeg"))

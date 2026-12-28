@@ -28,6 +28,9 @@ DEFAULTS: dict[str, Any] = {
     "beat_volume": None,                       # 0-1, None = BEAT_VOLUME from .env
     "default_hashtags": "",                    # added when the LLM gives none
 }
+# Hosted edition only, through the job's preferences: "brand", the look of a client's clips, and "brand_notes", which tell
+# the AI how the client talks.
+BRAND = {"highlight": "#FFE600", "keyword": "#3DFF7A", "hook_text": "#000000", "hook_background": "#FFFFFF", "logo": None}
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
 _lock = threading.Lock()
 
@@ -79,6 +82,10 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("beat_volume must be between 0 and 1")
         write_private(_path(), json.dumps(data, indent=2))
         return data
+
+
+def brand(data: dict[str, Any]) -> dict[str, Any]:
+    return {**BRAND, **(data.get("brand") or {})}
 
 
 def beat_volume(data: dict[str, Any]) -> float:

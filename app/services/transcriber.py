@@ -111,7 +111,8 @@ def write_ass(words: list[Word], dst: Path, width: int = 1080, height: int = 192
               keyword_color: str = "#3DFF7A", animate_hook: bool = True,
               hook_scale: float = 1.0, watermark: str | None = None,
               labels: list[tuple[float, float, str]] | None = None, hook_look: str = "box",
-              hook_highlight: str | None = None) -> Path | None:
+              hook_highlight: str | None = None,
+              hook_colors: tuple[str, str] = ("#000000", "#FFFFFF")) -> Path | None:
     """Short-form captions + optional hook title. Returns None if there is nothing to draw.
 
     Styles (what viral clip tools use):
@@ -120,8 +121,8 @@ def write_ass(words: list[Word], dst: Path, width: int = 1080, height: int = 192
       classic  big white word groups with a thick outline
       minimal  smaller sentence-case text on a dark box
       none     no captions (hook title still drawn if given)
-    hook_look: "box" = black text on a white box (in-video hook); "thumb" = thumbnail text: big white
-    capitals with a thick black outline, hook_highlight (one word) in yellow.
+    hook_look: "box" = text on a box in hook_colors (text, box), black on white by default; "thumb" = thumbnail text: big white
+    capitals with a thick black outline, hook_highlight (one word) in the highlight colour.
     Vertical clips keep captions above the Shorts/Reels buttons; other shapes sit near the bottom.
     """
     style = style if style in CAPTION_STYLES else "pop"
@@ -134,6 +135,7 @@ def write_ass(words: list[Word], dst: Path, width: int = 1080, height: int = 192
     margin_v = int(height * (0.28 if vertical else 0.10))
     hook_size = int(min(width, height) * 0.08 * hook_scale)
     hl, kw = _bgr(highlight), _bgr(keyword_color)
+    hook_text, hook_box = (_bgr(c) for c in hook_colors)
     keywords = {k.lower().strip(".,!?") for k in (keywords or set())}
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -148,7 +150,7 @@ Style: Cap,{font},{base},&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,10
 Style: Min,{font},{base},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,3,14,0,2,80,80,{margin_v},1
 Style: Mark,{font},{int(min(width, height) * 0.036)},&H50FFFFFF,&H50FFFFFF,&H90000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,9,40,40,{int(height * 0.04)},1
 Style: Tag,{font},{int(min(width, height) * 0.06)},&H00000000,&H00000000,&H0000E6FF,&H0000E6FF,-1,0,0,0,100,100,0,0,3,16,0,8,70,70,{int(height * (0.12 if vertical else 0.06))},1
-Style: Hook,{font},{hook_size},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,22,0,8,70,70,{int(height * (0.12 if vertical else 0.06))},1
+Style: Hook,{font},{hook_size},{hook_text},{hook_text},{hook_box},{hook_box},-1,0,0,0,100,100,0,0,3,22,0,8,70,70,{int(height * (0.12 if vertical else 0.06))},1
 Style: Thumb,{font},{int(hook_size * 1.15)},&H00FFFFFF,&H00FFFFFF,&H00000000,&HA0000000,-1,0,0,0,100,100,0,0,1,{max(6, int(hook_size * 0.12))},{max(3, int(hook_size * 0.06))},8,60,60,{int(height * (0.10 if vertical else 0.06))},1
 
 [Events]
@@ -161,11 +163,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         h = _wrap_hook(_esc(hook.upper()), int((14 if vertical else 26) / max(hook_scale, 0.5)) + 2)
         hw = (hook_highlight or "").upper().strip(".,!?\"' ")
         if hw:
-            yellow = _bgr("#FFE600")
             import re
 
             h = re.sub(rf"(?:^|(?<=\s)|(?<=\\N)){re.escape(_esc(hw))}(?![\w'])",
-                       lambda m: f"{{\\c{yellow}&}}{m.group(0)}{{\\c&H00FFFFFF&}}", h, count=1)
+                       lambda m: f"{{\\c{hl}&}}{m.group(0)}{{\\c&H00FFFFFF&}}", h, count=1)
         lines.append(f"Dialogue: 1,{_ts(0)},{_ts(hook_seconds)},Thumb,,0,0,0,,{h}")
     elif hook:
         h = _wrap_hook(_esc(hook), int((18 if vertical else 32) / max(hook_scale, 0.5)) + 2)

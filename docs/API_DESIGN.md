@@ -1,6 +1,6 @@
 # API design
 
-Design from Phase Zero for the SaaS edition. Built so far: Identity (F-3), Workspaces without `usage`, Team, Clients without `overview` (F-5, F-9) and Uploads (F-7), in `app/hosted.py`. The existing endpoints stay as they are in the local edition.
+Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py`: Identity (F-3), Workspaces without `usage`, Team, Clients without `overview` (F-5, F-9), AI (F-6), Uploads (F-7), Jobs without `events` (F-8), Brands, Projects, sources and Clips (F-10). The existing endpoints stay as they are in the local edition.
 
 ## 1. Conventions
 
@@ -9,7 +9,7 @@ Design from Phase Zero for the SaaS edition. Built so far: Identity (F-3), Works
 - **Lists:** cursor pagination (`?cursor=&limit=`, at most 100), returning `{items, next_cursor}`. Filters are named query parameters.
 - **Errors:** `{error: {code, message, fields?, request_id}}`. 401 not signed in, 403 no permission, 404 not found or not yours, 409 wrong state, 422 invalid, 402 plan limit, 429 slow down (with `Retry-After`).
 - **Safe repeats:** `Idempotency-Key` is accepted on POSTs that start work and required for publishing.
-- **Edits:** `If-Match` with the version on brands, clips and campaigns. A stale edit gets 409, not a silent overwrite.
+- **Edits:** `base_version` in the body on brands, clips and campaigns: the version that was edited. A stale edit gets 409, not a silent overwrite.
 - **Security:** session cookie plus `X-CSRF-Token` on unsafe methods. Every route declares its permission.
 - **Long work:** 202 with a job. Progress arrives over server-sent events at `/orgs/{org}/events`, with polling as fallback. This replaces fetching everything every 3 seconds.
 
@@ -21,10 +21,11 @@ Design from Phase Zero for the SaaS edition. Built so far: Identity (F-3), Works
 | Workspaces | `GET, POST /orgs` · `GET, PATCH` workspace · `GET /audit-events` · `GET /usage` | 2 |
 | Team | `GET, PATCH, DELETE /members` · `GET, POST, DELETE /invitations` · `POST /invitations/accept` · `GET, POST, PATCH /roles` | 2 |
 | Clients | `GET, POST /clients` · `GET, PATCH /clients/{id}` · `GET, PUT /clients/{id}/team` · `GET /clients/{id}/overview` | 2 |
-| Brands | `GET, POST /clients/{id}/brands` · `GET, PATCH /brands/{id}` · `POST /brands/{id}/assets` | 2 |
+| Brands | `GET, POST /clients/{id}/brands` · `GET, PATCH /brands/{id}` · `PUT, DELETE /brands/{id}/logo` (PNG) | 2 |
 | Uploads | `POST /uploads` (multipart start) · `GET /uploads/{id}` (which parts arrived) · `POST /uploads/{id}/parts` · `POST /uploads/{id}/complete` · `DELETE /uploads/{id}` | 2 |
-| Projects, sources | `GET, POST /projects` · `GET, PATCH /projects/{id}` · `GET, POST /sources` · `POST /sources/{id}/retry` | 2 |
-| Clips | `GET /clips` · `GET /clips/{id}` · `POST /clips/{id}/versions` · `GET /clips/{id}/versions` · `GET /clips/{id}/media` (signed URL) | 2 |
+| Projects, sources | `GET, POST /projects` · `GET, PATCH /projects/{id}` · `GET, POST /sources` (from a finished upload) · `GET, DELETE /sources/{id}` · trying again: `POST /jobs/{id}/retry` | 2 |
+| Clips | `GET /clips` · `GET, DELETE /clips/{id}` · `POST /clips/{id}/versions` · `GET /clips/{id}/versions` · `GET /clips/{id}/media` (signed URL) | 2 |
+| AI | `GET /ai/providers` · `PUT, DELETE /ai/providers/{id}/key` · `GET /ai/providers/{id}/models` · `GET, PUT /ai/choice` | 2 |
 | Jobs | `GET /jobs` · `POST /jobs/{id}/cancel` · `POST /jobs/{id}/retry` · `GET /events` | 2 |
 | Dashboard, search | `GET /dashboard` · `GET /search` | 3 |
 | Campaigns | `GET, POST /campaigns` · `GET, PATCH /campaigns/{id}` | 4 |
@@ -40,7 +41,7 @@ Design from Phase Zero for the SaaS edition. Built so far: Identity (F-3), Works
 
 ## 3. Three flows in detail
 
-**Upload.** The browser asks for an upload with name, size and hash. The server checks quota and duplicates and returns signed part URLs. The browser sends parts straight to storage and can resume. On completion the server probes the file and only then creates the source and its job.
+**Upload.** The browser asks for an upload with name, size and hash. The server checks quota and duplicates and returns signed part URLs. The browser sends parts straight to storage and can resume. `POST /sources` then makes it a video of a project and queues its job, if the client's consent is on record. The worker opens the file first and refuses what isn't a video.
 
 **Approve.** `POST /approval-requests/{id}/decisions` with `{decision, reason?, content_hash}`. The hash is the one the reviewer was shown. If a newer version exists, the answer is 409 `version_changed` and nothing is recorded. The decision, the clip status, the audit event and the notifications are written in one transaction.
 

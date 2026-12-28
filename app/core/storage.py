@@ -122,6 +122,10 @@ def put(key: str, path: Path, content_type: str) -> None:
     _s3().upload_file(str(path), _bucket(), key, ExtraArgs={"ContentType": content_type})
 
 
+def put_bytes(key: str, data: bytes, content_type: str) -> None:
+    _s3().put_object(Bucket=_bucket(), Key=key, Body=data, ContentType=content_type)
+
+
 def fetch(key: str, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     _s3().download_file(_bucket(), key, str(path))

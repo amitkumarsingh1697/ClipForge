@@ -178,7 +178,7 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
                 keep: list[tuple[float, float]] | None = None,
                 zoom_times: list | None = None,
                 intro_image: Path | None = None, intro_s: float = 0.25,
-                music: Path | None = None, music_volume: float = 0.12,
+                music: Path | None = None, music_volume: float = 0.12, logo: Path | None = None,
                 on_progress=None) -> Path:
     """Render the final clip.
 
@@ -231,6 +231,8 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
     use_music = music is not None and Path(music).exists()
     if use_music:
         cmd += ["-stream_loop", "-1", "-i", Path(music).resolve()]
+    if logo is not None:
+        cmd += ["-i", Path(logo).resolve()]
     parts = []
     if n == 1 and spans[0][2] == 1.0:
         a_in = "[0:a:0]"
@@ -252,6 +254,11 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
         graph += (f";color=c=0x{bar_color}:s={out_w}x{bar_h}:r=30:d={out_dur:.3f}[bar];"
                   f"[v0][bar]overlay=x='-w+w*t/{out_dur:.3f}':y=H-h:eof_action=pass:eval=frame[v1]")
         out_label = "[v1]"
+    if logo is not None:  # top left, opposite the watermark text, never larger than a fifth of the picture
+        short = min(out_w, out_h)
+        graph += (f";[{n + use_music}:v]format=rgba,scale=w={short // 5}:h={short // 9}:"
+                  f"force_original_aspect_ratio=decrease[logo];{out_label}[logo]overlay=x=40:y={int(out_h * 0.04)}[vl]")
+        out_label = "[vl]"
     graph += f";{out_label}format=yuv420p,setsar=1[vout]"
     norm = "loudnorm=I=-14:TP=-1.5:LRA=11"
     if use_music:

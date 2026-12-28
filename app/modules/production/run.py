@@ -6,7 +6,6 @@ from strangers, so a crash here must not take the worker down.
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import os
 import signal
@@ -16,7 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select, update
 
 from app import pipeline
 from app.config import get_settings
@@ -24,8 +23,11 @@ from app.core import storage
 from app.core.tenancy import tenant_session
 from app.engine import context
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
+from app.modules.ai_gateway import service as ai
+from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
-from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
+from app.modules.content import service as content
+from app.modules.content.models import Clip, ContentProject, SourceVideo
 from app.modules.production import files, jobs
 from app.modules.production.models import Job
 from app.modules.production.store import HostedJobStore
@@ -47,10 +49,14 @@ class Refused(Exception):
         self.code, self.message = code, message
 
 
-def _preferences(brand: Brand) -> dict:
-    """The brand's choices, in the engine's names. The AI key joins in F-10, with the workspace's choice of model."""
-    kit = brand.kit or {}
-    return {k: kit[k] for k in ("watermark", "beat_volume", "default_hashtags") if kit.get(k) is not None}
+def _preferences(org_id: uuid.UUID, brand: Brand, folder: Path) -> dict:
+    """The brand's look and voice, and the workspace's AI provider with its key, in the engine's names."""
+    out = brands.preferences(brand)
+    if brand.logo_key:
+        out["brand"]["logo"] = folder / "logo.png"
+        storage.fetch(brand.logo_key, out["brand"]["logo"])
+    with tenant_session(org_id) as s:
+        return out | ai.preferences(s)
 
 
 def _context(lease: jobs.Lease, row: SourceVideo | Clip, brand: Brand, folder: Path, next_steps: list
@@ -60,7 +66,7 @@ def _context(lease: jobs.Lease, row: SourceVideo | Clip, brand: Brand, folder: P
         "instagram_access_token": "", "instagram_user_id": "", "youtube_client_secrets": None, "most_replayed": False})
     settings.ensure_dirs()
     return context.EngineContext(settings, HostedJobStore(row.org_id, row.client_id, row.project_id, lease),
-                                 _preferences(brand), lambda task, job_id: next_steps.append((task, job_id)))
+                                 _preferences(row.org_id, brand, folder), lambda task, job_id: next_steps.append((task, job_id)))
 
 
 def _stop_if_failed(store: HostedJobStore, row_id: uuid.UUID) -> None:
@@ -115,17 +121,6 @@ def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
 
 
 # ---------------------------------------------------------------- render a clip
-def _content_hash(video: Path, *parts: dict) -> bytes:
-    h = hashlib.sha256(json.dumps(parts, sort_keys=True, ensure_ascii=False).encode())
-    with video.open("rb") as f:
-        h.update(hashlib.file_digest(f, "sha256").digest())
-    return h.digest()
-
-
-EDIT_FIELDS = ("format", "captions", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
-               "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text")
-
-
 def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     clip, source, brand = _load(lease, Clip, clip_id)
     ctx = _context(lease, clip, brand, folder, [])
@@ -139,8 +134,9 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     if out is None:
         raise RuntimeError("the engine did not start the render")
     cover = Path(row["meta"]["cover_path"]) if row["meta"].get("cover_path") else None
-    spec = {k: row["meta"].get(k) for k in EDIT_FIELDS} | {"start_s": clip.start_s, "end_s": clip.end_s}
     info = probe(out)
+    with out.open("rb") as f:
+        sha256 = hashlib.file_digest(f, "sha256").digest()
 
     with tenant_session(lease.org_id) as s:
         attempt = lease.take(s).attempt
@@ -152,15 +148,10 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
         storage.put(key(attempt, "cover.jpg"), cover, "image/jpeg")
     with tenant_session(lease.org_id) as s:
         jobs.succeed(s, lease)
-        number = 1 + (s.scalar(select(func.max(ClipVersion.version)).where(ClipVersion.clip_id == clip_id)) or 0)
-        version = ClipVersion(
-            id=uuid.uuid4(), clip_id=clip_id, version=number, edit_spec=spec, copy=copy,
-            brand_kit_version=brand.kit_version, content_hash=_content_hash(out, spec, copy),
+        content.save_render(
+            s, clip_id, row["meta"], copy=copy, brand_kit_version=brand.kit_version, video_sha256=sha256,
             video_key=key(attempt, "clip.mp4"), cover_key=key(attempt, "cover.jpg") if cover else None,
             bytes=out.stat().st_size, duration_s=info.duration, width=info.width, height=info.height)
-        s.add(version)
-        s.flush()
-        s.execute(update(Clip).where(Clip.id == clip_id).values(current_version_id=version.id))
     for n in range(1, attempt):  # files of attempts that stopped between uploading and finishing
         for name in ("clip.mp4", "cover.jpg"):
             storage.delete(key(n, name))
