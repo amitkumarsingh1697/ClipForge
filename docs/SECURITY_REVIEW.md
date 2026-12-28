@@ -48,7 +48,7 @@ Small, no redesign, and safe to merge on its own.
 6. Add CSP and the other headers, write `settings.json` as 0600, mask `token=` in logs, cap `limit`.
 7. Bind Docker to `127.0.0.1:8000`.
 
-Each fix has a test that fails on the old code, in `tests/test_security.py`. **Done:** S-01, S-02, S-03, S-11, S-12, S-13 (HSTS comes with the HTTPS host in F-11), the local parts of S-08 (file permissions), the log part of S-07, and the `limit` part of S-10. The rest is closed by design below.
+Each fix has a test that fails on the old code, in `tests/test_security.py`. **Done:** S-01, S-02, S-03, S-11, S-12, S-13 (HSTS comes with the HTTPS host in F-11), the local parts of S-08 (file permissions), the log part of S-07, the `limit` part of S-10, and S-14 (F-1). The rest is closed by design below.
 
 ### Then: by design in the hosted platform
 
