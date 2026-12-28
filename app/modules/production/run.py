@@ -41,7 +41,7 @@ from app.utils.media import MediaError, probe
 log = logging.getLogger(__name__)
 FINISHED, LOST = 0, 3  # exit codes; anything else means "try again"
 SECRETS = ("DATABASE_URL", "MIGRATION_DATABASE_URL", "CREDENTIAL_KEYS", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY",
-           "MAIL_URL", "REDIS_URL")
+           "MAIL_URL", "REDIS_URL", "GOOGLE_CLIENT_SECRET", "META_APP_SECRET", "TIKTOK_CLIENT_SECRET")
 
 
 class Refused(Exception):

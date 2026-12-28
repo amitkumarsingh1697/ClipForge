@@ -14,6 +14,7 @@ export const KINDS: Record<NoticeKind, [string, string]> = {
   assigned: ['You were given work', 'A clip, a project or a campaign'],
   video_ready: ['A video is processed', 'Its best moments were found'],
   failed: ['Something went wrong', 'A video or clip of yours could not be processed'],
+  account_broken: ['An account has to be connected again', 'Or its permission ends within a week'],
   client_asked: ['A video waits for your approval', 'When the agency sends you one'],
   agency_wrote: ['The agency wrote to you', 'A comment on one of your videos'],
 }

@@ -2,6 +2,8 @@ import type { Schemas } from '@/api/client'
 
 /** What each entry of the activity log says. activity.test.ts fails when the API records something that is not here. */
 export const ACTIONS: Record<string, string> = {
+  'account.connected': 'connected a social account',
+  'account.disconnected': 'disconnected a social account',
   'ai_key.removed': 'removed an AI key',
   'ai_key.saved': 'saved an AI key',
   'ai_model.chosen': 'chose the AI model',

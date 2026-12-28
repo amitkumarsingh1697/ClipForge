@@ -74,3 +74,14 @@ export async function projectWithClip(page: Page, client: string, name: string, 
   await expect(page.getByRole('listitem').filter({ hasText: 'Ready' })).toBeVisible({ timeout: 120_000 })
   await page.getByRole('button', { name: 'Close uploads' }).click()
 }
+
+/** On a client's page Accounts: sign in at the platform's stand-in, and choose. */
+export async function connect(page: Page, button: string, login: string, names: string[], look?: () => Promise<void>) {
+  await page.getByRole('button', { name: button, exact: true }).click()
+  await page.getByLabel('Sign in as').fill(login)
+  await page.getByRole('button', { name: 'Allow' }).click()
+  for (const name of names) await page.getByLabel(name).check()
+  await look?.()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  for (const name of names) await expect(page.getByRole('listitem').filter({ hasText: name })).toBeVisible()
+}

@@ -1,6 +1,7 @@
 """F-5 and F-9: roles, members, invitations, clients and the audit log, through the API."""
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -172,6 +173,16 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     theirs = {"upload_id": upload, "job_id": queue_job(a, c), **one_of_each(a, c), "client_id": c, "member_id": ed.member,
               "role_id": a.roles["editor"],
               "provider": "claude", "number": 1, "invitation_id": a.get("/invitations")["items"][0]["id"]}
+    from app.core.tenancy import tenant_session
+    from app.modules.all_models import SocialAccount, SocialConnection
+
+    with tenant_session(a.org_uuid) as s:
+        account = SocialAccount(id=uuid.uuid4(), client_id=uuid.UUID(c), platform="youtube", external_id="UC1", display_name="x",
+                                status="needs_reconnect")
+        attempt = SocialConnection(id=uuid.uuid4(), client_id=uuid.UUID(c), user_id=uuid.UUID(a.c.get("/api/v1/me").json()["user"]["id"]), provider="google",
+                                   state_hash=b"x", verifier="x", expires_at=datetime.now(UTC) + timedelta(hours=1))
+        s.add_all([account, attempt])
+    theirs |= {"account_id": str(account.id), "connection_id": str(attempt.id)}
     path = f"/clips/{theirs['clip_id']}"
     a.ok("POST", f"{path}/approval-requests", version=1)
     theirs["request_id"] = a.get(f"{path}/approval-requests")["items"][0]["id"]
@@ -191,6 +202,8 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/approval-requests": {"version": 1}, "/{comment_id}": {"resolved": True},
               "/comments": {"version": 1, "body": "x"}, "/decisions": {"decision": "approved", "content_hash": "0" * 64},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
+              "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
+              "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
     routes = [(m, r.path) for r in all_routes(api) if "{org_id}" in r.path for m in r.methods]

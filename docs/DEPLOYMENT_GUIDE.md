@@ -9,7 +9,7 @@
 | Migrations | `alembic upgrade head` | once per release, before the rest |
 | API | the image's default command, port 8080 | 1 or more |
 | Worker | `python -m app.modules.production.worker` | 1 per 4 CPUs, with 4 GB of memory and 60 GB of disk at `/work` |
-| Courier | `python -m app.courier` | 1, very small. It sends the notification emails |
+| Courier | `python -m app.courier` | 1, very small. It sends the notification emails and checks the connected social accounts |
 
 Outside of the image: PostgreSQL 16, private S3-compatible storage, an email provider, and a proxy that ends HTTPS. Redis is not needed.
 

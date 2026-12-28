@@ -108,6 +108,11 @@ const account = createRoute({
   path: '/account',
   component: lazyRouteComponent(() => import('./pages/Account'), 'Account'),
 })
+const connect = createRoute({
+  getParentRoute: () => inside,
+  path: '/connect',
+  component: lazyRouteComponent(() => import('./pages/clients/Connect'), 'Connect'),
+})
 const workspace = createRoute({
   getParentRoute: () => inside,
   path: '/w/$slug',
@@ -154,6 +159,11 @@ const clientTeam = createRoute({
   getParentRoute: () => client,
   path: '/team',
   component: lazyRouteComponent(() => import('./pages/clients/Client'), 'ClientTeam'),
+})
+const clientAccounts = createRoute({
+  getParentRoute: () => client,
+  path: '/accounts',
+  component: lazyRouteComponent(() => import('./pages/clients/Accounts'), 'ClientAccounts'),
 })
 const clientSettings = createRoute({
   getParentRoute: () => client,
@@ -299,10 +309,11 @@ export const router = createRouter({
     inside.addChildren([
       welcome,
       account,
+      connect,
       workspace.addChildren([
         home,
         clients,
-        client.addChildren([clientProjects, clientCampaigns, brands, clientTeam, clientSettings]),
+        client.addChildren([clientProjects, clientCampaigns, brands, clientAccounts, clientTeam, clientSettings]),
         brand,
         work,
         campaigns,

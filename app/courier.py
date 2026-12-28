@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.core.tenancy import workspaces_from
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.notifications import service as notifications
+from app.modules.social import service as social
 from app.utils.logs import setup_logging
 
 log = logging.getLogger(__name__)
@@ -31,9 +32,11 @@ def run(stopping: threading.Event) -> None:
         try:
             if mail:
                 notifications.send_due()
+            social.check_due()
             if time.monotonic() - cleaned > HOUSEKEEPING_S:
                 cleaned = time.monotonic()
                 notifications.forget_old()
+                social.forget_old()
         except Exception:  # the database is away
             log.exception("courier problem; trying again")
             stopping.wait(5)

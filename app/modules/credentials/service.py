@@ -34,6 +34,10 @@ def add(s: TenantSession, purpose: str, provider: str, secret: str, hint: str = 
     return c
 
 
+def replace(c: Credential, secret: str) -> None:
+    _store(c, crypto.seal(secret, _context(c)))
+
+
 def reveal(c: Credential) -> str:
     return crypto.unseal(_sealed(c), _context(c))
 

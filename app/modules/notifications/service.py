@@ -47,6 +47,7 @@ KINDS = {
     "assigned": Kind(True, True),
     "video_ready": Kind(None, False),  # the job itself is shown in the app
     "failed": Kind(None, True),
+    "account_broken": Kind(True, True),
     "client_asked": Kind(True, True, client=True),
     "agency_wrote": Kind(True, True, client=True),
 }
@@ -107,6 +108,11 @@ def over(s: TenantSession, *events: str) -> None:
     """What was asked needs no answer any more."""
     s.execute(update(Notification).where(Notification.event_key.in_(events), Notification.read_at.is_(None))
               .values(read_at=func.now()))
+
+
+def forget(s: TenantSession, event: str) -> None:
+    """So that the same event can be told again."""
+    s.execute(delete(Notification).where(Notification.event_key == event))
 
 
 # ---------------------------------------------------------------- in the app

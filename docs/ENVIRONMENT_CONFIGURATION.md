@@ -72,6 +72,17 @@ python -m app.courier      # needs the same settings as the API
 
 It looks for due emails every two seconds. Events within `NOTICE_DELAY_S` (60) share one email, and what was read in the app by then is not sent. A refused email is tried five times. When it is unclear whether an email left, it is not sent again. Without the courier or `MAIL_URL`, notifications are only shown in the app.
 
+### Social platforms
+
+How to get these values is in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md). The API and the courier need them. Without them, the platform's button is off and says so.
+
+| Setting | Meaning |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | YouTube |
+| `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` | Instagram and Facebook. The last one only with a configuration of Facebook Login for Business |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | TikTok |
+| `PLATFORMS_TEST_URL` | Stand-ins for all platforms, for development. Only an address on the same computer is accepted |
+
 ### How accounts work
 
 - The session is a random value in a `__Host-` cookie. The database holds only its hash. It ends after 7 days without use, or after 30 days.
