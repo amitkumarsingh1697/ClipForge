@@ -9,8 +9,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.models import Base, HasId, TenantOwned, now_column
 
-PROJECT_STAGES = ("brief", "intake", "production", "internal_review", "client_review", "scheduled", "published",
-                  "archived")
+PROJECT_STAGES = ("brief", "intake", "production", "internal_review", "client_review", "approved", "scheduled",
+                  "published", "archived")
 
 
 class ContentProject(HasId, TenantOwned, Base):
@@ -80,7 +80,7 @@ class Clip(HasId, TenantOwned, Base):
         UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
         CheckConstraint("format IN ('vertical', 'portrait', 'square', 'landscape')"),
         CheckConstraint("render_status IN ('queued', 'rendering', 'ready', 'failed')"),
-        CheckConstraint("review_status IN ('draft', 'internal_review', 'client_review', 'changes_requested', "
+        CheckConstraint("review_status IN ('draft', 'internal_review', 'internal_approved', 'client_review', 'changes_requested', "
                         "'approved', 'rejected')"),
         CheckConstraint("num_nulls(work_key, strip_key, work_start_s, work_end_s) IN (0, 4)"),
         CheckConstraint("work_end_s > work_start_s"),

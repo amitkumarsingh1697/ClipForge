@@ -158,6 +158,7 @@ export function ClientSettings() {
   const client = useQuery(clientQuery(id, clientId)).data!
   const save = useChange(clientId)
   const archive = useChange(clientId)
+  const policy = useChange(clientId)
   const [asking, setAsking] = useState(false)
   const navigate = useNavigate()
   return (
@@ -189,6 +190,23 @@ export function ClientSettings() {
           <Button type="submit" look="primary" busy={save.isPending} className="justify-self-start">
             Save
           </Button>
+        </form>
+      </Panel>
+      <Panel title="Who approves a clip">
+        <form
+          key={`${client.approval_policy.internal}${client.approval_policy.client}`}
+          className="grid max-w-xl gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const v = values(e.currentTarget)
+            policy.mutate({ approval_policy: { internal: !!v.internal, client: !!v.client } }, { onSuccess: () => toast.ok('Saved.') })
+          }}
+        >
+          <Checkbox name="internal" defaultChecked={client.approval_policy.internal} label="A colleague who reviews clips" />
+          <Checkbox name="client" defaultChecked={client.approval_policy.client} label="The client" />
+          <p className="text-sm text-text-3">Every edit makes a new version, and that one has to be approved again.</p>
+          <FormError error={policy.error} />
+          <Button type="submit" look="primary" busy={policy.isPending} className="justify-self-start">Save who approves</Button>
         </form>
       </Panel>
       {client.rights_attested_at && (

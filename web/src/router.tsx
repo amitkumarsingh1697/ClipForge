@@ -1,6 +1,6 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
 import { CAMPAIGN_STATUS, type Campaign } from './lib/campaigns'
-import { STAGES, type Clip, type Source } from './lib/content'
+import { REVIEW, STAGES, type Clip, type Source } from './lib/content'
 import { meQuery, workspaceQuery, workspacesQuery } from './lib/session'
 import { queryClient } from './lib/query'
 import { Shell } from './shell/Shell'
@@ -209,12 +209,12 @@ const project = createRoute({
   validateSearch: (s: Record<string, unknown>): { clip?: string; after?: string } => ({ clip: id(s.clip), after: cursor(s.after) }),
   component: lazyRouteComponent(() => import('./pages/content/Project'), 'ProjectPage'),
 })
-type LibrarySearch = { show?: 'videos'; client?: string; status?: Clip['render_status'] | Source['status']; day?: string; q?: string; after?: string; clip?: string }
+type LibrarySearch = { show?: 'videos'; client?: string; status?: Clip['render_status'] | Clip['review_status'] | Source['status']; day?: string; q?: string; after?: string; clip?: string }
 const library = createRoute({
   getParentRoute: () => workspace,
   path: '/library',
   validateSearch: (s: Record<string, unknown>): LibrarySearch => ({
-    show: one(s.show, ['videos']), client: id(s.client), status: one(s.status, ['queued', 'rendering', 'ready', 'failed', 'pending', 'processing', 'expired']),
+    show: one(s.show, ['videos']), client: id(s.client), status: one(s.status, ['queued', 'rendering', 'ready', 'failed', 'pending', 'processing', 'expired', ...(Object.keys(REVIEW) as Clip['review_status'][])]),
     day: typeof s.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.day) ? s.day : undefined,
     q: text(s.q), after: cursor(s.after), clip: id(s.clip),
   }),
@@ -224,6 +224,19 @@ const clipEditor = createRoute({
   getParentRoute: () => workspace,
   path: '/clips/$clipId/edit',
   component: lazyRouteComponent(() => import('./pages/editor/Editor'), 'EditorPage'),
+})
+const number = (v: unknown) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : undefined)
+const review = createRoute({
+  getParentRoute: () => workspace,
+  path: '/clips/$clipId/review',
+  validateSearch: (s: Record<string, unknown>): { version?: number; compare?: number } => ({ version: number(s.version), compare: number(s.compare) }),
+  component: lazyRouteComponent(() => import('./pages/review/Review'), 'ReviewPage'),
+})
+const approvals = createRoute({
+  getParentRoute: () => workspace,
+  path: '/approvals',
+  validateSearch: (s: Record<string, unknown>): { client?: string; after?: string } => ({ client: id(s.client), after: cursor(s.after) }),
+  component: lazyRouteComponent(() => import('./pages/review/Approvals'), 'Approvals'),
 })
 
 const team = createRoute({
@@ -287,6 +300,8 @@ export const router = createRouter({
         project,
         library,
         clipEditor,
+        review,
+        approvals,
         team.addChildren([members, roles]),
         settings.addChildren([general, ai, usage, activity]),
       ]),

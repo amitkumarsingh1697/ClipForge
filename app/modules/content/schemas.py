@@ -15,10 +15,11 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80, pattern=r"^[^\x00-\x1f]*$")]
 # The other stages are reached through reviews and publishing, not by hand
 ManualStage = Literal["brief", "intake", "production", "archived"]
-Stage = Literal["brief", "intake", "production", "internal_review", "client_review", "scheduled", "published", "archived"]
+Stage = Literal["brief", "intake", "production", "internal_review", "client_review", "approved", "scheduled", "published",
+                "archived"]
 
 
-ReviewStatus = Literal["draft", "internal_review", "client_review", "changes_requested", "approved", "rejected"]
+ReviewStatus = Literal["draft", "internal_review", "internal_approved", "client_review", "changes_requested", "approved", "rejected"]
 
 
 class Effects(Input):
@@ -292,6 +293,7 @@ class Dashboard(BaseModel):
     videos_failed: int
     clips_ready: int
     clips_failed: int
+    to_review: int  # clips waiting for a colleague's decision
     stages: list[StageCount]  # all of them, in the order of the work
     clips_by_day: list[DayCount]  # the last 14 days in the workspace's time zone, today last
     due: list[ProjectOut]  # unfinished projects with a date, the most urgent first

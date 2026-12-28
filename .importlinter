@@ -24,6 +24,7 @@ source_modules =
     app.modules.brands
     app.modules.campaigns
     app.modules.content
+    app.modules.review
     app.modules.audit
     app.modules.credentials
     app.modules.ai_gateway

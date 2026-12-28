@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch, type LinkProps } from '@tanstack/react-router'
-import { ArrowRight, CircleAlert, CircleCheck, type LucideIcon } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, CircleCheckBig, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api, get } from '@/api/client'
 import { dashboardQuery, MANUAL_STAGES, STAGES, type Project } from '@/lib/content'
@@ -54,11 +54,11 @@ function Task({ icon: Icon, children, ...to }: LinkProps & { icon: LucideIcon; c
 }
 
 /** Only what someone has to do something about. */
-function NeedsYou({ videos, clips, late }: { videos: number; clips: number; late: Project[] }) {
+function NeedsYou({ toReview, videos, clips, late }: { toReview: number; videos: number; clips: number; late: Project[] }) {
   const { id, slug, can } = useWorkspace()
   const all = useQuery(clientsQuery(id)).data ?? []
   const unsure = can('clients.manage') ? all.filter((c) => !c.rights_attested_at) : []
-  const nothing = !videos && !clips && !unsure.length && !late.length
+  const nothing = !toReview && !videos && !clips && !unsure.length && !late.length
   return (
     <Panel flush title="Needs you">
       {nothing ? (
@@ -67,6 +67,7 @@ function NeedsYou({ videos, clips, late }: { videos: number; clips: number; late
         </p>
       ) : (
         <ul className="divide-y divide-line">
+          {toReview > 0 && <Task icon={CircleCheckBig} to="/w/$slug/approvals" params={{ slug }}>{plural(toReview, 'clip')} waiting for your review</Task>}
           {videos > 0 && <Task icon={CircleAlert} to="/w/$slug/library" params={{ slug }} search={{ show: 'videos', status: 'failed' }}>{plural(videos, 'video')} could not be processed</Task>}
           {clips > 0 && <Task icon={CircleAlert} to="/w/$slug/library" params={{ slug }} search={{ status: 'failed' }}>{plural(clips, 'clip')} could not be made</Task>}
           {late.map((p) => (
@@ -189,7 +190,7 @@ function Work() {
             </div>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <ClipsByDay days={d.clips_by_day} />
-              <NeedsYou videos={d.videos_failed} clips={d.clips_failed} late={late} />
+              <NeedsYou toReview={can('review.internal') ? d.to_review : 0} videos={d.videos_failed} clips={d.clips_failed} late={late} />
               <Pipeline stages={d.stages} />
               <Due projects={d.due} />
             </div>

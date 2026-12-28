@@ -297,6 +297,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/approval-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw */
+        delete: operations["withdraw_api_v1_orgs__org_id__approval_requests__request_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/approval-requests/{request_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide */
+        post: operations["decide_api_v1_orgs__org_id__approval_requests__request_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Approvals
+         * @description The one that waits the longest comes first.
+         */
+        get: operations["list_approvals_api_v1_orgs__org_id__approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/audit-events": {
         parameters: {
             query?: never;
@@ -542,6 +596,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/approval-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Requests
+         * @description All about one clip, the newest first.
+         */
+        get: operations["list_requests_api_v1_orgs__org_id__clips__clip_id__approval_requests_get"];
+        put?: never;
+        /** Ask */
+        post: operations["ask_api_v1_orgs__org_id__clips__clip_id__approval_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clips/{clip_id}/assignee": {
         parameters: {
             query?: never;
@@ -553,6 +628,24 @@ export interface paths {
         /** Assign Clip */
         put: operations["assign_clip_api_v1_orgs__org_id__clips__clip_id__assignee_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Comments */
+        get: operations["list_comments_api_v1_orgs__org_id__clips__clip_id__comments_get"];
+        put?: never;
+        /** Add Comment */
+        post: operations["add_comment_api_v1_orgs__org_id__clips__clip_id__comments_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -629,6 +722,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Comment
+         * @description Only one's own. Its answers go with it.
+         */
+        delete: operations["delete_comment_api_v1_orgs__org_id__comments__comment_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Comment */
+        patch: operations["change_comment_api_v1_orgs__org_id__comments__comment_id__patch"];
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/dashboard": {
@@ -1006,6 +1120,23 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** ApprovalPage */
+        ApprovalPage: {
+            /** Items */
+            items: components["schemas"]["Waiting"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * ApprovalPolicy
+         * @description Who must approve a clip before it can be published.
+         */
+        ApprovalPolicy: {
+            /** Client */
+            client: boolean;
+            /** Internal */
+            internal: boolean;
+        };
         /**
          * Assignment
          * @description Only what is sent changes.
@@ -1184,6 +1315,7 @@ export interface components {
         };
         /** ClientOut */
         ClientOut: {
+            approval_policy: components["schemas"]["ApprovalPolicy"];
             /** Company */
             company: string | null;
             /**
@@ -1221,6 +1353,7 @@ export interface components {
         };
         /** ClientPatch */
         ClientPatch: {
+            approval_policy?: components["schemas"]["ApprovalPolicy"] | null;
             /** Company */
             company?: string | null;
             /** Name */
@@ -1284,7 +1417,7 @@ export interface components {
              * Review Status
              * @enum {string}
              */
-            review_status: "draft" | "internal_review" | "client_review" | "changes_requested" | "approved" | "rejected";
+            review_status: "draft" | "internal_review" | "internal_approved" | "client_review" | "changes_requested" | "approved" | "rejected";
             /** Score */
             score: number | null;
             /**
@@ -1337,6 +1470,50 @@ export interface components {
             /** Keyword */
             keyword?: string | null;
         };
+        /** CommentList */
+        CommentList: {
+            /** Items */
+            items: components["schemas"]["CommentOut"][];
+        };
+        /** CommentOut */
+        CommentOut: {
+            /** At S */
+            at_s: number | null;
+            /** Author */
+            author: string;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mentions */
+            mentions: components["schemas"]["Person"][];
+            /** Mine */
+            mine: boolean;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Version */
+            version: number;
+            /**
+             * Visibility
+             * @enum {string}
+             */
+            visibility: "internal" | "client";
+        };
+        /** CommentPatch */
+        CommentPatch: {
+            /** Resolved */
+            resolved: boolean;
+        };
         /**
          * Dashboard
          * @description Every number is the length of a list that the API also gives, with the same filter.
@@ -1356,6 +1533,8 @@ export interface components {
             recent_clips: components["schemas"]["ClipOut"][];
             /** Stages */
             stages: components["schemas"]["StageCount"][];
+            /** To Review */
+            to_review: number;
             /** Videos */
             videos: number;
             /** Videos Failed */
@@ -1370,6 +1549,23 @@ export interface components {
              * Format: date
              */
             day: string;
+        };
+        /** DecisionOut */
+        DecisionOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By */
+            by: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "changes_requested" | "rejected";
+            /** Reason */
+            reason: string | null;
         };
         /** EditSource */
         EditSource: {
@@ -1792,6 +1988,34 @@ export interface components {
             /** Website */
             website?: string | null;
         };
+        /** NewComment */
+        NewComment: {
+            /** At S */
+            at_s?: number | null;
+            /** Body */
+            body: string;
+            /**
+             * Mentions
+             * @default []
+             */
+            mentions: string[];
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** NewDecision */
+        NewDecision: {
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "changes_requested" | "rejected";
+            /** Reason */
+            reason?: string | null;
+        };
         /** NewInvitation */
         NewInvitation: {
             /**
@@ -1841,6 +2065,15 @@ export interface components {
              * @enum {string}
              */
             stage: "brief" | "intake" | "production" | "archived";
+        };
+        /** NewRequest */
+        NewRequest: {
+            /** Due At */
+            due_at?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Version */
+            version: number;
         };
         /** NewRole */
         NewRole: {
@@ -2062,7 +2295,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "brief" | "intake" | "production" | "internal_review" | "client_review" | "scheduled" | "published" | "archived";
+            stage: "brief" | "intake" | "production" | "internal_review" | "client_review" | "approved" | "scheduled" | "published" | "archived";
             /** Videos */
             videos: number;
         };
@@ -2113,6 +2346,50 @@ export interface components {
             name: string;
             /** Password */
             password: string;
+        };
+        /** RequestList */
+        RequestList: {
+            /** Items */
+            items: components["schemas"]["RequestOut"][];
+        };
+        /** RequestOut */
+        RequestOut: {
+            /**
+             * Clip Id
+             * Format: uuid
+             */
+            clip_id: string;
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            decision: components["schemas"]["DecisionOut"] | null;
+            /** Due At */
+            due_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            /** Requested By */
+            requested_by: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "internal" | "client";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "changes_requested" | "rejected" | "superseded" | "cancelled";
+            /** Version */
+            version: number;
         };
         /** ResetPassword */
         ResetPassword: {
@@ -2255,7 +2532,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "brief" | "intake" | "production" | "internal_review" | "client_review" | "scheduled" | "published" | "archived";
+            stage: "brief" | "intake" | "production" | "internal_review" | "client_review" | "approved" | "scheduled" | "published" | "archived";
         };
         /**
          * Step
@@ -2467,6 +2744,11 @@ export interface components {
              * @default
              */
             tone: string;
+        };
+        /** Waiting */
+        Waiting: {
+            clip: components["schemas"]["ClipOut"];
+            request: components["schemas"]["RequestOut"];
         };
         /**
          * Work
@@ -3214,6 +3496,111 @@ export interface operations {
             };
         };
     };
+    withdraw_api_v1_orgs__org_id__approval_requests__request_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_orgs__org_id__approval_requests__request_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_approvals_api_v1_orgs__org_id__approvals_get: {
+        parameters: {
+            query?: {
+                stage?: ("internal" | "client") | null;
+                status?: "pending" | "approved" | "changes_requested" | "rejected" | "superseded" | "cancelled";
+                client_id?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_events_api_v1_orgs__org_id__audit_events_get: {
         parameters: {
             query?: {
@@ -3873,7 +4260,7 @@ export interface operations {
                 cursor?: string | null;
                 limit?: number;
                 render_status?: ("queued" | "rendering" | "ready" | "failed") | null;
-                review_status?: ("draft" | "internal_review" | "client_review" | "changes_requested" | "approved" | "rejected") | null;
+                review_status?: ("draft" | "internal_review" | "internal_approved" | "client_review" | "changes_requested" | "approved" | "rejected") | null;
                 mine?: boolean;
                 made_on?: string | null;
             };
@@ -3967,6 +4354,74 @@ export interface operations {
             };
         };
     };
+    list_requests_api_v1_orgs__org_id__clips__clip_id__approval_requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_api_v1_orgs__org_id__clips__clip_id__approval_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     assign_clip_api_v1_orgs__org_id__clips__clip_id__assignee_put: {
         parameters: {
             query?: never;
@@ -3990,6 +4445,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_comments_api_v1_orgs__org_id__clips__clip_id__comments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_comment_api_v1_orgs__org_id__clips__clip_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewComment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentList"];
                 };
             };
             /** @description Validation Error */
@@ -4162,6 +4685,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_comment_api_v1_orgs__org_id__comments__comment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_comment_api_v1_orgs__org_id__comments__comment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentList"];
                 };
             };
             /** @description Validation Error */
@@ -4500,7 +5089,7 @@ export interface operations {
         parameters: {
             query?: {
                 client_id?: string | null;
-                stage?: ("brief" | "intake" | "production" | "internal_review" | "client_review" | "scheduled" | "published" | "archived") | null;
+                stage?: ("brief" | "intake" | "production" | "internal_review" | "client_review" | "approved" | "scheduled" | "published" | "archived") | null;
                 q?: string | null;
                 campaign_id?: string | null;
                 mine?: boolean;

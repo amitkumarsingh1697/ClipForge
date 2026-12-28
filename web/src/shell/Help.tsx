@@ -10,7 +10,8 @@ const STEPS = [
   ['Give the client a brand', 'with colours, logo, captions and voice. The preview is a real render.', '/w/$slug/clients'],
   ['Create a project', 'and choose how many clips you want, how long, and in which shapes.', '/w/$slug/projects'],
   ['Upload a long video.', 'ClipForge finds the best moments and makes the clips. You can close the page once the upload is finished.', '/w/$slug/projects'],
-  ['Watch and download', 'the clips in the Video Library.', '/w/$slug/library'],
+  ['Watch and edit', 'the clips in the Video Library, and send the good ones for review.', '/w/$slug/library'],
+  ['Decide in Approvals:', 'approve a clip, or write what should change at which moment.', '/w/$slug/approvals'],
 ] as const
 
 export function Help({ onClose }: { onClose: () => void }) {
@@ -37,6 +38,10 @@ export function Help({ onClose }: { onClose: () => void }) {
           <dl className="grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-2.5 text-text-2">
             <dt className="flex gap-1"><Key>{MOD}</Key><Key>K</Key></dt>
             <dd>Search and go anywhere</dd>
+            <dt className="flex gap-1"><Key>J</Key><Key>K</Key></dt>
+            <dd>Next and previous clip in a review</dd>
+            <dt className="flex gap-1"><Key>A</Key><Key>C</Key></dt>
+            <dd>Approve, or request changes</dd>
             <dt><Key>Esc</Key></dt>
             <dd>Close what is open</dd>
           </dl>

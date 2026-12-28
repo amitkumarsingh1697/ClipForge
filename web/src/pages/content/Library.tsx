@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Film, LayoutGrid, List, Trash2, Video, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { clipsQuery, sourcesQuery } from '@/lib/content'
+import { clipsQuery, REVIEW, sourcesQuery } from '@/lib/content'
 import { clientsQuery } from '@/lib/data'
 import { date, plural } from '@/lib/format'
 import { useWorkspace } from '@/lib/session'
@@ -18,7 +18,8 @@ import { Pages } from './Pages'
 import { SourceRow } from './Sources'
 
 const VIEW = 'clipforge.library'
-const STATUSES = { ready: 'Ready', rendering: 'Being made', queued: 'Waiting', failed: 'Failed' }
+const STATUSES = { ready: 'Finished', rendering: 'Being made', queued: 'Waiting', failed: 'Failed' }
+const REVIEWS = (Object.keys(REVIEW) as (keyof typeof REVIEW)[]).filter((r) => r !== 'draft')
 const VIDEO_STATUSES = { ready: 'Done', processing: 'Being searched', pending: 'Waiting', failed: 'Failed', expired: 'Original deleted' }
 const clipStatuses = Object.keys(STATUSES) as (keyof typeof STATUSES)[]
 const videoStatuses = Object.keys(VIDEO_STATUSES) as (keyof typeof VIDEO_STATUSES)[]
@@ -31,7 +32,7 @@ export function Library() {
   const videos = search.show === 'videos'
   const filters = { client_id: client, q, cursor: after }
   // At most 48 cards are in the page, however many clips there are
-  const clips = useQuery({ ...clipsQuery(id, { ...filters, render_status: clipStatuses.find((x) => x === search.status), made_on: search.day, limit: 48 }), enabled: !videos, placeholderData: keepPreviousData })
+  const clips = useQuery({ ...clipsQuery(id, { ...filters, render_status: clipStatuses.find((x) => x === search.status), review_status: REVIEWS.find((x) => x === search.status), made_on: search.day, limit: 48 }), enabled: !videos, placeholderData: keepPreviousData })
   const sources = useQuery({ ...sourcesQuery(id, { ...filters, status: videoStatuses.find((x) => x === search.status), limit: 50 }), enabled: videos, placeholderData: keepPreviousData })
   const clients = useQuery(clientsQuery(id)).data ?? []
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem(VIEW) === 'list' ? 'list' : 'grid'))
@@ -79,6 +80,13 @@ export function Library() {
           {Object.entries(videos ? VIDEO_STATUSES : STATUSES).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
+          {!videos && (
+            <optgroup label="Review">
+              {REVIEWS.map((r) => (
+                <option key={r} value={r}>{REVIEW[r].text}</option>
+              ))}
+            </optgroup>
+          )}
         </Filter>
         {search.day && (
           <Button icon={X} onClick={() => set({ day: undefined })}>

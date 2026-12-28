@@ -3,11 +3,12 @@ import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 
-export function Menu({ trigger, children, align = 'end', side }: {
+export function Menu({ trigger, children, align = 'end', side, focusAfter }: {
   trigger: ReactNode
   children: ReactNode
   align?: 'start' | 'end'
   side?: 'top' | 'bottom'
+  focusAfter?: () => boolean // puts the focus somewhere else than on the button, and says whether it did
 }) {
   return (
     // Not modal: the modal kind adds a <style> to the page, which the security policy refuses
@@ -19,6 +20,7 @@ export function Menu({ trigger, children, align = 'end', side }: {
           side={side}
           sideOffset={6}
           collisionPadding={8}
+          onCloseAutoFocus={(e) => focusAfter?.() && e.preventDefault()}
           className="animate-pop z-50 min-w-52 rounded-panel border border-line bg-surface-3 p-1 shadow-float"
         >
           {children}

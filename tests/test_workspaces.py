@@ -88,7 +88,7 @@ def queue_job(boss, client_id):
 def one_of_each(boss, client_id):
     """A brand, a campaign, a project, a video and a clip of this client. Returns their ids by the names used in paths."""
     from app.core.tenancy import tenant_session
-    from app.modules.all_models import Clip, SourceVideo
+    from app.modules.all_models import Clip, ClipVersion, SourceVideo
 
     brand = boss.ok("POST", f"/clients/{client_id}/brands", name="Main")["id"]
     campaign = boss.ok("POST", "/campaigns", brand_id=brand, name="Spring")["id"]
@@ -98,7 +98,14 @@ def one_of_each(boss, client_id):
         s.add(SourceVideo(id=source, client_id=uuid.UUID(client_id), project_id=uuid.UUID(project), origin="upload"))
         s.flush()
         s.add(Clip(id=clip, client_id=uuid.UUID(client_id), project_id=uuid.UUID(project), source_id=source,
-                   format="vertical", start_s=0, end_s=30))
+                   format="vertical", start_s=0, end_s=30, title="Talk", render_status="ready", engine_status="awaiting_approval"))
+        s.flush()
+        version = ClipVersion(id=uuid.uuid4(), clip_id=clip, version=1, edit_spec={"start_s": 0, "end_s": 30}, copy={"title": "Talk"},
+                              content_hash=uuid.uuid4().bytes * 2, video_key=f"v/{clip}", video_sha256=b"0" * 32,
+                              bytes=1, duration_s=30, width=1080, height=1920)
+        s.add(version)
+        s.flush()
+        s.get(Clip, clip).current_version_id = version.id
     return {"brand_id": brand, "campaign_id": campaign, "project_id": project, "source_id": str(source), "clip_id": str(clip)}
 
 
@@ -157,13 +164,19 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     ed = hire(a, "ed", "editor", [c])
     a.ok("POST", "/invitations", email="new@example.com", role_id=a.roles["editor"])
     upload = a.ok("POST", "/uploads", client_id=c, name="v.mp4", bytes=1000)["id"]
-    theirs = {"upload_id": upload, "job_id": queue_job(a, c), **one_of_each(a, c), "client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
+    theirs = {"upload_id": upload, "job_id": queue_job(a, c), **one_of_each(a, c), "client_id": c, "member_id": ed.member,
+              "role_id": a.roles["editor"],
               "provider": "claude", "number": 1, "invitation_id": a.get("/invitations")["items"][0]["id"]}
+    path = f"/clips/{theirs['clip_id']}"
+    a.ok("POST", f"{path}/approval-requests", version=1)
+    theirs["request_id"] = a.get(f"{path}/approval-requests")["items"][0]["id"]
+    theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
     bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
               "/brands": {"name": "x"}, "/projects": {"brand_id": theirs["brand_id"], "name": "x"},
               "/campaigns": {"brand_id": theirs["brand_id"], "name": "x"}, "/{campaign_id}": {"base_version": 1},
               "/{brand_id}": {"base_version": 1, "name": "x"}, "/versions": {"base_version": 0, "title": "x"},
-              "/restore": {"base_version": 0},
+              "/restore": {"base_version": 0}, "/approval-requests": {"version": 1}, "/{comment_id}": {"resolved": True},
+              "/comments": {"version": 1, "body": "x"}, "/decisions": {"decision": "approved", "content_hash": "0" * 64},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
@@ -181,7 +194,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
             sent = {"content": b"x", "headers": {"Content-Type": "image/png"}} if inner.endswith("/logo") else {"json": body}
             r = b.c.request(method, url, **(sent if method in ("POST", "PATCH", "PUT") else {}))
             assert code(r) == (404, "not_found"), (method, url, r.text)
-    for path in ("campaigns", "projects", "sources", "clips", "jobs", "audit-events"):
+    for path in ("campaigns", "projects", "sources", "clips", "approvals", "jobs", "audit-events"):
         assert b.c.get(f"/api/v1/orgs/{b.org}/{path}?client_id={c}").json()["items"] == []
     # Nothing changed, and B can't pull A's people or roles into its own workspace
     assert names(a) == ["Acme"] and len(a.get("/members")["items"]) == 2

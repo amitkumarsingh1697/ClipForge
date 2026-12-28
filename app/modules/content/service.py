@@ -25,6 +25,7 @@ from app.modules.clients import service as clients
 from app.modules.content import captions
 from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
 from app.modules.production import jobs
+from app.modules.review import state as review
 from app.modules.uploads import service as uploads
 from app.modules.workspaces.models import Organization
 
@@ -143,6 +144,9 @@ def change_project(ctx: Context, project_id: uuid.UUID, values: dict) -> Content
         _check_links(s, row, values)
         for k, v in values.items():
             setattr(row, k, v)
+        if "stage" in values:
+            s.flush()
+            review.follow(s, row.id)  # clips in review decide where their project stands
         record(s, ctx, "project.changed", "project", row.id, client_id=row.client_id, fields=sorted(values))
         return row
 
@@ -194,6 +198,8 @@ def delete_source(ctx: Context, source_id: uuid.UUID) -> None:
         record(s, ctx, "source.deleted", "source", row.id, client_id=row.client_id, title=row.title,
                clips=len(clip_ids))
         s.delete(row)
+        s.flush()
+        review.follow(s, row.project_id)
 
 
 def expire_sources() -> int:
@@ -263,6 +269,11 @@ def clip(ctx: Context, clip_id: uuid.UUID) -> tuple[Clip, ClipVersion | None]:
     return tuple(row)
 
 
+def clips_by_id(ctx: Context, clip_ids: list[uuid.UUID]) -> list[tuple[Clip, ClipVersion | None]]:
+    with ctx.session() as s:
+        return [tuple(r) for r in s.execute(_clips(ctx).where(Clip.id.in_(clip_ids)))]
+
+
 def dashboard(ctx: Context, days: int = 14, rows: int = 6) -> dict:
     """Numbers for the first page. `_visible` keeps them to the clients of this member, like the lists."""
     def number(s: TenantSession, model: type, *where: Any) -> int:
@@ -284,6 +295,7 @@ def dashboard(ctx: Context, days: int = 14, rows: int = 6) -> dict:
             "videos": number(s, SourceVideo), "videos_failed": number(s, SourceVideo, SourceVideo.status == "failed"),
             "clips_ready": number(s, Clip, Clip.render_status == "ready"),
             "clips_failed": number(s, Clip, Clip.render_status == "failed"),
+            "to_review": number(s, Clip, Clip.review_status == "internal_review"),
             "stages": stages,
             "clips_by_day": [(d, by_day.get(d, 0)) for d in (start + timedelta(days=i) for i in range(days))],
             "due": list(s.scalars(_visible(ctx, ContentProject).where(
@@ -337,6 +349,8 @@ def delete_clip(ctx: Context, clip_id: uuid.UUID) -> None:
         jobs.forget(s, [row.id])
         record(s, ctx, "clip.deleted", "clip", row.id, client_id=row.client_id, title=row.title)
         s.delete(row)
+        s.flush()
+        review.follow(s, row.project_id)
 
 
 WITHOUT_WORK_COPY = dict.fromkeys(("work_key", "strip_key", "work_start_s", "work_end_s"))
@@ -398,6 +412,12 @@ def _to_edit(s: TenantSession, ctx: Context, clip_id: uuid.UUID, base_version: i
     return row, current
 
 
+def _start_over(s: TenantSession, row: Clip) -> None:
+    """Whatever was asked or decided was about the version before."""
+    review.close_requests(s, row.id, "superseded")
+    review.set_clip(s, row, "draft")
+
+
 def restore(ctx: Context, clip_id: uuid.UUID, base_version: int, number: int) -> None:
     """An older version becomes the newest one, with the same video. Also the way back from an edit that failed."""
     with ctx.session() as s:
@@ -413,7 +433,7 @@ def restore(ctx: Context, clip_id: uuid.UUID, base_version: int, number: int) ->
         row.engine_meta = row.engine_meta | {k: spec.get(k) for k in (*SPEC_FIELDS, *STATE_FIELDS)} | {"title_locked": True}
         row.engine_status, row.render_status, row.error = "awaiting_approval", "ready", None
         _add_version(s, ctx, row, old, current.version + 1, old.edit_spec, old.copy)
-        row.review_status = "draft"
+        _start_over(s, row)
         row.updated_at = datetime.now(UTC)
         record(s, ctx, "clip.restored", "clip", row.id, client_id=row.client_id, version=number)
 
@@ -441,7 +461,7 @@ def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> 
             row.engine_status = row.render_status = "queued"
             row.error = None
             jobs.enqueue(s, "render", row.client_id, row.id, key=f"render:{row.id}:{uuid.uuid4()}")
-        row.review_status = "draft"  # a decision was about the version before
+        _start_over(s, row)
         row.updated_at = datetime.now(UTC)
         record(s, ctx, "clip.edited", "clip", row.id, client_id=row.client_id, base_version=base_version,
                fields=sorted(changes))

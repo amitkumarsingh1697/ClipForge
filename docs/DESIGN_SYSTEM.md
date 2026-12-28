@@ -89,7 +89,7 @@ Each component ships with its states, keyboard behaviour and an automated access
 ## 8. Key screens
 
 - **Dashboard:** what needs me today, in order: failed posts, clips awaiting my review, client changes requested, posts due today, jobs running. Numbers come after.
-- **Approvals:** player in the middle, decision bar beneath, comments beside it. Keys: `J`/`K` next and previous, `A` approve, `C` comment.
+- **Approvals:** player in the middle, decision bar beneath, comments beside it. Keys: `J`/`K` next and previous, `A` approve, `C` request changes.
 - **Calendar:** month, week and list. Dragging reschedules, with undo. Client colours plus names. Times show the client's time zone.
 - **Client portal:** no sidebar, agency logo, one clip at a time, two buttons: "Approve" and "Request changes".
 
