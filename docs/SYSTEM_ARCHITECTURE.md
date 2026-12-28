@@ -1,0 +1,147 @@
+# System architecture
+
+Proposal from Phase Zero, 28 December 2026. Sections marked **Today** describe commit `8e9e869`. Everything else is the target and is not built yet; [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) says what exists.
+
+## 1. Today
+
+One Python package. `app.cli serve` runs everything in one process on a Mac. `docker-compose.yml` runs the same code as an API, two Celery workers and a Telegram poller around Redis.
+
+```
+Browser page ─┐
+Telegram bot ─┼─> pipeline.py ─> services/* (detect, transcribe, edit, publish)
+CLI ──────────┘        │
+                       └─> jobs.sqlite3 · settings.json · campaigns.json · learned.json · secrets/*.json · media folders
+```
+
+`pipeline.py` (1,470 lines) mixes three jobs: deciding what happens next, calling the engine, and reading global state. The services are mostly clean functions over file paths, which is why they can be kept.
+
+## 2. Decisions
+
+| # | Decision | Why | Rejected |
+|---|---|---|---|
+| A-1 | Modular monolith, one Python codebase and one image with several commands | One team and one database. Modules can be split out later | Microservices |
+| A-2 | Keep FastAPI and the engine. Do not rewrite the engine | It works and has 100 tests | Rewrite in another language |
+| A-3 | PostgreSQL 16+, SQLAlchemy 2 and Alembic | Row-level security, composite keys, JSONB, `SKIP LOCKED` | Staying on SQLite; a hosted backend product |
+| A-4 | Two editions from one codebase: `EDITION=local` (default) and `EDITION=saas` | Amit's Mac app must keep working throughout, with its data, bot and Ollama | Forcing Postgres on a personal install; a fork |
+| A-5 | The engine reads its surroundings through ports, set per job | One seam, small diffs in tested code | Passing a tenant through every function; copying the engine |
+| A-6 | The database owns job state. Celery and Redis only wake workers | Fixes stuck and doubled jobs (B-03, B-08) | Trusting the broker; a new workflow engine |
+| A-7 | S3-compatible storage. Workers use a scratch folder | ffmpeg needs files, web servers must not hold them | Shared network disk |
+| A-8 | Server-side sessions in a cookie | Instant revocation, nothing readable by script | JWT with refresh tokens |
+| A-9 | New React and TypeScript front end built with Vite, served by the API under one origin | One origin keeps cookies and CSRF simple. The app sits behind a login, so server rendering adds nothing | Extending the single HTML file; Next.js |
+
+## 3. Target
+
+```
+                 ┌────────────── reverse proxy (TLS) ──────────────┐
+ Browser ───────>│  api: web app files + /api/v1                   │
+ Client portal ─>└───────┬─────────────────────────────────────────┘
+                         │                  signed URLs
+   PostgreSQL <──────────┼───────────────> object storage <──── browser uploads directly
+   Redis (wake-ups, rate limits)                  ▲
+                         │                        │
+   scheduler ────────────┤                        │
+   worker-media  (ingest, transcribe, render) ────┤── egress proxy ──> video sources
+   worker-live   (rolling buffers) ───────────────┘
+   worker-io     (publish, analytics, email, reports) ──> platform APIs
+```
+
+`worker-media` handles untrusted files and has no platform credentials. `worker-io` has credentials and never opens untrusted media.
+
+### Modules
+
+```
+app/
+  core/        config, db session, tenancy context, security, storage, queue, errors, logging
+  modules/     identity  workspaces  clients  brands  campaigns  content  review
+               publishing  analytics  notifications  billing  ai_gateway  audit  admin
+  engine/      ports.py (the seam) + adapters: local.py, saas.py
+  services/    the existing engine, kept in place
+  pipeline.py  existing orchestration, moved onto the ports
+  static/      existing page (local edition)
+web/           the new front end
+migrations/    Alembic
+```
+
+Each module holds `models`, `schemas`, `service`, `routes` and `permissions`. A module calls another module's service and never its tables. An import-linter rule in CI enforces that, and also that `services/` never imports `modules/`.
+
+## 4. The engine seam
+
+The engine's outside world is five things, all global today:
+
+| Port | Used for | Local adapter | SaaS adapter |
+|---|---|---|---|
+| `JobStore` | `get_store()`, about 40 uses | Existing SQLite class | Maps the same dict shape onto `source_videos`, `clips` and `processing_jobs` |
+| `SettingsStore` | `runtime_settings.load()` | `settings.json` | Brand kit plus workspace AI configuration |
+| `CredentialStore` | `auth_helpers` | `data/secrets/*.json` | Encrypted credentials of the post's account |
+| `ProfileStore` | `campaigns`, `learning` | JSON files | `campaigns`, `learned_models` per client |
+| `Workspace` (files) | `raw_dir`, `processed_dir`, `temp_dir`, `live_dir` | Data folder | Scratch folder per job, uploaded to storage at the end |
+
+An `EngineContext` holding the five is stored in a `contextvars.ContextVar`. A worker sets it when it claims a job. In the SaaS edition, using the engine without a context raises an error rather than falling back to something global.
+
+One trap to handle: context variables do not follow work into new threads. The engine starts threads for chat readers, compilations and pools, so those must copy the context. The five module-level caches (`_store`, `_pools`, `_pending_flows`, `telegram_bot._pending`, `progress._last_write`) must hold nothing tenant-specific in the SaaS edition.
+
+**Proof it worked:** the existing 100 tests pass unchanged on the local adapters, and a new contract suite runs the same scenarios on both adapters.
+
+## 5. Jobs
+
+1. The API writes the job row and its subject in one transaction, then sends a wake-up.
+2. A worker claims it with `FOR UPDATE SKIP LOCKED` and takes a 60-second lease, renewed by a heartbeat.
+3. Workers also poll, so a lost wake-up only costs seconds.
+4. An expired lease goes back to the queue. Attempts back off, then the job is `dead` and shown to the workspace and to admins.
+5. Every job has an idempotency key, and each step is safe to repeat. Clips are keyed by source, window and format.
+6. Fair share: a claim skips workspaces already at their concurrency limit.
+
+**Publishing** cannot be made exactly-once, because platforms offer no idempotency keys. The upload session or container id is saved before the final call. If a worker dies between that call and its answer, the post becomes `needs_check`: we look for it on the platform, or ask a person, and never retry blindly.
+
+**Live** jobs save their detector state every few seconds. After a restart they reconnect and mark the gap.
+
+## 6. AI gateway
+
+A server-side registry of providers and models, wrapping the existing `llm.py` request code. It adds a timeout and one retry per call, a fallback chain, a pydantic schema for each output, prompt versions, a monthly budget per workspace, and an `ai_runs` row for every call. When all models fail, the existing deterministic text is used and labelled as such.
+
+## 7. Dependency analysis
+
+**Keep:** FastAPI, pydantic-settings, Celery, redis, httpx, numpy, librosa, soundfile, OpenCV, faster-whisper, PyAV (pinned below 19 on purpose), yt-dlp, Google API client.
+
+**Remove:** `ffmpeg-python` (unused). Move `pytest` to development dependencies.
+
+| Add | For | Stage |
+|---|---|---|
+| SQLAlchemy 2, Alembic, psycopg 3 | Database | 2 |
+| argon2-cffi, cryptography | Passwords, credential encryption | 2 |
+| boto3 | S3-compatible storage | 2 |
+| structlog, sentry-sdk (optional at run time) | Logs and errors | 2 |
+| uv lock file, ruff, mypy (new code), import-linter, pip-audit | Repeatable builds and CI | 2 |
+| React, TypeScript, Vite, Tailwind, Radix primitives | Web app | 3 |
+| TanStack Router, Query, Table and Virtual | Routes, server state, long lists | 3 |
+| Motion | Transitions | 3 |
+| three, React Three Fiber | Sign-in and onboarding scene only, loaded on demand | 3 |
+| Recharts | Charts | 3 |
+| Playwright | End-to-end tests | 3 |
+
+yt-dlp has to stay current to keep working, so it gets a weekly automated update with its own test run. All others move through reviewed updates.
+
+**Licences to clear before selling:** Homebrew and Debian builds of ffmpeg include GPL parts (x264). That is fine for running a service, and matters if the software is ever shipped to customers.
+
+## 8. Backward compatibility
+
+| Must keep working | How |
+|---|---|
+| `python -m app.cli serve`, `clip`, `live`, `poll`, `telegram-setup` | Local edition is the default and needs no Postgres, Redis or S3 |
+| Existing `.env`, `jobs.sqlite3`, `settings.json`, `campaigns.json`, `learned.json`, `data/secrets/` | Local adapters read the same files in the same format |
+| Current web page and its endpoints | Unchanged in the local edition. The SaaS API lives under `/api/v1`, and the old routes are not mounted in the SaaS edition |
+| Telegram bot | Local edition only until notification channels are built |
+| Ollama and local models | Local edition. Model files are never committed |
+| Moving to hosted | `import-local` command: one workspace, one client, clips, history and learned model. Social accounts are reconnected, not copied |
+
+The rule for every stage: the 100 baseline tests stay in CI and stay green.
+
+## 9. Environments
+
+| | Development | Staging | Production |
+|---|---|---|---|
+| Database, Redis, storage | Containers (MinIO for storage) | Managed, separate | Managed, backups with point-in-time recovery |
+| Secrets | `.env` with throwaway values | Host secret store | Host secret store |
+| Email and payments | Local mail catcher, provider test mode | Test mode | Live |
+
+Nothing here depends on a particular host. The one real constraint is CPU: rendering plus Whisper needs steady compute, so workers should be sized from measurements taken in F-8. The host is chosen before F-11.

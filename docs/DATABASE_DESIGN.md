@@ -1,0 +1,78 @@
+# Database design
+
+The full design is runnable SQL: [`schema/design_v1.sql`](schema/design_v1.sql), 37 tables. It loads on PostgreSQL 16, and [`schema/check_isolation.sql`](schema/check_isolation.sql) passes against it. It is a design, not a migration: the app does not use it yet. Alembic migrations are written from it, one roadmap item at a time, and once they exist the migrations are the truth.
+
+```bash
+createdb clipforge_design
+psql -d clipforge_design -v ON_ERROR_STOP=1 -f docs/schema/design_v1.sql -f docs/schema/check_isolation.sql
+```
+
+## 1. Shape
+
+```mermaid
+erDiagram
+  organizations ||--o{ memberships : has
+  users ||--o{ memberships : joins
+  roles ||--o{ memberships : grants
+  organizations ||--o{ clients : manages
+  clients ||--o{ client_assignments : "visible to"
+  memberships ||--o{ client_assignments : ""
+  clients ||--o{ brands : owns
+  clients ||--o{ social_accounts : connects
+  brands ||--o{ campaigns : ""
+  campaigns ||--o{ content_projects : groups
+  content_projects ||--o{ source_videos : contains
+  source_videos ||--o{ clips : yields
+  clips ||--o{ clip_versions : "edited as"
+  clip_versions ||--o{ approval_requests : "sent for"
+  approval_requests ||--o{ approval_decisions : receives
+  clip_versions ||--o{ scheduled_posts : "posted as"
+  social_accounts ||--o{ scheduled_posts : "posted to"
+  scheduled_posts ||--o| platform_posts : becomes
+  platform_posts ||--o{ analytics_snapshots : measured
+```
+
+## 2. Which stage creates what
+
+| Stage | Tables |
+|---|---|
+| 2 Foundation | `users`, `sessions`, `user_tokens`, `organizations`, `roles`, `memberships`, `invitations`, `clients`, `client_assignments`, `brands`, `brand_assets`, `oauth_credentials`, `content_projects`, `source_videos`, `clips`, `clip_versions`, `transcripts`, `processing_jobs`, `audit_events`, `plans`, `subscriptions`, `usage_records` |
+| 4 Agency workflows | `social_accounts`, `campaigns`, `approval_requests`, `approval_links`, `approval_decisions`, `comments`, `scheduled_posts`, `platform_posts`, `analytics_snapshots`, `notifications` |
+| 5 AI production | `caption_tracks`, `ai_configurations`, `ai_runs` |
+| 6 Analytics | `learned_models` |
+| 7 Commercial | `billing_customers` |
+
+`content_projects.campaign_id` is added with `campaigns` in stage 4.
+
+## 3. Decisions worth knowing
+
+- **Status is split in three.** Today one `status` column means rendering, review and publishing at once. Now `clips.render_status`, `clips.review_status` and `scheduled_posts.status` move separately, so a clip can be live on YouTube and failed on TikTok.
+- **Versions are immutable.** The runtime role may fill in the rendered files of a version, and nothing else. An edit makes a new version.
+- **An approval belongs to a version and its content hash.** A newer version marks open requests `superseded` and returns the clip to review.
+- **Publishing is unique per version and account**, which is what stops double posts.
+- **Missing is not zero.** Analytics columns are NULL when the platform gave nothing.
+- **Money** is in minor units with a currency. Usage is an append-only ledger with idempotency keys.
+- **JSONB** holds only documents that are read whole (edit spec, brand kit, progress) and are validated in code. Anything filtered, sorted or joined is a column.
+- **`engine_meta`** carries what the engine keeps in `meta` today, so it can move over without a rewrite. Product code must not query it. Updates merge in SQL (`engine_meta || $1`), which fixes the lost updates of B-06.
+- **Deleting a client** cascades to its content. Audit rows stay, with labels instead of links.
+
+## 4. Mapping from today
+
+| Today | Target |
+|---|---|
+| `jobs` where `kind='source'` | `source_videos` plus an `ingest` or `live` job |
+| `jobs` where `kind='clip'` | `clips`, `clip_versions`, a `render` job |
+| `meta.progress`, `publish_progress` | `processing_jobs.progress` |
+| `meta.youtube_id`, `instagram_id`, … | `platform_posts` |
+| `meta.views_youtube`, `views_instagram` | one `analytics_snapshots` row |
+| `meta.publish_at`, `platforms` | `scheduled_posts` |
+| `settings.json` | `brands.kit`, `ai_configurations` |
+| `campaigns.json` | `campaigns` with `kind='pay_per_view'` |
+| `learned.json` | `learned_models` |
+| `data/secrets/*.json` | not copied: accounts are reconnected |
+
+## 5. Operations
+
+- Migrations run as a separate owner role, before the new code starts, and must work with the previous version of the code (add, backfill, then remove in a later release).
+- CI migrates an empty database, runs the isolation check, and compares models with migrations.
+- `analytics_snapshots` and `audit_events` are the tables that grow. They get monthly partitions when they pass about 50 million rows, not before.

@@ -504,13 +504,17 @@ Things only you can do on the channel: write the **About** section and **channel
 
 [`pitch-deck/`](pitch-deck/) holds a 24-slide client pitch deck for selling ClipForge clipping (PowerPoint with Morph transitions and builds, a PDF edition, a design guide, a presenter script, an asset inventory and technical notes), plus the scripts that generate it in `pitch-deck/source/`. Install the fonts in `pitch-deck/fonts/` before presenting, and fill in the contact line on slide 23. All numbers in it are illustrative.
 
+## Agency platform (planned)
+
+ClipForge is being extended into a multi-client platform for agencies. None of it is in the app yet. Start with [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) for what exists and what is next, and [docs/PRODUCT_AUDIT.md](docs/PRODUCT_AUDIT.md) for how today's app works. The single-user app described here stays supported.
+
 ## What is never committed
 
 `.env`, `data/` (videos, settings, database, and tokens in `data/secrets/`), `client_secret*.json`, and any Ollama or model files (`.ollama/`, `models/`, `*.gguf`, `*.safetensors`, `*.bin`) are all in `.gitignore`.
 
 ## Run on a server (Docker)
 
-`docker compose up -d --build` starts Redis, the web app and API, workers, and the Telegram poller (which also publishes scheduled clips). Set `API_TOKEN` in `.env`, and keep port 8000 behind Tailscale or an HTTPS tunnel.
+`docker compose up -d --build` starts Redis, the web app and API, workers, and the Telegram poller (which also publishes scheduled clips). Set `API_TOKEN` in `.env`, and keep port 8000 on a private network such as Tailscale. Do not expose it through a public tunnel yet: see the [security review](docs/SECURITY_REVIEW.md).
 
 The container port is only open on the server itself. To reach it from your other devices, set `CLIPFORGE_BIND` in `.env` to the server's private address (for example its Tailscale IP). If you open the app under a host name, add that name to `ALLOWED_HOSTS`.
 
