@@ -19,6 +19,9 @@ class Settings(BaseSettings):
 
     # --- API security (FIX: the spec exposed an unauthenticated HTTP upload) -
     api_token: str = ""  # required header X-API-Token on every ingest endpoint
+    # Extra host names the app may be opened under (comma list), e.g. a Tailscale or tunnel name. localhost, IP
+    # addresses and this computer's own name always work.
+    allowed_hosts: str = ""
     max_upload_mb: int = 2048
 
     # --- queue -------------------------------------------------------------

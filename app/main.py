@@ -11,6 +11,7 @@ FIXES vs the spec:
 """
 from __future__ import annotations
 
+import html
 import hmac
 import logging
 import shutil
@@ -23,13 +24,17 @@ from pydantic import BaseModel, HttpUrl
 
 from app import pipeline
 from app.utils.logs import quiet_http_logs
+from app.utils.web_security import WebSecurity
 from app.config import get_settings
 from app.services import ingest, telegram_bot
 from app.utils.job_store import get_store
+from app.utils.private_files import write_private
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 quiet_http_logs()
-app = FastAPI(title="ClipForge")
+# No public /docs or /openapi.json: they would describe every endpoint to anyone who can reach the port.
+app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(WebSecurity)
 ALLOWED_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
 UI_FILE = Path(__file__).parent / "static" / "index.html"
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
@@ -145,7 +150,7 @@ def llm_models(provider: str, base_url: str):
     from app.utils import runtime_settings
 
     try:
-        return {"models": llm.list_models(provider, base_url, runtime_settings.api_key(runtime_settings.load(), provider))}
+        return {"models": llm.list_models(provider, base_url, runtime_settings.api_key(runtime_settings.load(), provider, base_url))}
     except llm.LLMError as e:
         raise HTTPException(502, str(e))
 
@@ -162,7 +167,7 @@ def llm_test():
 
 
 @app.get("/api/jobs", dependencies=[Depends(require_token)])
-def api_jobs(limit: int = 30):
+def api_jobs(limit: int = Query(30, ge=1, le=200)):
     store = get_store()
     return [{**j, "clips": store.children(j["id"])} for j in store.list_sources(limit)]
 
@@ -347,7 +352,10 @@ def list_campaigns():
 def save_campaign(body: CampaignIn):
     from app.utils import campaigns
 
-    return campaigns.upsert(body.model_dump())
+    try:
+        return campaigns.upsert(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.delete("/api/campaigns/{cid}", dependencies=[Depends(require_token)])
@@ -504,8 +512,7 @@ async def youtube_client(file: UploadFile = File(...)):
     except Exception:
         raise HTTPException(422, "That isn't a Google OAuth client JSON (expected an 'installed' or 'web' client)")
     path = get_settings().secrets_dir / "client_secret.json"
-    path.write_bytes(raw)
-    path.chmod(0o600)
+    write_private(path, raw)
     return {"ok": True, "type": "desktop" if "installed" in data else "web", "saved": youtube_client_secrets_path().exists()}
 
 
@@ -526,11 +533,11 @@ def auth_youtube_callback(request: Request, state: str = "", error: str = ""):
     from app.utils import auth_helpers
 
     if error:
-        return f"<p>YouTube sign-in was cancelled ({error}). You can close this tab.</p>"
+        return f"<p>YouTube sign-in was cancelled ({html.escape(error[:200])}). You can close this tab.</p>"
     try:
         auth_helpers.youtube_finish(state, str(request.url))
     except Exception as e:
-        return HTMLResponse(f"<p>YouTube sign-in failed: {str(e)[:300]}</p>", status_code=400)
+        return HTMLResponse(f"<p>YouTube sign-in failed: {html.escape(str(e)[:300])}</p>", status_code=400)
     return "<p>✅ YouTube connected. You can close this tab and go back to ClipForge.</p>"
 
 
