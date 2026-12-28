@@ -1,0 +1,55 @@
+# Connecting ClipForge to the platforms
+
+For the owner of a hosted ClipForge. Agencies and their clients never see these steps: they press "Connect" on a client's page **Accounts** and sign in.
+
+**State:** everything below was tested against stand-ins that answer like the platforms do (`scripts/platform_double.py`), not with real accounts. Until a platform is set up, its button is off and says "Requires external configuration".
+
+The rules were read on 28 December 2026. They change often, so follow the linked pages where they differ.
+
+## What all three need first
+
+- A public address with HTTPS. It is `PUBLIC_URL`, and the platforms send people back to **`<PUBLIC_URL>/connect`**. Register exactly this address, without a slash at the end.
+- A business entity, a domain, a privacy policy and terms on that domain (decision D-3, open).
+
+The settings below go to the API **and** the courier. Keep them in the host's secret store.
+
+## YouTube
+
+1. In [Google Cloud](https://console.cloud.google.com/), make a project and turn on **YouTube Data API v3**.
+2. Make the consent screen. Ask for the permissions `youtube.upload` and `youtube.readonly`. They are sensitive, so Google verifies the app before strangers can use it without a warning.
+3. Make an OAuth client of the type **Web application** with the redirect address from above.
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+- While the consent screen is in "Testing", only listed test users can sign in and their permission [ends after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). ClipForge reports that like any lost permission.
+- Since 2 November 2026, videos from unverified projects [are no longer locked to private](https://developers.google.com/youtube/data/revision_history).
+- The daily number of uploads is shared by **all** agencies on this server. Ask Google for more before it gets tight.
+
+## Instagram and Facebook
+
+1. Make a business app at [Meta for Developers](https://developers.facebook.com/) with **Facebook Login for Business** and the Instagram API.
+2. Add the redirect address from above to the login's valid addresses.
+3. Permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`. For reports also `read_insights` and `instagram_manage_insights`, and for Pages of a business portfolio `business_management`.
+4. Set `META_APP_ID` and `META_APP_SECRET`. With a login configuration, also `META_LOGIN_CONFIG_ID`.
+
+- An app that serves accounts of other businesses needs [App Review with Advanced Access](https://developers.facebook.com/documentation/instagram-platform/app-review), with a recording of how each permission is used.
+- Instagram accounts must be professional accounts linked to a Facebook Page.
+- Meta ends the access to data some 90 days after the last sign-in. ClipForge tells people a week before.
+
+## TikTok
+
+1. Register an app at [TikTok for Developers](https://developers.tiktok.com/docs/en/getting-started-create-an-app) with **Login Kit** and the **Content Posting API** with Direct Post.
+2. Add the redirect address from above. Permissions: `user.info.basic`, `video.publish`, `video.list`.
+3. Set `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`.
+
+- Before TikTok's audit, at most 5 people a day can post, their accounts must be private, and every post is visible only to themselves.
+- **The audit may fail.** TikTok's [guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) do not accept tools for uploading to accounts that "you or your team manage". They also ask that people choose the visibility of each post by hand, without a preset. Plan the launch so that it does not depend on TikTok.
+
+## Trying it without any platform
+
+`scripts/dev_hosted.py` starts the stand-ins by itself, and the pages say "Test platforms". A server uses them only when `PLATFORMS_TEST_URL` is set, and only at an address on the same computer.
+
+## What happens to a permission
+
+- Tokens are encrypted with `CREDENTIAL_KEYS`, and only the server reads them. No page or log shows them.
+- Each account is checked every 6 hours. When a platform says no, everyone who can connect accounts for this client is told once. When a platform is only down, nobody is alarmed and it is asked again after 20 minutes.
+- **Disconnect** deletes ClipForge's copy. It does not withdraw the permission at the platform: the owner of the account can do that in its security settings.

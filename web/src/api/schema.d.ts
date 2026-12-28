@@ -645,6 +645,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clients/{client_id}/social-accounts/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sign In
+         * @description Send the browser to `url`. The platform sends it back to /connect with `state` and `code`.
+         */
+        post: operations["start_sign_in_api_v1_orgs__org_id__clients__client_id__social_accounts_sign_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clients/{client_id}/team": {
         parameters: {
             query?: never;
@@ -1143,6 +1163,97 @@ export interface paths {
         patch: operations["change_role_api_v1_orgs__org_id__roles__role_id__patch"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/social-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accounts */
+        get: operations["list_accounts_api_v1_orgs__org_id__social_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/social-accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect Account */
+        delete: operations["disconnect_account_api_v1_orgs__org_id__social_accounts__account_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/social-accounts/{account_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Account
+         * @description Ask the platform now.
+         */
+        post: operations["check_account_api_v1_orgs__org_id__social_accounts__account_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/social-connections/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Sign In
+         * @description What this login may use. Nothing is connected before one of these is chosen.
+         */
+        post: operations["finish_sign_in_api_v1_orgs__org_id__social_connections_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/social-connections/{connection_id}/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose Accounts */
+        post: operations["choose_accounts_api_v1_orgs__org_id__social_connections__connection_id__choose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/sources": {
         parameters: {
             query?: never;
@@ -1387,6 +1498,51 @@ export interface components {
         AcceptInvitation: {
             /** Token */
             token: string;
+        };
+        /** AccountOut */
+        AccountOut: {
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /**
+             * Connected At
+             * Format: date-time
+             */
+            connected_at: string;
+            /** Display Name */
+            display_name: string;
+            /** Expires At */
+            expires_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Checked At */
+            last_checked_at: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "connected" | "needs_reconnect";
+        };
+        /** Accounts */
+        Accounts: {
+            /** Items */
+            items: components["schemas"]["AccountOut"][];
+            /** Providers */
+            providers: components["schemas"]["SocialProvider"][];
+            /** Test Mode */
+            test_mode: boolean;
         };
         /** ApprovalPage */
         ApprovalPage: {
@@ -2609,7 +2765,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "client_asked" | "agency_wrote";
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "client_asked" | "agency_wrote";
             /** Path */
             path: string;
             /** Read At */
@@ -2625,6 +2781,18 @@ export interface components {
             next_cursor: string | null;
             /** Unread */
             unread: number;
+        };
+        /** Option */
+        Option: {
+            /** External Id */
+            external_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
         };
         /**
          * Options
@@ -2689,6 +2857,16 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** Pick */
+        Pick: {
+            /** External Id */
+            external_id: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
         };
         /** PortalComment */
         PortalComment: {
@@ -2947,6 +3125,13 @@ export interface components {
             /** Base Version */
             base_version: number;
         };
+        /** Return */
+        Return: {
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
+        };
         /** RoleList */
         RoleList: {
             /** Items */
@@ -3010,11 +3195,48 @@ export interface components {
             /** User Agent */
             user_agent: string | null;
         };
+        /** SignIn */
+        SignIn: {
+            /** Url */
+            url: string;
+        };
+        /** SignInAccounts */
+        SignInAccounts: {
+            /** Accounts */
+            accounts: components["schemas"]["Option"][];
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "google" | "meta" | "tiktok";
+        };
         /** SignedIn */
         SignedIn: {
             /** Csrf Token */
             csrf_token: string;
             user: components["schemas"]["UserOut"];
+        };
+        /** SocialProvider */
+        SocialProvider: {
+            /** Configured */
+            configured: boolean;
+            /** Platforms */
+            platforms: ("youtube" | "instagram" | "facebook" | "tiktok")[];
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "google" | "meta" | "tiktok";
         };
         /** SourceOut */
         SourceOut: {
@@ -3077,6 +3299,14 @@ export interface components {
              * @enum {string}
              */
             stage: "brief" | "intake" | "production" | "internal_review" | "client_review" | "approved" | "scheduled" | "published" | "archived";
+        };
+        /** Start */
+        Start: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "google" | "meta" | "tiktok";
         };
         /**
          * Step
@@ -3401,7 +3631,12 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "client_asked" | "agency_wrote";
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "client_asked" | "agency_wrote";
+        };
+        /** Choice */
+        app__modules__social__routes__Choice: {
+            /** Accounts */
+            accounts: components["schemas"]["Pick"][];
         };
     };
     responses: never;
@@ -4951,6 +5186,42 @@ export interface operations {
             };
         };
     };
+    start_sign_in_api_v1_orgs__org_id__clients__client_id__social_accounts_sign_in_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Start"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignIn"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_team_api_v1_orgs__org_id__clients__client_id__team_get: {
         parameters: {
             query?: never;
@@ -6255,6 +6526,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_accounts_api_v1_orgs__org_id__social_accounts_get: {
+        parameters: {
+            query?: {
+                client_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_account_api_v1_orgs__org_id__social_accounts__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_account_api_v1_orgs__org_id__social_accounts__account_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_sign_in_api_v1_orgs__org_id__social_connections_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Return"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInAccounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_accounts_api_v1_orgs__org_id__social_connections__connection_id__choose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__modules__social__routes__Choice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accounts"];
                 };
             };
             /** @description Validation Error */

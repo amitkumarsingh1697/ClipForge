@@ -46,6 +46,15 @@ class Settings(BaseSettings):
     mail_from: str = ""               # ClipForge <no-reply@example.com>
     # Master keys for stored credentials, newest first: id:base64 of 32 bytes, separated by commas
     credential_keys: str = ""
+    # ClipForge's own registration at each company, for connecting the clients' accounts. Empty: that platform is off
+    google_client_id: str = ""        # of type "Web application", with <PUBLIC_URL>/connect as redirect address
+    google_client_secret: str = ""
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
+    meta_login_config_id: str = ""    # Facebook Login for Business: the configuration with the permissions
+    tiktok_client_key: str = ""
+    tiktok_client_secret: str = ""
+    platforms_test_url: str = ""      # stand-ins for all platforms, on this computer only (scripts/platform_double.py)
     # S3-compatible storage. Leave the endpoint empty for AWS
     storage_endpoint: str = ""
     storage_region: str = "auto"

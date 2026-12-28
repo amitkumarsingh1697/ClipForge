@@ -1,0 +1,371 @@
+"""Stand-ins for YouTube, Instagram, Facebook and TikTok, for the tests and for trying ClipForge out.
+
+They speak as much of the real interfaces as app/modules/social uses, written from the platforms' documentation. They
+can't show that the real platforms accept what ClipForge sends: that needs registered apps and real accounts.
+
+Anyone can sign in with any name. "acme" then has the channel "acme TV", the Page "acme Page" with @acme, and so on.
+"""
+from __future__ import annotations
+
+import html
+import itertools
+import re
+import threading
+import time
+from collections import Counter
+from urllib.parse import urlencode
+
+import uvicorn
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.routing import Route
+
+
+class World:
+    """What the platforms know. Tests look into it and change it."""
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self.n = itertools.count(1)
+        self.codes: dict[str, dict] = {}
+        self.live: dict[str, tuple[str, str]] = {}   # token: (provider, login)
+        self.revoked: set[str] = set()               # logins that withdrew the permission
+        self.scopes: dict[str, str] = {}             # login: what they agreed to, when not to everything
+        self.down: set[str] = set()                  # hosts that answer 503
+        self.meta_ends: dict[str, int] = {}          # login: when data access ends
+        self.sessions: dict[str, dict] = {}          # uploads that are under way
+        self.posts: list[dict] = []
+        self.calls: Counter[str] = Counter()
+        self.lose_answer: set[str] = set()           # steps that work, but whose answer never arrives
+        self.refuse: dict[str, tuple[int, dict]] = {}  # steps that answer this instead
+        self.numbers: dict[str, dict] = {}           # post id: views and so on
+
+    def new(self, kind: str) -> str:
+        return f"{kind}{next(self.n)}"
+
+    def token(self, kind: str, provider: str, login: str) -> str:
+        t = self.new(f"{kind}-{login}-")
+        self.live[t] = provider, login
+        return t
+
+
+w = World()
+
+
+def reset() -> None:
+    w.__init__()
+
+
+def _login(request: Request, provider: str) -> str | None:
+    """Whose token this is, or None when it doesn't work."""
+    token = request.headers.get("authorization", "").rpartition(" ")[2]
+    owner = w.live.get(token)
+    return owner[1] if owner and owner[0] == provider and owner[1] not in w.revoked else None
+
+
+def _step(name: str, done: Response) -> Response:
+    """The step has happened. Its answer may get lost."""
+    w.calls[name] += 1
+    if name in w.lose_answer:
+        w.lose_answer.discard(name)
+        return Response("lost", 502)
+    return done
+
+
+def _refused(name: str) -> Response | None:
+    if name in w.refuse:
+        status, body = w.refuse.pop(name)
+        return JSONResponse(body, status)
+    return None
+
+
+# ---------------------------------------------------------------- signing in
+def sign_in(request: Request, provider: str, name: str) -> Response:
+    q = dict(request.query_params)
+    login = q.pop("login", None)
+    back, state = q["redirect_uri"], q["state"]
+    if q.pop("deny", None):
+        return RedirectResponse(f"{back}?{urlencode({'error': 'access_denied', 'state': state})}", 302)
+    if login:
+        code = w.new("code")
+        w.codes[code] = {"provider": provider, "login": login.strip().lower(), **q}
+        return RedirectResponse(f"{back}?{urlencode({'code': code, 'state': state})}", 302)
+    hidden = "".join(f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">' for k, v in q.items())
+    return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><title>{name} (stand-in)</title>
+        <h1>{name} stand-in</h1><p>This is not {name}. It is a part of ClipForge's tests, and asks for no password.</p>
+        <form>{hidden}<label>Sign in as <input name="login" required></label> <button>Allow</button>
+        <button name="deny" value="1" formnovalidate>Cancel</button></form></html>""")
+
+
+def _use_code(form: dict, provider: str) -> str | None:
+    found = w.codes.pop(form.get("code", ""), None)
+    ok = found and found["provider"] == provider and found["redirect_uri"] == form.get("redirect_uri")
+    return found["login"] if ok and found["login"] not in w.revoked else None
+
+
+# ---------------------------------------------------------------- Google and YouTube
+def _google_error(status: int, reason: str) -> Response:
+    return JSONResponse({"error": {"code": status, "message": reason, "errors": [{"reason": reason}]}}, status)
+
+
+async def google(request: Request, path: str) -> Response:
+    if path == "o/oauth2/v2/auth":
+        return sign_in(request, "google", "Google")
+    if path == "token":
+        form = dict(await request.form())
+        if form["grant_type"] == "refresh_token":
+            login = (w.live.get(form["refresh_token"]) or (None, None))[1]
+            more = {}
+        else:
+            login = _use_code(form, "google")
+            more = {"refresh_token": w.token("refresh", "google", login)} if login else {}
+        if not login or login in w.revoked:
+            return JSONResponse({"error": "invalid_grant"}, 400)
+        every = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+        return JSONResponse({"access_token": w.token("access", "google", login), "expires_in": 3599, "token_type": "Bearer",
+                             "scope": w.scopes.get(login, every), **more})
+
+    upload = path == "upload/youtube/v3/videos"
+    if upload and (sid := request.query_params.get("upload_id")):
+        return await _youtube_bytes(request, sid)
+    login = _login(request, "google")
+    if not login:
+        return _google_error(401, "authError")
+    if path == "youtube/v3/channels":
+        return JSONResponse({"items": [] if login == "nobody" else [{"id": f"UC-{login}", "snippet": {"title": f"{login} TV"}}]})
+    if upload:
+        if r := _refused("youtube.start"):
+            return r
+        sid = w.new("up")
+        w.sessions[sid] = {"login": login, "body": await request.json(), "total": int(request.headers["x-upload-content-length"]), "data": b""}
+        return _step("youtube.start", Response(headers={
+            "Location": f"https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id={sid}"}))
+    if path == "upload/youtube/v3/thumbnails/set":
+        w.calls["youtube.thumbnail"] += 1
+        return JSONResponse({"items": [{}]})
+    if path == "youtube/v3/videos":
+        ids = request.query_params["id"].split(",")
+        return JSONResponse({"items": [{
+            "id": p["id"], "status": {"privacyStatus": p["visibility"], "uploadStatus": "processed"}, "snippet": {"title": p["title"]},
+            "statistics": w.numbers.get(p["id"], {"viewCount": "0", "likeCount": "0", "commentCount": "0"})}
+            for p in w.posts if p["platform"] == "youtube" and p["id"] in ids]})
+    return _google_error(404, "notFound")
+
+
+async def _youtube_bytes(request: Request, sid: str) -> Response:
+    up = w.sessions.get(sid)
+    if up is None:
+        return _google_error(404, "notFound")
+    data = await request.body()
+    span = request.headers["content-range"].removeprefix("bytes ").split("/")[0]
+    if span != "*":
+        if int(span.split("-")[0]) != len(up["data"]):
+            return _google_error(400, "badOffset")
+        up["data"] += data
+        w.calls["youtube.bytes"] += 1
+        if "youtube.bytes" in w.lose_answer:
+            w.lose_answer.discard("youtube.bytes")
+            return Response("lost", 502)
+    if len(up["data"]) < up["total"]:
+        return Response(status_code=308, headers={"Range": f"bytes=0-{len(up['data']) - 1}"} if up["data"] else {})
+    if "post" not in up:
+        s, st = up["body"]["snippet"], up["body"]["status"]
+        up["post"] = _publish("youtube", up["login"], f"UC-{up['login']}", s["title"], st["privacyStatus"], up["data"],
+                              description=s["description"], tags=s.get("tags", []))
+    answer = JSONResponse({"id": up["post"]["id"], "status": {"privacyStatus": up["post"]["visibility"]}}, 201)
+    return _step("youtube.publish", answer) if span != "*" else answer
+
+
+def _publish(platform: str, login: str, account: str, title: str, visibility: str, data: bytes, **more) -> dict:
+    post = {"platform": platform, "id": w.new(f"{platform}-"), "login": login, "account": account, "title": title,
+            "visibility": visibility, "bytes": len(data), "at": time.time(), **more}
+    w.posts.append(post)
+    return post
+
+
+# ---------------------------------------------------------------- Meta
+def _meta_error(code: int, message: str, status: int = 400) -> Response:
+    return JSONResponse({"error": {"message": message, "code": code}}, status)
+
+
+def _reel(p: dict) -> dict:
+    return {"id": p["id"], "caption": p["title"], "description": p["title"], "permalink": f"https://www.instagram.com/reel/{p['id']}/",
+            "permalink_url": f"/reel/{p['id']}/", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S+0000", time.gmtime(p["at"])),
+            "status": {"video_status": "ready", "publishing_phase": {"status": "complete"}}}
+
+
+async def meta(request: Request, path: str) -> Response:
+    if path.endswith("dialog/oauth"):
+        return sign_in(request, "meta", "Meta")
+    path = re.sub(r"^v[\d.]+/", "", path)
+    form = {**request.query_params, **(dict(await request.form()) if request.method == "POST" and "form" in request.headers.get("content-type", "") else {})}
+    if path == "oauth/access_token":
+        login = (w.live.get(form["fb_exchange_token"]) or (0, None))[1] if "fb_exchange_token" in form else _use_code(form, "meta")
+        return JSONResponse({"access_token": w.token("user", "meta", login)}) if login else _meta_error(100, "Invalid code")
+    if path == "debug_token":
+        login = (w.live.get(form["input_token"]) or (0, None))[1]
+        ends = w.meta_ends.get(login, int(time.time()) + 90 * 86400)
+        return JSONResponse({"data": {"is_valid": bool(login) and login not in w.revoked and ends > time.time(),
+                                      "expires_at": 0, "data_access_expires_at": ends}})
+    login = _login(request, "meta")
+    if not login:
+        return _meta_error(190, "Error validating access token", 401)
+    page, ig = f"page-{login}", f"ig-{login}"
+    if path == "me/permissions":
+        every = ("pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,"
+                 "business_management,read_insights,instagram_manage_insights")
+        return JSONResponse({"data": [{"permission": p, "status": "granted"} for p in w.scopes.get(login, every).split(",")]})
+    if path == "me/accounts":
+        return JSONResponse({"data": [] if login == "nobody" else [{
+            "id": page, "name": f"{login} Page", "access_token": w.token("page", "meta", login),
+            "instagram_business_account": {"id": ig, "username": login}}]})
+    if path == page:
+        return JSONResponse({"id": page, "name": f"{login} Page"})
+    if path == ig:
+        return JSONResponse({"id": ig, "username": login})
+
+    if path == f"{ig}/media" and request.method == "POST":
+        if r := _refused("instagram.start"):
+            return r
+        cid = w.new("container")
+        w.sessions[cid] = {"login": login, "title": form["caption"], "data": b""}
+        return _step("instagram.start", JSONResponse({"id": cid}))
+    if path == f"{ig}/media":
+        return JSONResponse({"data": [_reel(p) for p in reversed(w.posts) if p["account"] == ig]})
+    if path == f"{ig}/media_publish":
+        if r := _refused("instagram.publish"):
+            return r
+        up = w.sessions[form["creation_id"]]
+        if not up["data"] or up.get("post"):
+            return _meta_error(9007 if not up["data"] else 9004, "The media is not ready or was already published")
+        up["post"] = _publish("instagram", login, ig, up["title"], "public", up["data"])
+        return _step("instagram.publish", JSONResponse({"id": up["post"]["id"]}))
+    if path == f"{page}/video_reels" and request.method == "GET":
+        return JSONResponse({"data": [_reel(p) for p in reversed(w.posts) if p["account"] == page]})
+    if path == f"{page}/video_reels":
+        if form["upload_phase"] == "start":
+            if r := _refused("facebook.start"):
+                return r
+            vid = w.new("fbvideo")
+            w.sessions[vid] = {"login": login, "data": b""}
+            return _step("facebook.start", JSONResponse({"video_id": vid, "upload_url": f"https://rupload.facebook.com/video-upload/{vid}"}))
+        up = w.sessions[form["video_id"]]
+        if not up["data"]:
+            return _meta_error(100, "No video")
+        if "post" not in up:
+            up["post"] = _publish("facebook", login, page, form.get("description", ""), "public", up["data"])
+            up["post"]["id"] = form["video_id"]
+        return _step("facebook.publish", JSONResponse({"success": True}))
+    if path.endswith("/insights"):
+        n = w.numbers.get(path.split("/")[0], {})
+        return JSONResponse({"data": [{"name": k, "values": [{"value": v}]} for k, v in n.items() if k in form["metric"].split(",")]})
+    if found := next((p for p in w.posts if p["id"] == path), None):
+        return JSONResponse(_reel(found))
+    if path in w.sessions:
+        up = w.sessions[path]
+        if path.startswith("container"):
+            return JSONResponse({"id": path, "status_code": "PUBLISHED" if up.get("post") else "FINISHED" if up["data"] else "IN_PROGRESS"})
+        return JSONResponse({"id": path, "status": {"video_status": "processing" if up["data"] else "upload_required"}})
+    return _meta_error(100, "Unsupported get request")
+
+
+async def rupload(request: Request, path: str) -> Response:
+    if not _login(request, "meta"):
+        return _meta_error(190, "Error validating access token", 401)
+    up, data = w.sessions[path.rpartition("/")[2]], await request.body()
+    if len(data) != int(request.headers["file_size"]):
+        return _meta_error(100, "PartialRequestError")
+    up["data"] = data
+    return _step("meta.bytes", JSONResponse({"success": True}))
+
+
+# ---------------------------------------------------------------- TikTok
+def _tiktok(data: dict | None = None, code: str = "ok", status: int = 200) -> Response:
+    return JSONResponse({"data": data or {}, "error": {"code": code, "message": "" if code == "ok" else code, "log_id": "1"}}, status)
+
+
+async def tiktok(request: Request, path: str) -> Response:
+    if path == "v2/auth/authorize/":
+        return sign_in(request, "tiktok", "TikTok")
+    if path == "v2/oauth/token/":
+        form = dict(await request.form())
+        if form["grant_type"] == "refresh_token":
+            login = (w.live.pop(form["refresh_token"], None) or (0, None))[1]  # each refresh token works once
+        else:
+            login = _use_code(form, "tiktok")
+        if not login or login in w.revoked:
+            return JSONResponse({"error": "invalid_grant", "error_description": "", "log_id": "1"}, 400)
+        return JSONResponse({"access_token": w.token("access", "tiktok", login), "expires_in": 86400, "open_id": f"tt-{login}",
+                             "refresh_token": w.token("refresh", "tiktok", login), "refresh_expires_in": 31536000,
+                             "scope": w.scopes.get(login, "user.info.basic,video.publish,video.list"), "token_type": "Bearer"})
+    if path.startswith("upload/"):
+        up, data = w.sessions[path.removeprefix("upload/")], await request.body()
+        up["data"] += data
+        first, last, total = map(int, re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", request.headers["content-range"]).groups())
+        if len(up["data"]) >= total and "post" not in up:
+            up["post"] = _publish("tiktok", up["login"], f"tt-{up['login']}", up["info"]["title"], up["info"]["privacy_level"], up["data"])
+            return _step("tiktok.publish", Response(status_code=201))
+        return Response(status_code=206)
+    login = _login(request, "tiktok")
+    if not login:
+        return _tiktok(code="access_token_invalid", status=401)
+    if path == "v2/user/info/":
+        return _tiktok({"user": {"open_id": f"tt-{login}", "display_name": f"{login} on TikTok"}})
+    if path == "v2/post/publish/creator_info/query/":
+        return _tiktok({"creator_nickname": login, "privacy_level_options": ["PUBLIC_TO_EVERYONE", "SELF_ONLY"],
+                        "comment_disabled": False, "duet_disabled": False, "stitch_disabled": False, "max_video_post_duration_sec": 600})
+    if path == "v2/post/publish/video/init/":
+        if r := _refused("tiktok.start"):
+            return r
+        body = await request.json()
+        pid = w.new("v_pub")
+        w.sessions[pid] = {"login": login, "info": body["post_info"], "data": b""}
+        return _step("tiktok.start", _tiktok({"publish_id": pid, "upload_url": f"https://open-upload.tiktokapis.com/upload/{pid}"}))
+    if path == "v2/post/publish/status/fetch/":
+        up = w.sessions.get((await request.json())["publish_id"])
+        if up is None:
+            return _tiktok(code="invalid_publish_id", status=400)
+        if "post" not in up:
+            return _tiktok({"status": "PROCESSING_UPLOAD"})
+        public = up["post"]["visibility"] == "PUBLIC_TO_EVERYONE"
+        return _tiktok({"status": "PUBLISH_COMPLETE", "publicaly_available_post_id": [up["post"]["id"]] if public else []})
+    if path == "v2/video/query/":
+        ids = (await request.json())["filters"]["video_ids"]
+        return _tiktok({"videos": [{"id": p["id"], "share_url": f"https://www.tiktok.com/@{login}/video/{p['id']}", **w.numbers.get(p["id"], {})}
+                                   for p in w.posts if p["id"] in ids and p["login"] == login]})
+    return _tiktok(code="invalid_params", status=400)
+
+
+# ---------------------------------------------------------------- one server for all
+HOSTS = {"accounts.google.com": google, "oauth2.googleapis.com": google, "www.googleapis.com": google,
+         "www.facebook.com": meta, "graph.facebook.com": meta, "rupload.facebook.com": rupload,
+         "www.tiktok.com": tiktok, "open.tiktokapis.com": tiktok, "open-upload.tiktokapis.com": tiktok}
+
+
+async def every(request: Request) -> Response:
+    host, _, path = request.path_params["rest"].partition("/")
+    if host == "control":  # for the browser tests
+        if path == "posts":
+            return JSONResponse(w.posts)
+        {"revoke": w.revoked.add}[path](request.query_params["login"])
+        return Response(status_code=204)
+    if host in w.down or host not in HOSTS:
+        return Response("down", 503)
+    with w.lock:
+        return await HOSTS[host](request, path)
+
+
+app = Starlette(routes=[Route("/{rest:path}", every, methods=["GET", "POST", "PUT"])])
+
+
+def serve(port: int) -> uvicorn.Server:
+    """In a thread of this process."""
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", access_log=False))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.02)
+    return server
+
+
+SETTINGS = {"GOOGLE_CLIENT_ID": "g-id", "GOOGLE_CLIENT_SECRET": "g-secret", "META_APP_ID": "m-id", "META_APP_SECRET": "m-secret",
+            "TIKTOK_CLIENT_KEY": "t-key", "TIKTOK_CLIENT_SECRET": "t-secret"}

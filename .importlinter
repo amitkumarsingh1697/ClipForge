@@ -27,6 +27,7 @@ source_modules =
     app.modules.review
     app.modules.audit
     app.modules.notifications
+    app.modules.social
     app.modules.credentials
     app.modules.ai_gateway
     app.modules.uploads
