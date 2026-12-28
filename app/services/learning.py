@@ -85,7 +85,7 @@ def _rows(clips: list[dict], now: float) -> list[dict]:
         at = m.get("published_at") or c.get("created_at") or now
         if now - float(at) < MIN_AGE_H * 3600:
             continue
-        if m.get("compilation"):
+        if m.get("compilation_of"):
             continue
         rows.append({"id": c["id"], "y": math.log1p(views_of(m)), "views": views_of(m),
                      "f": features_of(m), "hook_style": m.get("hook_style")})

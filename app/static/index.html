@@ -459,6 +459,7 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
         <div class="grid">
           <div><label class="field">Watermark (your handle on every clip)</label><input type="text" id="watermark" placeholder="@yourchannel" maxlength="40"></div>
           <div><label class="field">Default hashtags</label><input type="text" id="defTags" placeholder="#shorts #viral"></div>
+          <div><label class="field" for="beatVol">Background beat volume: <b id="beatVolOut"></b></label><input type="range" id="beatVol" min="0" max="100" step="1"></div>
         </div>
         <div class="actions"><button class="primary" id="saveBrand" type="button">Save</button><span class="msg" id="brandMsg"></span></div>
       </div>
@@ -1048,6 +1049,7 @@ async function initAi() {
   $("llmTitles").checked = settings.llm_titles; $("llmRank").checked = settings.llm_rank;
   $("whisperModel").innerHTML = settings.whisper_models.map((m) => `<option ${m === settings.whisper_model ? "selected" : ""}>${m}</option>`).join("");
   $("watermark").value = settings.watermark || ""; $("defTags").value = settings.default_hashtags || "";
+  $("beatVol").value = Math.round(settings.beat_volume * 100); showBeatVol();
   $("aiSummary").textContent = settings.llm_provider === "none" ? "No LLM" : `${(providers[settings.llm_provider] || {}).label || settings.llm_provider} · ${settings.llm_model || "no model"}`;
   aiVisibility();
   if (settings.llm_provider !== "none") loadModels();
@@ -1075,9 +1077,13 @@ $("testAi").onclick = async () => {
     setMsg($("aiMsg"), `Works. Hook: “${r.sample.hook}” · Title: “${r.sample.title}” ${r.sample.hashtags.join(" ")}`, "good");
   } catch (e) { setMsg($("aiMsg"), e.message, "err"); }
 };
+const showBeatVol = () => { const v = +$("beatVol").value; $("beatVolOut").textContent = v ? v + "%" : "silent"; };
+$("beatVol").oninput = showBeatVol;
 $("saveBrand").onclick = async () => {
   try {
-    await api("/api/settings", { method: "PUT", json: { watermark: $("watermark").value.trim(), default_hashtags: $("defTags").value.trim() } });
+    const body = { watermark: $("watermark").value.trim(), default_hashtags: $("defTags").value.trim() };
+    if (+$("beatVol").value !== Math.round(settings.beat_volume * 100)) body.beat_volume = +$("beatVol").value / 100;
+    settings = await api("/api/settings", { method: "PUT", json: body });
     setMsg($("brandMsg"), "Saved. New and remade clips will use it.", "good");
   } catch (e) { setMsg($("brandMsg"), e.message, "err"); }
 };
@@ -1114,7 +1120,7 @@ $("igSave").onclick = async () => {
   if (!body.user_id || !body.access_token) return setMsg(msg, "Instagram account ID and token are required.", "err");
   try {
     const r = await api("/api/publishing/instagram", { method: "POST", json: body });
-    setMsg(msg, `Instagram connected: @${r.username} (${r.account_type}).`, "good");
+    setMsg(msg, `Instagram connected: @${r.username}.`, "good");
     $("igToken").value = ""; $("igAppSecret").value = ""; initPublishing(); initPills();
   } catch (e) { setMsg(msg, e.message, "err"); }
 };

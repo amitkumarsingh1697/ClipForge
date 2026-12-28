@@ -180,7 +180,7 @@ On **Clips**, each video you submitted is a group with its copyright badge, and 
 | **✎ Edit** | Change the title, hook, caption or cover (see below) |
 | **⬇ Video / ⬇ Cover** | Download the MP4 or the cover JPG |
 | **📝 Post text** | The exact YouTube title, description and tags, and the Instagram, TikTok and Facebook captions, with Copy buttons |
-| **🌍 Make public on YouTube** | Shown when a published clip is private or unlisted on YouTube. The Clips page also offers **Make them all public** and **Check visibility** for uploads made before this check existed |
+| **🌍 Make public on YouTube** | Shown when a published clip is private or unlisted on YouTube. If YouTube was connected before 29 December 2026, press **Connect YouTube** once more first, because changing a video needs an extra permission. The Clips page also offers **Make them all public** and **Check visibility** for uploads made before this check existed |
 | **🎞 Merge N clips into a compilation** | On a video with 2+ clips waiting for review: joins them into one longer video, a new clip you approve like any other. Better than posting near-identical Shorts minutes apart |
 | **↻ Remake** | Make the clip again with a fresh AI hook, title and caption |
 | **Retry** | On a failed clip: render again, or publish again to the platforms that failed |
@@ -419,9 +419,9 @@ Most things are set in the app. `.env` holds secrets and defaults; restart after
 | `CAPTION_STYLE` | pop | pop, classic, minimal or none |
 | `HOOK_OVERLAY`, `JUMP_CUTS`, `ZOOM_PUNCH`, `PROGRESS_BAR`, `COVER_INTRO` | true | Default extras |
 | `PAYOFF_TEASE`, `PAYOFF_REPLAY`, `BEAT` | true | Payoff tease at the start, slow-mo replay at the end, background beat |
-| `BEAT_VOLUME` | 0.12 | Beat loudness before ducking (0 to 1) |
+| `BEAT_VOLUME` | 0.12 | Beat loudness before ducking (0 to 1). The slider under **AI & brand → Your brand** overrides it |
 | `MOST_REPLAYED` | true | Finished YouTube videos/streams: download only the peaks of the Most replayed graph |
-| `LIVE_BUFFER_S` / `LIVE_SEGMENT_S` | 300 / 10 | Live: seconds kept in the rolling buffer, and the size of each piece |
+| `LIVE_BUFFER_S` / `LIVE_SEGMENT_S` | 300 / 10 | Live: seconds kept in the rolling buffer (at least the clip length plus 60), and the size of each piece |
 | `LIVE_CHAT` / `LIVE_CHAT_RATIO` | true / 2.5 | Live: watch the chat, and how much faster than normal counts as a spike (lower = more clips) |
 | `LIVE_HIGHLIGHT_RATIO` | 1.6 | Live without chat: how much louder/busier than normal counts as a spike |
 | `LIVE_AUDIO_WITH_CHAT_RATIO` | 2.2 | Live with chat: how much louder than normal a moment must be to be clipped while chat stays calm |

@@ -28,7 +28,7 @@ from pathlib import Path
 import httpx
 
 from app.config import get_settings
-from app.utils.auth_helpers import instagram_token, youtube_credentials
+from app.utils.auth_helpers import YOUTUBE_MANAGE_SCOPE, instagram_token, youtube_credentials
 
 log = logging.getLogger(__name__)
 
@@ -59,8 +59,10 @@ def _noop(*_a, **_k) -> None:
 
 def upload_youtube(video: Path, title: str, description: str, tags: list[str] | None = None,
                    shorts: bool = True, thumbnail: Path | None = None, on_step=None,
-                   category_id: str | None = None) -> str:
-    """on_step(key, state, detail, pct) reports: upload, meta, thumb (see app.utils.progress)."""
+                   category_id: str | None = None, on_id=None) -> str:
+    """on_step(key, state, detail, pct) reports: upload, meta, thumb (see app.utils.progress).
+    on_id(post id), here and in the other uploads, is called the moment the platform has the post; on_id(None)
+    takes it back when the platform then rejects it."""
     from googleapiclient.discovery import build
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
@@ -94,6 +96,7 @@ def upload_youtube(video: Path, title: str, description: str, tags: list[str] | 
                 continue
             raise PublishError(f"YouTube upload failed: {reason[:300]}") from e
     vid = response["id"]
+    (on_id or _noop)(vid)
     log.info("youtube upload ok: %s (%s)", vid, s.youtube_privacy)
     step("upload", "done", detail=f"{size_mb:.0f} MB uploaded")
     step("meta", "done", detail=f"Title “{body['snippet']['title']}”, {len(description)} character description, "
@@ -143,7 +146,11 @@ def set_youtube_privacy(video_id: str, privacy: str = "public") -> dict:
     from googleapiclient.discovery import build
     from googleapiclient.errors import HttpError
 
-    yt = build("youtube", "v3", credentials=youtube_credentials(), cache_discovery=False)
+    creds = youtube_credentials()
+    if not {YOUTUBE_MANAGE_SCOPE, "https://www.googleapis.com/auth/youtube"} & set(creds.scopes or []):
+        raise PublishError("YouTube was connected without permission to change videos. Press Connect YouTube in "
+                           "Publishing again, allow everything Google asks for, then retry")
+    yt = build("youtube", "v3", credentials=creds, cache_discovery=False)
     try:
         yt.videos().update(part="status", body={"id": video_id, "status": {
             "privacyStatus": privacy, "selfDeclaredMadeForKids": False}}).execute()
@@ -154,7 +161,7 @@ def set_youtube_privacy(video_id: str, privacy: str = "public") -> dict:
 
 def upload_instagram(video: Path, caption: str, client: httpx.Client | None = None,
                      poll_s: float = 5.0, timeout_s: float = 600, thumb_offset_ms: int | None = None,
-                     on_step=None) -> str:
+                     on_step=None, on_id=None) -> str:
     from app.utils.auth_helpers import instagram_user_id
 
     step = on_step or _noop
@@ -202,6 +209,7 @@ def upload_instagram(video: Path, caption: str, client: httpx.Client | None = No
         if r.status_code != 200:
             raise PublishError(f"IG publish failed: {r.text[:300]}")
         media_id = r.json()["id"]
+        (on_id or _noop)(media_id)
         log.info("instagram publish ok: %s", media_id)
         step("publish", "done", detail=f"{caption.count('#')} hashtags (Instagram allows 5)")
         return media_id
@@ -221,7 +229,7 @@ def instagram_permalink(media_id: str) -> str | None:
 
 
 def upload_tiktok(video: Path, title: str, cover_ms: int = 0, client: httpx.Client | None = None,
-                  poll_s: float = 5.0, timeout_s: float = 600, on_step=None) -> str:
+                  poll_s: float = 5.0, timeout_s: float = 600, on_step=None, on_id=None) -> str:
     """TikTok Content Posting API, direct post from a local file (chunked upload).
     Apps that haven't passed TikTok's audit can only post privately (SELF_ONLY)."""
     from app.utils.auth_helpers import tiktok_token
@@ -257,6 +265,7 @@ def upload_tiktok(video: Path, title: str, cover_ms: int = 0, client: httpx.Clie
                 if r.status_code not in (200, 201, 206):
                     raise PublishError(f"TikTok upload failed: {r.status_code} {r.text[:200]}")
                 step("upload", detail=f"Chunk {i + 1} of {count}", pct=(i + 1) / count * 100)
+        (on_id or _noop)(publish_id)  # TikTok posts it from here on, even if we stop watching
         step("upload", "done")
         step("process", detail=f"TikTok is processing (posts as {s.tiktok_privacy})…")
         deadline = time.time() + timeout_s
@@ -267,6 +276,7 @@ def upload_tiktok(video: Path, title: str, cover_ms: int = 0, client: httpx.Clie
                 step("process", "done", detail=f"Posted ({s.tiktok_privacy})")
                 return publish_id
             if status == "FAILED":
+                (on_id or _noop)(None)
                 raise PublishError(f"TikTok processing failed: {(st.get('data') or {}).get('fail_reason')}")
             time.sleep(poll_s)
         step("process", "warn", detail="Still processing; TikTok finishes it in the background")
@@ -306,7 +316,7 @@ def instagram_views(media_id: str) -> int | None:
 
 
 def upload_facebook(video: Path, description: str, client: httpx.Client | None = None,
-                    poll_s: float = 5.0, timeout_s: float = 300, on_step=None) -> str:
+                    poll_s: float = 5.0, timeout_s: float = 300, on_step=None, on_id=None) -> str:
     """Facebook Page Reel: start -> upload the file to rupload.facebook.com -> finish (PUBLISHED).
     Reels must be 3-90 s; Meta allows 30 API-published reels per Page per 24 h."""
     from app.utils.auth_helpers import facebook_page
@@ -338,6 +348,7 @@ def upload_facebook(video: Path, description: str, client: httpx.Client | None =
             "description": description[:2200], "access_token": token})
         if r.status_code != 200 or not r.json().get("success", False):
             raise PublishError(f"FB reel publish failed: {r.text[:300]}")
+        (on_id or _noop)(video_id)
         step("publish", "done")
         step("process", detail="Facebook is processing…")
         deadline = time.time() + timeout_s
@@ -345,6 +356,7 @@ def upload_facebook(video: Path, description: str, client: httpx.Client | None =
             st = (c.get(f"{graph}/{video_id}", params={"fields": "status", "access_token": token}).json()
                   .get("status") or {})
             if st.get("video_status") == "error":
+                (on_id or _noop)(None)
                 phases = [st.get(k) or {} for k in ("uploading_phase", "processing_phase", "publishing_phase")]
                 errs = [e.get("message") for ph in phases for e in (ph.get("errors") or [])]
                 raise PublishError(f"FB reel processing failed: {'; '.join(filter(None, errs)) or st}")
