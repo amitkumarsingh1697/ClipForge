@@ -16,7 +16,10 @@ from app.config import get_settings
 from app.core.db import get_engine
 from app.core.errors import ApiError
 from app.core.http_security import ApiSecurity
+from app.modules.audit.routes import router as audit
+from app.modules.clients.routes import router as clients
 from app.modules.identity.routes import router as identity
+from app.modules.workspaces.routes import router as workspaces
 from app.utils.errors import HTTP_CODES
 from app.utils.logs import setup_logging
 from app.utils.request_context import RequestContext, error_body
@@ -54,7 +57,8 @@ def create_app() -> FastAPI:
         log.warning("MAIL_URL and MAIL_FROM are not set: nobody can register or reset a password")
     app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
     api = APIRouter(prefix="/api/v1")
-    api.include_router(identity)
+    for router in (identity, workspaces, clients, audit):
+        api.include_router(router)
     app.include_router(api)
     app.add_api_route("/health", health)
     app.add_exception_handler(ApiError, _api_error)

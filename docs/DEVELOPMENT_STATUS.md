@@ -2,8 +2,8 @@
 
 **Read this first when picking up work.** Last updated 28 December 2026, during stage 2.
 
-**Now:** stage 2 (foundation). H-1, H-2, F-1, F-2 and F-3 are done.
-**Next:** F-5. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
+**Now:** stage 2 (foundation). H-1, H-2, F-1, F-2, F-3, F-5 and F-9 are done.
+**Next:** F-6. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
 
 ## How to pick up a piece
 
@@ -45,11 +45,11 @@ Written code alone is never "Tested".
 | F-2 | PostgreSQL, Alembic, tenant session, row-level security | F-1 | Tested | `migrations/`, `app/core/`, `tests/test_tenancy.py`. Setup: [ENVIRONMENT_CONFIGURATION.md](ENVIRONMENT_CONFIGURATION.md) |
 | F-3 | Accounts | F-2 | Tested | `app/hosted.py`, `app/modules/identity/`, `tests/test_accounts.py`. The API only: its pages come with U-2 |
 | F-4 | Engine seam | F-1, F-2, H-2 | Planned |  |
-| F-5 | Roles, permissions, audit log | F-3 | Planned |  |
+| F-5 | Roles, permissions, audit log | F-3 | Tested | `app/modules/workspaces/`, `app/modules/audit/`, `tests/test_workspaces.py` (route sweep and role matrix) |
 | F-6 | Credential encryption, AI provider list | F-2 | Planned |  |
 | F-7 | Object storage, multipart upload, outbound guard, retention | F-2 | Planned |  |
 | F-8 | Reliable jobs, scheduler, isolated workers | F-4, F-7 | Planned |  |
-| F-9 | Workspaces, team, invitations, clients, client assignments, email sending | F-5 | Planned |  |
+| F-9 | Workspaces, team, invitations, clients, client assignments, email sending | F-5 | Tested | `app/modules/workspaces/`, `app/modules/clients/`. The API only: its pages come with U-2 |
 | F-10 | Brand kits, projects, sources, clips and versions API | F-4, F-7, F-9 | Planned |  |
 | F-11 | Staging | F-8, D-2 | Blocked | Waiting for D-2, the choice of host |
 | F-12 | Plans, limits and usage counting, without payment | F-9 | Planned |  |

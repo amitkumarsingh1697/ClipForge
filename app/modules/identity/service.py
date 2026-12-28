@@ -13,6 +13,7 @@ import ipaddress
 import logging
 import secrets
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -211,6 +212,17 @@ def identify(session_token: str) -> Identity | None:
             s.execute(update(UserSession).where(UserSession.id == session.id).values(last_seen_at=now)
                       .execution_options(synchronize_session=False))
         return Identity(user, session.id)
+
+
+def people(user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, User]:
+    """Names and emails for the members of a workspace. Other modules must not read the users table themselves."""
+    with global_session() as s:
+        return {u.id: u for u in s.scalars(select(User).where(User.id.in_(set(user_ids))))}
+
+
+def find_by_email(email: str) -> User | None:
+    with global_session() as s:
+        return s.scalar(select(User).where(User.email == email))
 
 
 def sessions(who: Identity) -> list[UserSession]:

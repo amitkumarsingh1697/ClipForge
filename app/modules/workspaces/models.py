@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Index, UniqueConstraint, false, text
-from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, TEXT
+from sqlalchemy.dialects.postgresql import ARRAY, BYTEA, CITEXT, TEXT, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.models import Base, HasId, TenantOwned, now_column
@@ -51,3 +51,22 @@ class Membership(HasId, TenantOwned, Base):
     role_id: Mapped[uuid.UUID]
     status: Mapped[str] = mapped_column(server_default=text("'active'"))
     created_at: Mapped[datetime] = now_column()
+
+
+class Invitation(HasId, TenantOwned, Base):
+    __tablename__ = "invitations"
+    __table_args__ = (UniqueConstraint("org_id", "id"),
+                      ForeignKeyConstraint(["org_id"], ["organizations.id"], ondelete="CASCADE"),
+                      ForeignKeyConstraint(["org_id", "role_id"], ["roles.org_id", "roles.id"]),
+                      Index("invitations_open", "org_id", "email", unique=True,
+                            postgresql_where=text("accepted_at IS NULL AND revoked_at IS NULL")))
+
+    email: Mapped[str] = mapped_column(CITEXT)
+    role_id: Mapped[uuid.UUID]
+    client_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), server_default=text("'{}'"))
+    token_hash: Mapped[bytes] = mapped_column(BYTEA, unique=True)
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = now_column()
+    expires_at: Mapped[datetime]
+    accepted_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]

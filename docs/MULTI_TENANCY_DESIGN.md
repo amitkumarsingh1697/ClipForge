@@ -1,6 +1,6 @@
 # Multi-tenancy design
 
-Design from Phase Zero. Not built yet. The tenant is the agency workspace (`organizations`). Clients are separated inside it.
+Design from Phase Zero. Built: the four layers (F-2) and the roles (F-5, F-9). The tenant is the agency workspace (`organizations`). Clients are separated inside it.
 
 ```
 Platform → Agency workspace → Members
@@ -23,7 +23,7 @@ Layers 3 and 4 were tested on PostgreSQL 16 with `docs/schema/design_v1.sql` and
 
 **Connection pooling:** the workspace is set with `SET LOCAL` inside each transaction, so it cannot survive into the next request on a reused connection.
 
-**Work that crosses tenants** goes through a few narrow `SECURITY DEFINER` functions that return ids only: claim the next job, find due posts, and resolve an invitation or approval token to its workspace. The caller then opens a normal tenant transaction.
+**Work that crosses tenants** goes through a few narrow `SECURITY DEFINER` functions that return ids only: claim the next job, and find due posts. The caller then opens a normal tenant transaction. Invitation links carry the workspace id beside the secret, so they need no such function.
 
 **Global tables** (`users`, `sessions`, `user_tokens`, `plans`) have no row-level security. Only the identity module may read them, and other modules see people through memberships.
 
@@ -50,6 +50,7 @@ Permissions are strings checked on the server. Roles are rows, so a workspace ca
 Rules that cannot be switched off:
 
 - A workspace always keeps at least one owner. Nobody can grant a permission they do not hold.
+- Nobody can change or remove a member or role that can do more than they can. The owner role cannot be edited.
 - Agency staff cannot decide for the client. If an agency records an approval received by phone, it is stored as recorded by that person, with a required note.
 - Client approvers and other external roles see only approved work or work sent to them, never internal comments, scores or costs. They are not paid seats.
 - An unassigned client gives 404, the same as one that does not exist.
