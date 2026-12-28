@@ -1,4 +1,5 @@
 """Browsers, a mailbox and shortcuts for testing the hosted API from the outside."""
+import base64
 import email
 import re
 from email import policy
@@ -22,7 +23,8 @@ def outbox(tmp_path):
 @pytest.fixture
 def api(db, outbox, monkeypatch):
     for k, v in {"PUBLIC_URL": SITE, "MAIL_URL": f"file://{outbox}", "MAIL_FROM": "ClipForge <no-reply@clipforge.test>",
-                 "PASSWORD_BREACH_CHECK": "0"}.items():
+                 "PASSWORD_BREACH_CHECK": "0",
+                 "CREDENTIAL_KEYS": f"k1:{base64.b64encode(b'1' * 32).decode()}"}.items():
         monkeypatch.setenv(k, v)
     get_settings.cache_clear()
     from app.hosted import create_app

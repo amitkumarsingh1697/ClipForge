@@ -22,6 +22,8 @@ source_modules =
     app.modules.brands
     app.modules.content
     app.modules.audit
+    app.modules.credentials
+    app.modules.ai_gateway
 forbidden_modules =
     app.core.db
 allow_indirect_imports = True

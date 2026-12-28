@@ -7,6 +7,7 @@ Four layers keep agencies apart (docs/MULTI_TENANCY_DESIGN.md). Two are here:
 """
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -70,3 +71,13 @@ def own_workspaces_session(user_id: uuid.UUID) -> Iterator[Session]:
     with Session(get_engine(), expire_on_commit=False) as s, s.begin():
         s.execute(text("SELECT set_config('app.user_id', :usr, true)"), {"usr": str(user_id)})
         yield s
+
+
+def workspaces_from(function: str, *args) -> list[uuid.UUID]:
+    """For work that crosses workspaces: calls a database function that returns workspace ids and nothing else.
+    The caller then opens a tenant_session for each of them."""
+    if not re.fullmatch(r"system_orgs_[a-z_]+", function):
+        raise ValueError(function)
+    params = {f"p{i}": a for i, a in enumerate(args)}
+    with Session(get_engine()) as s:
+        return list(s.scalars(text(f"SELECT {function}({', '.join(f':{p}' for p in params)})"), params))

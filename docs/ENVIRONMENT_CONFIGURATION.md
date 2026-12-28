@@ -39,6 +39,10 @@ uvicorn app.hosted:create_app --factory --port 8080
 | `PASSWORD_BREACH_CHECK` | On by default. Sends the first 5 characters of a new password's SHA-1 to `api.pwnedpasswords.com`, never the password. If that service is down, the check is skipped |
 | `FORWARDED_ALLOW_IPS` | The proxy's address, read by uvicorn. Without it, every visitor seems to come from the proxy and they share one sign-in limit |
 
+| `CREDENTIAL_KEYS` | Master keys for stored credentials, newest first, as `id:key`. Make one with `echo "k1:$(openssl rand -base64 32)"`. Keep it in the host's secret store **and** in a second safe place: without it, stored credentials are lost |
+
+**Changing the master key:** put the new one first (`k2:…,k1:…`), restart, run `python -m app.modules.credentials.rotate`, and remove the old one when it says so.
+
 Without `MAIL_URL`, nobody can register, and the API says so. **Still needed before real use:** an account at an email provider and a domain.
 
 ### How accounts work

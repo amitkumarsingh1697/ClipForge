@@ -50,6 +50,7 @@ def agency(person):
         r = post(owner.c, "/orgs", name=f"Agency {name}")
         assert r.status_code == 201, r.text
         owner.org = r.json()["id"]
+        owner.org_uuid = uuid.UUID(owner.org)
         owner.roles = {x["key"]: x["id"] for x in owner.get("/roles")["items"]}
         return owner
     return make
@@ -127,7 +128,7 @@ def test_another_agency_gets_404_on_every_route(api, agency, hire):
     ed = hire(a, "ed", "editor", [c])
     a.ok("POST", "/invitations", email="new@example.com", role_id=a.roles["editor"])
     theirs = {"client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
-              "invitation_id": a.get("/invitations")["items"][0]["id"]}
+              "provider": "claude", "invitation_id": a.get("/invitations")["items"][0]["id"]}
     bodies = {"/clients": {"name": "x"}, "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
     routes = [(m, r.path) for r in all_routes(api) if "{org_id}" in r.path for m in r.methods]
@@ -139,6 +140,8 @@ def test_another_agency_gets_404_on_every_route(api, agency, hire):
                 continue
             body = next((v for k, v in bodies.items() if inner.endswith(k)), {})
             url = path.format(org_id=org, **theirs)
+            if org == b.org and "/ai/" in inner:  # a provider's name is not one of A's ids
+                continue
             r = b.c.request(method, url, json=body if method in ("POST", "PATCH", "PUT") else None)
             assert code(r) == (404, "not_found"), (method, url, r.text)
     # Nothing changed, and B can't pull A's people or roles into its own workspace

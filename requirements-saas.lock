@@ -517,6 +517,7 @@ cryptography==51.0.1 \
     --hash=sha256:fe98363c62de07fa9ac1644432df4981eeefede15d14284b75dd365493b0a4dd
     # via
     #   -c requirements-dev.lock
+    #   -r requirements-saas.txt
     #   google-auth
 ctranslate2==4.9.5 \
     --hash=sha256:02ffcd1524d9e479ade32bd05cadcb681ffa9b5da82a2967c61e9edcc0727d1d \

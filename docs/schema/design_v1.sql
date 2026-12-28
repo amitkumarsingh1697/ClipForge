@@ -166,7 +166,7 @@ CREATE TABLE brand_assets (
     FOREIGN KEY (org_id, brand_id) REFERENCES brands (org_id, id) ON DELETE CASCADE
 );
 
-CREATE TABLE oauth_credentials (                  -- envelope-encrypted; only the credential service reads it
+CREATE TABLE credentials (                        -- envelope-encrypted; only the credential service reads it
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     org_id         uuid NOT NULL REFERENCES organizations ON DELETE CASCADE,
     provider       text NOT NULL,
@@ -195,7 +195,7 @@ CREATE TABLE social_accounts (
     UNIQUE (org_id, id), UNIQUE (org_id, client_id, id), UNIQUE (org_id, client_id, platform, external_id),
     FOREIGN KEY (org_id, client_id) REFERENCES clients (org_id, id) ON DELETE CASCADE,
     FOREIGN KEY (org_id, client_id, brand_id) REFERENCES brands (org_id, client_id, id) ON DELETE SET NULL (brand_id),
-    FOREIGN KEY (org_id, credential_id) REFERENCES oauth_credentials (org_id, id) ON DELETE SET NULL (credential_id)
+    FOREIGN KEY (org_id, credential_id) REFERENCES credentials (org_id, id) ON DELETE SET NULL (credential_id)
 );
 
 -- ============================================================ campaigns and content
@@ -512,7 +512,7 @@ CREATE TABLE ai_configurations (
     credential_id uuid,                           -- bring-your-own key; NULL = platform key
     monthly_budget_minor bigint,
     UNIQUE (org_id, id), UNIQUE (org_id, task),
-    FOREIGN KEY (org_id, credential_id) REFERENCES oauth_credentials (org_id, id) ON DELETE SET NULL (credential_id)
+    FOREIGN KEY (org_id, credential_id) REFERENCES credentials (org_id, id) ON DELETE SET NULL (credential_id)
 );
 
 CREATE TABLE ai_runs (                            -- cost tracking and evaluation

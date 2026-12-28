@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # file:///some/folder to write them to disk while developing
     mail_url: str = ""
     mail_from: str = ""               # ClipForge <no-reply@example.com>
+    # Master keys for stored credentials, newest first: id:base64 of 32 bytes, separated by commas
+    credential_keys: str = ""
     # Refuse passwords known from leaks. Sends the first 5 characters of the password's SHA-1 to
     # api.pwnedpasswords.com, never the password or the email.
     password_breach_check: bool = True
