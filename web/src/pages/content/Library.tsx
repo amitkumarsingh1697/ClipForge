@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Film, LayoutGrid, List, Trash2, Video } from 'lucide-react'
+import { Film, LayoutGrid, List, Trash2, Video, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { clipsQuery, sourcesQuery } from '@/lib/content'
 import { clientsQuery } from '@/lib/data'
-import { plural } from '@/lib/format'
+import { date, plural } from '@/lib/format'
 import { useWorkspace } from '@/lib/session'
 import { Button, ButtonLink } from '@/ui/Button'
 import { Confirm } from '@/ui/Dialog'
@@ -19,6 +19,9 @@ import { SourceRow } from './Sources'
 
 const VIEW = 'clipforge.library'
 const STATUSES = { ready: 'Ready', rendering: 'Being made', queued: 'Waiting', failed: 'Failed' }
+const VIDEO_STATUSES = { ready: 'Done', processing: 'Being searched', pending: 'Waiting', failed: 'Failed', expired: 'Original deleted' }
+const clipStatuses = Object.keys(STATUSES) as (keyof typeof STATUSES)[]
+const videoStatuses = Object.keys(VIDEO_STATUSES) as (keyof typeof VIDEO_STATUSES)[]
 
 export function Library() {
   const { id, slug, can } = useWorkspace()
@@ -28,8 +31,8 @@ export function Library() {
   const videos = search.show === 'videos'
   const filters = { client_id: client, q, cursor: after }
   // At most 48 cards are in the page, however many clips there are
-  const clips = useQuery({ ...clipsQuery(id, { ...filters, render_status: search.status, limit: 48 }), enabled: !videos, placeholderData: keepPreviousData })
-  const sources = useQuery({ ...sourcesQuery(id, { ...filters, limit: 50 }), enabled: videos, placeholderData: keepPreviousData })
+  const clips = useQuery({ ...clipsQuery(id, { ...filters, render_status: clipStatuses.find((x) => x === search.status), made_on: search.day, limit: 48 }), enabled: !videos, placeholderData: keepPreviousData })
+  const sources = useQuery({ ...sourcesQuery(id, { ...filters, status: videoStatuses.find((x) => x === search.status), limit: 50 }), enabled: videos, placeholderData: keepPreviousData })
   const clients = useQuery(clientsQuery(id)).data ?? []
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem(VIEW) === 'list' ? 'list' : 'grid'))
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -48,8 +51,8 @@ export function Library() {
     none()
     void navigate({ search: (s) => ({ ...s, after: undefined, ...values }), replace: 'q' in values })
   }
-  const filtered = !!(client || q || (!videos && search.status))
-  const clear = <Button onClick={() => set({ client: undefined, q: undefined, status: undefined })}>Clear filters</Button>
+  const filtered = !!(client || q || search.status || search.day)
+  const clear = <Button onClick={() => set({ client: undefined, q: undefined, status: undefined, day: undefined })}>Clear filters</Button>
   const toPage = (cursor?: string) => {
     none()
     void navigate({ search: (s) => ({ ...s, after: cursor }) })
@@ -62,7 +65,7 @@ export function Library() {
           label="What to show"
           value={videos ? 'videos' : 'clips'}
           options={[{ value: 'clips', label: 'Clips' }, { value: 'videos', label: 'Original videos' }]}
-          onChange={(v) => set({ show: v === 'videos' ? v : undefined, status: undefined })}
+          onChange={(v) => set({ show: v === 'videos' ? v : undefined, status: undefined, day: undefined })}
         />
         <SearchBox label={videos ? 'Find a video' : 'Find a clip'} value={q ?? ''} onFind={(text) => set({ q: text || undefined })} />
         <Filter label="Client" value={client ?? ''} onChange={(v) => set({ client: v || undefined })}>
@@ -71,14 +74,19 @@ export function Library() {
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </Filter>
+        <Filter label="Status" value={search.status ?? ''} onChange={(v) => set({ status: (v || undefined) as typeof search.status })}>
+          <option value="">Any status</option>
+          {Object.entries(videos ? VIDEO_STATUSES : STATUSES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </Filter>
+        {search.day && (
+          <Button icon={X} onClick={() => set({ day: undefined })}>
+            Made on {date(`${search.day}T12:00:00Z`, 'UTC')}
+          </Button>
+        )}
         {!videos && (
           <>
-            <Filter label="Status" value={search.status ?? ''} onChange={(v) => set({ status: (v || undefined) as typeof search.status })}>
-              <option value="">Any status</option>
-              {Object.entries(STATUSES).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </Filter>
             <div className="sm:ml-auto">
               <Choice
                 label="View"

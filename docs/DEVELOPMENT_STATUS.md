@@ -2,8 +2,8 @@
 
 **Read this first when picking up work.** Last updated 28 December 2026, during stage 3.
 
-**Now:** stage 3 (interface foundation). U-1 to U-4 are done. From stage 2, F-11 (staging) waits for the choice of host.
-**Next:** U-5 and U-6.
+**Now:** stage 3 (interface foundation) is done. From stage 2, F-11 (staging) waits for the choice of host.
+**Next:** stage 4 (agency workflows), from W-1.
 
 ## How to pick up a piece
 
@@ -62,8 +62,8 @@ Written code alone is never "Tested".
 | U-2 | Sign-in, onboarding, workspace switcher, team and settings | U-1, F-9 | Tested | `web/e2e/accounts.spec.ts`: a new agency registers, sets itself up and invites an editor, with real emails, on a computer and a phone. A manual screen reader pass is still to do |
 | U-3 | Clients and brand kits, with a real rendered preview | U-2, F-10 | Tested | `web/e2e/content.spec.ts`: five clients and brands made in the browser. The preview is one frame of a real 3-second render, made by a worker (job kind `preview`) when someone opens a brand whose picture is old |
 | U-4 | Upload, video library, project page, live job progress | U-3, F-8 | Tested | `web/e2e/content.spec.ts`: an interrupted upload goes on after the page was closed, the engine's own steps are shown, the clip plays and downloads, a broken file says why and can be tried again. Pages ask for progress every 2.5 seconds, only while something runs. Editing clips is W-3 |
-| U-5 | Dashboard, search, command palette, notifications area | U-4 | Planned |  |
-| U-6 | The one 3D scene, with fallbacks | U-2 | Planned |  |
+| U-5 | Dashboard, search, command palette, notifications area | U-4 | Tested | `web/e2e/content.spec.ts` follows the numbers to the lists behind them, searches with the keyboard alone, and goes from a failed video to its project. `tests/test_content.py`: an editor's dashboard counts only their clients. Not on it yet, because the features do not exist: approvals (stage 4), publishing (stage 5), AI insights (stage 6). Notifications come from the jobs; what was seen is remembered per browser until stage 4 adds a table |
+| U-6 | The one 3D scene, with fallbacks | U-2 | Tested | `web/src/scene/film.ts`, on sign-in. `web/e2e/accounts.spec.ts`: it plays once and then draws nothing more, and is not even downloaded with reduced motion. Not tried on real weak devices |
 
 ## Stage 4: Agency workflows
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
@@ -195,3 +195,27 @@ class Media(BaseModel):
     """Links that anyone can open for ten minutes."""
     video_url: str
     cover_url: str | None = None
+
+
+# ---------------------------------------------------------------- dashboard
+class StageCount(BaseModel):
+    stage: Stage
+    projects: int
+
+
+class DayCount(BaseModel):
+    day: date
+    clips: int
+
+
+class Dashboard(BaseModel):
+    """Every number is the length of a list that the API also gives, with the same filter."""
+    clients: int  # not archived
+    videos: int
+    videos_failed: int
+    clips_ready: int
+    clips_failed: int
+    stages: list[StageCount]  # all of them, in the order of the work
+    clips_by_day: list[DayCount]  # the last 14 days in the workspace's time zone, today last
+    due: list[ProjectOut]  # unfinished projects with a date, the most urgent first
+    recent_clips: list[ClipOut]  # finished ones

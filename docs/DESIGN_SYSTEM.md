@@ -29,6 +29,7 @@ Dark is the default. All text pairs below were calculated and pass WCAG AA (4.5)
 | `warning` | `#F2B84B` | 8.6 to 11.0 | Needs attention |
 | `danger` | `#FF8080` | 6.3 to 8.1 | Failed, destructive |
 | `info` | `#7DB7FF` | 7.4 to 9.4 | Processing |
+| `chart` | `#8D6BF2` | 4.9 on `surface-1` | Bars and lines of charts |
 | `border-strong` | `#6A6777` | 3.4 on `surface-1` | Input edges |
 
 **Light theme** (on white): `text` `#17161C` 18.0, `text-2` `#55525F` 7.6, `accent` `#6D45E0` 5.9, `success` `#12744A` 5.8, `warning` `#8A5300` 6.3, `danger` `#B3261E` 6.5. The client portal and reports default to light because clients read and print them.

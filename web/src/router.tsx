@@ -1,5 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
-import { STAGES } from './lib/content'
+import { STAGES, type Clip, type Source } from './lib/content'
 import { meQuery, workspaceQuery, workspacesQuery } from './lib/session'
 import { queryClient } from './lib/query'
 import { Shell } from './shell/Shell'
@@ -116,16 +116,17 @@ const workspace = createRoute({
   },
   component: Shell,
 })
-const home = createRoute({
-  getParentRoute: () => workspace,
-  path: '/',
-  component: lazyRouteComponent(() => import('./pages/Home'), 'Home'),
-})
-
 const id = (v: unknown) => (typeof v === 'string' && /^[\da-f-]{36}$/i.test(v) ? v : undefined)
 const text = (v: unknown) => (v === undefined || v === '' ? undefined : String(v).slice(0, 100)) // the router reads "2027" as a number
 const cursor = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 const one = <T extends string>(v: unknown, of: readonly T[]) => of.find((x) => x === v)
+
+const home = createRoute({
+  getParentRoute: () => workspace,
+  path: '/',
+  validateSearch: (s: Record<string, unknown>): { clip?: string } => ({ clip: id(s.clip) }),
+  component: lazyRouteComponent(() => import('./pages/home/Home'), 'Home'),
+})
 
 const clients = createRoute({
   getParentRoute: () => workspace,
@@ -179,12 +180,13 @@ const project = createRoute({
   validateSearch: (s: Record<string, unknown>): { clip?: string; after?: string } => ({ clip: id(s.clip), after: cursor(s.after) }),
   component: lazyRouteComponent(() => import('./pages/content/Project'), 'ProjectPage'),
 })
-type LibrarySearch = { show?: 'videos'; client?: string; status?: 'queued' | 'rendering' | 'ready' | 'failed'; q?: string; after?: string; clip?: string }
+type LibrarySearch = { show?: 'videos'; client?: string; status?: Clip['render_status'] | Source['status']; day?: string; q?: string; after?: string; clip?: string }
 const library = createRoute({
   getParentRoute: () => workspace,
   path: '/library',
   validateSearch: (s: Record<string, unknown>): LibrarySearch => ({
-    show: one(s.show, ['videos']), client: id(s.client), status: one(s.status, ['queued', 'rendering', 'ready', 'failed']),
+    show: one(s.show, ['videos']), client: id(s.client), status: one(s.status, ['queued', 'rendering', 'ready', 'failed', 'pending', 'processing', 'expired']),
+    day: typeof s.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.day) ? s.day : undefined,
     q: text(s.q), after: cursor(s.after), clip: id(s.clip),
   }),
   component: lazyRouteComponent(() => import('./pages/content/Library'), 'Library'),

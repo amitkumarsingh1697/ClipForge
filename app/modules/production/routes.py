@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
 
 from app.core.context import Context
+from app.modules.content.schemas import Step
 from app.modules.production import jobs
 from app.modules.workspaces.deps import require
 
@@ -22,6 +23,9 @@ class JobOut(BaseModel):
     client_id: uuid.UUID
     kind: Literal["ingest", "render"]
     subject_id: uuid.UUID
+    project_id: uuid.UUID | None
+    title: str | None  # of the video or clip
+    progress: list[Step]
     status: Status
     attempt: int
     cancel_requested: bool
@@ -32,6 +36,15 @@ class JobOut(BaseModel):
     finished_at: datetime | None
 
 
+def _out(ctx: Context, found: list) -> list[JobOut]:
+    about = jobs.subjects(ctx, found)
+    for j in found:
+        row = about.get(j.subject_id)
+        j.project_id, j.title = (row.project_id, row.title) if row else (None, None)
+        j.progress = (row.engine_meta.get("progress") or {}).get("stages") or [] if row else []
+    return [JobOut.model_validate(j) for j in found]
+
+
 class JobList(BaseModel):
     items: list[JobOut]
 
@@ -40,14 +53,14 @@ class JobList(BaseModel):
 def list_jobs(ctx: Maker, client_id: uuid.UUID | None = None, status: Status | None = None,
               limit: Annotated[int, Query(ge=1, le=100)] = 50) -> JobList:
     """The newest first. `subject_id` is the source of an ingest job and the clip of a render job."""
-    return JobList(items=[JobOut.model_validate(j) for j in jobs.listing(ctx, limit, client_id, status)])
+    return JobList(items=_out(ctx, jobs.listing(ctx, limit, client_id, status)))
 
 
 @router.post("/{job_id}/cancel")
 def cancel_job(job_id: uuid.UUID, ctx: Maker) -> JobOut:
-    return JobOut.model_validate(jobs.cancel(ctx, job_id))
+    return _out(ctx, [jobs.cancel(ctx, job_id)])[0]
 
 
 @router.post("/{job_id}/retry")
 def retry_job(job_id: uuid.UUID, ctx: Maker) -> JobOut:
-    return JobOut.model_validate(jobs.retry(ctx, job_id))
+    return _out(ctx, [jobs.retry(ctx, job_id)])[0]

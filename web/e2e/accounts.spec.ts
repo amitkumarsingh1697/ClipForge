@@ -142,3 +142,23 @@ test('works on a phone, and with the keyboard alone', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(invite).toBeFocused()
 })
+
+test('the moving picture on sign-in plays, and stays away where it would bother', async ({ page, newPerson }) => {
+  await page.goto('/sign-in')
+  const scene = page.getByTestId('scene')
+  await expect(scene.locator('canvas')).toBeVisible()
+  await expect(scene).toHaveAttribute('data-scene', 'still', { timeout: 30_000 }) // it ends, and draws no more
+  await accessible(page, 'sign-in with the scene')
+  await shot(page, 'scene')
+
+  const calm = await newPerson()
+  const loaded: string[] = []
+  calm.on('request', (r) => loaded.push(r.url()))
+  await calm.emulateMedia({ reducedMotion: 'reduce' })
+  await calm.setViewportSize({ width: 1440, height: 900 })
+  await calm.goto('/sign-in')
+  await expect(calm.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await calm.waitForTimeout(1000)
+  expect(loaded.filter((u) => u.includes('film'))).toEqual([])
+  await expect(calm.locator('canvas')).toHaveCount(0)
+})

@@ -336,3 +336,44 @@ def test_lists_say_what_is_in_them(boss, storage, sample_video):
     found = lambda where, q: len(boss.get(f"/{where}?q={q}")["items"])  # noqa: E731
     assert [found("sources", q) for q in ("talk", "100%25", "%25%25", "_")] == [1, 1, 0, 0]
     assert found("clips", c["title"][:4]) == 1 and found("projects", "laun") == 1 and found("projects", "zzz") == 0
+
+
+def test_every_number_of_the_dashboard_is_the_length_of_a_list(boss, storage, sample_video, hire):
+    other = client(boss, "Zen", rights_attested=True)
+    mine, theirs = (project(boss, brand(boss, client_id=c)["id"], options=FAST, due_at=due) for c, due in (
+        (boss.client, "2030-01-02T10:00:00Z"), (other, "2030-01-01T10:00:00Z")))
+    boss.ok("POST", "/sources", project_id=mine, upload_id=uploaded(boss, sample_video.read_bytes()), title="Talk")
+    boss.ok("POST", "/sources", project_id=theirs, upload_id=uploaded(boss, b"no video", other), title="Broken")
+    names = {j["title"]: j for j in boss.get("/jobs")["items"]}
+    assert set(names) == {"Talk", "Broken"} and names["Talk"]["project_id"] == mine
+    work()
+
+    editor = hire(boss, "ed", "editor", [boss.client])
+    for who, videos, failed in ((boss, 2, 1), (editor, 1, 0)):
+        now = who.get("/dashboard")
+        assert (now["videos"], now["videos_failed"], now["clips_ready"], now["clips_failed"]) == (videos, failed, 1, 0)
+        size = lambda path: len(who.get(path)["items"])  # noqa: B023, E731
+        assert now["clients"] == size("/clients") == videos
+        assert now["videos"] == size("/sources") and now["videos_failed"] == size("/sources?status=failed")
+        assert now["clips_ready"] == size("/clips?render_status=ready")
+        assert {s["stage"]: s["projects"] for s in now["stages"]}["production"] == size("/projects?stage=production")
+        assert len(now["clips_by_day"]) == 14 and [d["clips"] for d in now["clips_by_day"]] == [0] * 13 + [1]
+        assert size(f"/clips?made_on={now['clips_by_day'][-1]['day']}") == 1
+        assert size(f"/clips?made_on={now['clips_by_day'][-2]['day']}") == 0
+        assert [p["id"] for p in now["due"]] == [theirs, mine][-videos:]
+        assert [c["project_id"] for c in now["recent_clips"]] == [mine]
+
+
+def test_the_dashboard_counts_days_in_the_workspaces_time_zone(boss, storage, sample_video):
+    from sqlalchemy import text
+
+    from app.core.tenancy import tenant_session
+    boss.ok("POST", "/sources", project_id=project(boss, brand(boss)["id"], options=FAST),
+            upload_id=uploaded(boss, sample_video.read_bytes()))
+    work()
+    boss.ok("PATCH", "", timezone="Asia/Kolkata")
+    days = boss.get("/dashboard")["clips_by_day"]
+    with tenant_session(boss.org_uuid) as s:  # half past midnight in India is still the day before in UTC
+        s.execute(text("UPDATE clips SET created_at = (CAST(:d AS date) + time '00:30') AT TIME ZONE 'Asia/Kolkata'"),
+                  {"d": days[-3]["day"]})
+    assert [d["clips"] for d in boss.get("/dashboard")["clips_by_day"]][-3:] == [1, 0, 0]

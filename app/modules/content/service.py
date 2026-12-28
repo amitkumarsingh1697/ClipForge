@@ -4,11 +4,11 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import PurePath
 from typing import Any
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Date, Select, cast, func, select, update
 
 from app import pipeline
 from app.config import get_settings
@@ -44,8 +44,16 @@ def _load(s: TenantSession, ctx: Context, model: type, row_id: uuid.UUID, name: 
     return row
 
 
-def _page(q: Select, model: type, limit: int, after: After, find: str | None = None, **filters: Any) -> Select:
+def _day(moment: Any) -> Any:
+    """The day in the workspace's time zone. Row security leaves only the one workspace to choose from."""
+    return cast(func.timezone(select(Organization.timezone).scalar_subquery(), moment), Date)
+
+
+def _page(q: Select, model: type, limit: int, after: After, find: str | None = None,
+          made_on: date | None = None, **filters: Any) -> Select:
     """The newest first."""
+    if made_on:
+        q = q.where(_day(model.created_at) == made_on)
     if find:
         q = q.where(getattr(model, "name" if model is ContentProject else "title").icontains(find, autoescape=True))
     for column, value in filters.items():
@@ -192,6 +200,35 @@ def clip(ctx: Context, clip_id: uuid.UUID) -> tuple[Clip, ClipVersion | None]:
     if row is None:
         raise ApiError(404, "not_found", "This clip was not found.")
     return tuple(row)
+
+
+def dashboard(ctx: Context, days: int = 14, rows: int = 6) -> dict:
+    """Numbers for the first page. `_visible` keeps them to the clients of this member, like the lists."""
+    def number(s: TenantSession, model: type, *where: Any) -> int:
+        return s.scalar(select(func.count()).select_from(_visible(ctx, model).where(*where).subquery()))
+
+    with ctx.session() as s:
+        today = s.scalar(select(_day(func.now())))
+        start = today - timedelta(days=days - 1)
+        made = _day(Clip.created_at)
+        mine = Clip.client_id.in_(clients.visible_ids(ctx))
+        # The first condition lets the database skip old rows; the second one is exact
+        by_day = dict(s.execute(select(made, func.count()).where(
+            mine, Clip.created_at > func.now() - timedelta(days=days + 1), made >= start).group_by(made)).all())
+        stages = dict(s.execute(select(ContentProject.stage, func.count()).where(
+            ContentProject.client_id.in_(clients.visible_ids(ctx))).group_by(ContentProject.stage)).all())
+        return {
+            "clients": s.scalar(select(func.count()).select_from(clients.Client).where(
+                clients.Client.id.in_(clients.visible_ids(ctx)), clients.Client.status != "archived")),
+            "videos": number(s, SourceVideo), "videos_failed": number(s, SourceVideo, SourceVideo.status == "failed"),
+            "clips_ready": number(s, Clip, Clip.render_status == "ready"),
+            "clips_failed": number(s, Clip, Clip.render_status == "failed"),
+            "stages": stages,
+            "clips_by_day": [(d, by_day.get(d, 0)) for d in (start + timedelta(days=i) for i in range(days))],
+            "due": list(s.scalars(_visible(ctx, ContentProject).where(
+                ContentProject.due_at.is_not(None), ContentProject.stage.not_in(("published", "archived")))
+                .order_by(ContentProject.due_at, ContentProject.id).limit(rows))),
+            "recent_clips": [tuple(r) for r in s.execute(_page(_clips(ctx), Clip, rows, None, render_status="ready"))]}
 
 
 def versions(ctx: Context, clip_id: uuid.UUID) -> list[ClipVersion]:
