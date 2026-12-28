@@ -22,6 +22,7 @@ from app.engine.context import require_context
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.ai_gateway.routes import router as ai
 from app.modules.audit.routes import router as audit
+from app.modules.billing.routes import router as usage
 from app.modules.brands.routes import router as brands
 from app.modules.clients.routes import router as clients
 from app.modules.content.routes import router as content
@@ -70,7 +71,7 @@ def create_app() -> FastAPI:
         log.warning("STORAGE_* is not set: nobody can upload a video")
     app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
     api = APIRouter(prefix="/api/v1")
-    for router in (identity, workspaces, clients, brands, uploads, content, jobs, ai, audit):
+    for router in (identity, workspaces, clients, brands, uploads, content, jobs, ai, usage, audit):
         api.include_router(router)
     app.include_router(api)
     app.add_api_route("/health", health)

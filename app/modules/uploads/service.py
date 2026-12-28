@@ -19,6 +19,7 @@ from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, tenant_session, workspaces_from
 from app.modules.audit.service import record
+from app.modules.billing import service as billing
 from app.modules.clients import service as clients
 from app.modules.uploads.models import Upload
 
@@ -49,10 +50,12 @@ def start(ctx: Context, client_id: uuid.UUID, name: str, size: int) -> Upload:
     rate_limit.hit("uploads", str(ctx.org_id), 1000, 24 * 3600)
     with ctx.session() as s:
         clients.load(s, ctx, client_id)
+        billing.need(s, "storage_gb", size / billing.GB)
     key = storage.new_key(ctx.org_id, client_id, "source", ext)
     storage_id = storage.start_parts(key)
     try:
         with ctx.session() as s:
+            billing.need(s, "storage_gb", size / billing.GB)  # again: another upload may have started since
             clients.load(s, ctx, client_id)
             upload = Upload(client_id=client_id, name=name, object_key=key, storage_id=storage_id, bytes=size,
                             part_bytes=storage.part_size(size), created_by=ctx.user_id,

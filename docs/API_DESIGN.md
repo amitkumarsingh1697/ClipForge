@@ -1,6 +1,6 @@
 # API design
 
-Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py`: Identity (F-3), Workspaces without `usage`, Team, Clients without `overview` (F-5, F-9), AI (F-6), Uploads (F-7), Jobs without `events` (F-8), Brands, Projects, sources and Clips (F-10). The existing endpoints stay as they are in the local edition.
+Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py`: Identity (F-3), Workspaces with `usage` (F-12), Team, Clients without `overview` (F-5, F-9), AI (F-6), Uploads (F-7), Jobs without `events` (F-8), Brands, Projects, sources and Clips (F-10). The existing endpoints stay as they are in the local edition.
 
 ## 1. Conventions
 

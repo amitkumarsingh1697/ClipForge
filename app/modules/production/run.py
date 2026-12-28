@@ -20,10 +20,12 @@ from sqlalchemy import delete, select, update
 from app import pipeline
 from app.config import get_settings
 from app.core import storage
+from app.core.errors import ApiError
 from app.core.tenancy import tenant_session
 from app.engine import context
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.ai_gateway import service as ai
+from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
 from app.modules.content import service as content
@@ -101,13 +103,17 @@ def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
         raise Refused(err.code, err.message) from None
     if not 1 <= info.duration <= limit * 3600:
         raise Refused("bad_length", f"Videos can be between 1 second and {limit} hours long.")
-    with tenant_session(lease.org_id) as s:
-        lease.check(s)
-        # An earlier attempt may have stopped half-way through making clips. None of them was rendered yet, because
-        # rendering is queued only at the end of this job.
-        s.execute(delete(Clip).where(Clip.source_id == source_id))
-        s.execute(update(SourceVideo).where(SourceVideo.id == source_id).values(
-            duration_s=info.duration, width=info.width, height=info.height, error=None))
+    try:
+        with tenant_session(lease.org_id) as s:
+            lease.check(s)
+            # An earlier attempt may have stopped half-way through making clips. None of them was rendered yet, because
+            # rendering is queued only at the end of this job.
+            s.execute(delete(Clip).where(Clip.source_id == source_id))
+            s.execute(update(SourceVideo).where(SourceVideo.id == source_id).values(
+                duration_s=info.duration, width=info.width, height=info.height, error=None))
+            billing.need(s, "processing_minutes", 0)
+    except ApiError as e:  # the plan's limit: nothing above was saved, so this video doesn't count
+        raise Refused(e.code, f"This video is {info.duration / 60:.0f} minutes long, which is more than is left. {e.message}") from None
     ctx.jobs.update(source_id.hex, status="queued", raw_path=str(raw))
     with context.use(ctx):
         pipeline.ingest_source(source_id.hex)
@@ -117,11 +123,13 @@ def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
             if task != "render_clip_task":
                 raise Refused("unsupported", "This kind of video is not supported here.")
             jobs.enqueue(s, "render", source.client_id, uuid.UUID(clip_id))
+        billing.count(s, "processing_seconds", info.duration, f"source:{source_id}", source.client_id)
         jobs.succeed(s, lease)
 
 
 # ---------------------------------------------------------------- render a clip
 def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
+    began = time.monotonic()
     clip, source, brand = _load(lease, Clip, clip_id)
     ctx = _context(lease, clip, brand, folder, [])
     raw = files.source(source.object_key, source.bytes, folder)
@@ -148,6 +156,7 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
         storage.put(key(attempt, "cover.jpg"), cover, "image/jpeg")
     with tenant_session(lease.org_id) as s:
         jobs.succeed(s, lease)
+        billing.count(s, "render_seconds", time.monotonic() - began, f"render:{lease.token}", clip.client_id)
         content.save_render(
             s, clip_id, row["meta"], copy=copy, brand_kit_version=brand.kit_version, video_sha256=sha256,
             video_key=key(attempt, "clip.mp4"), cover_key=key(attempt, "cover.jpg") if cover else None,

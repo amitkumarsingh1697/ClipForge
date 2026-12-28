@@ -10,6 +10,7 @@ from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession
 from app.modules.audit.service import record
+from app.modules.billing import service as billing
 from app.modules.clients.models import Client, ClientAssignment
 from app.modules.workspaces.models import Membership
 
@@ -53,6 +54,7 @@ def _attest(ctx: Context, client: Client, values: dict) -> None:
 
 def create(ctx: Context, values: dict) -> Client:
     with ctx.session() as s:
+        billing.need(s, "clients")
         client = Client()
         _attest(ctx, client, values)
         for k, v in values.items():
@@ -68,6 +70,8 @@ def create(ctx: Context, values: dict) -> Client:
 
 def change(ctx: Context, client_id: uuid.UUID, values: dict) -> Client:
     with ctx.session() as s:
+        if values.get("status", "archived") != "archived" and load(s, ctx, client_id).status == "archived":
+            billing.need(s, "clients")
         client = load(s, ctx, client_id, lock=True)
         record(s, ctx, "client.changed", "client", client.id, client_id=client.id, **values)
         _attest(ctx, client, values)

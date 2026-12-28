@@ -17,6 +17,7 @@ from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, tenant_session, workspaces_from
 from app.engine.context import EngineContext, use
 from app.modules.audit.service import record
+from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
 from app.modules.clients import service as clients
@@ -107,6 +108,7 @@ def add_source(ctx: Context, project_id: uuid.UUID, upload_id: uuid.UUID, title:
     """An uploaded file becomes a video of this project, and the search for its best moments is queued."""
     with ctx.session() as s:
         project = _load(s, ctx, ContentProject, project_id, "project")
+        billing.need(s, "processing_minutes", 0.01)  # its length is known when the worker opens it, and checked there
         client = clients.load(s, ctx, project.client_id)
         if client.status == "archived":
             raise ApiError(409, "wrong_state", "This client is archived.")
