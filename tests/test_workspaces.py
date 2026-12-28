@@ -31,7 +31,7 @@ class Person:
 
     def ok(self, method, path, **json):
         r = self(method, path, **json)
-        assert r.status_code in (200, 201, 204), r.text
+        assert r.status_code in (200, 201, 202, 204), r.text
         return r.json() if r.content else None
 
 
@@ -135,7 +135,7 @@ def permission_checks(dependant):
 def test_every_route_checks_the_session_and_the_workspace(api):
     """A new route without a check fails here."""
     public = {"/health", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/login",
-              "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset"}
+              "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset", "/{path:path}"}  # the last: the web app, when built
     from app.modules.identity.deps import signed_in
 
     def uses(dependant, fn):

@@ -93,7 +93,7 @@ def main() -> int:
         "CREDENTIAL_KEYS": f"dev:{base64.b64encode(secrets.token_bytes(32)).decode()}",
         "STORAGE_ENDPOINT": f"http://localhost:{storage_port}", "STORAGE_REGION": "us-east-1",
         "STORAGE_BUCKET": "clipforge-dev", "STORAGE_ACCESS_KEY": "dev", "STORAGE_SECRET_KEY": "devdevdev",
-        "WORK_DIR": f"{folder.name}/work", "PYTHONPATH": str(ROOT)}
+        "WORK_DIR": f"{folder.name}/work", "DATA_DIR": f"{folder.name}/data", "PYTHONPATH": str(ROOT)}
     try:
         boto3.client("s3", endpoint_url=os.environ["STORAGE_ENDPOINT"], region_name="us-east-1",
                      aws_access_key_id="dev", aws_secret_access_key="devdevdev").create_bucket(Bucket="clipforge-dev")
