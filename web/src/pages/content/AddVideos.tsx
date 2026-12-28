@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
-import { CloudUpload } from 'lucide-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { CloudUpload, HardDrive } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Project } from '@/lib/content'
 import { clientQuery } from '@/lib/data'
+import { driveQuery, goToDrive } from '@/lib/drive'
 import { useWorkspace } from '@/lib/session'
 import { addUploads } from '@/lib/uploads'
 import { Button } from '@/ui/Button'
@@ -14,6 +15,8 @@ const TYPES = ['.mp4', '.mov', '.mkv', '.webm', '.m4v']
 export function AddVideos({ project, small }: { project: Project; small?: boolean }) {
   const { id, slug } = useWorkspace()
   const client = useQuery(clientQuery(id, project.client_id)).data
+  const drive = useQuery(driveQuery(id)).data
+  const toDrive = useMutation({ mutationFn: () => goToDrive(id, project.id, `/w/${slug}/projects/${project.id}`), onError: (e) => toast.bad(e.message) })
   const picker = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   if (!client || client.status === 'archived' || !client.rights_attested_at) return null // the page says why
@@ -48,6 +51,7 @@ export function AddVideos({ project, small }: { project: Project; small?: boolea
       <div>
         <p className="font-medium">{small ? `Drop more videos for ${client.name} here` : `Drop a long video of ${client.name} here`}</p>
         <p className="text-sm text-text-3">MP4, MOV, MKV, WebM or M4V. You can keep working while it uploads.</p>
+        {drive && !drive.configured && <p className="text-sm text-text-3">Google Drive is not set up on this server yet.</p>}
       </div>
       <input
         ref={picker}
@@ -61,9 +65,16 @@ export function AddVideos({ project, small }: { project: Project; small?: boolea
           e.target.value = ''
         }}
       />
-      <Button look={small ? 'secondary' : 'primary'} onClick={() => picker.current?.click()}>
-        Choose videos
-      </Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button look={small ? 'secondary' : 'primary'} onClick={() => picker.current?.click()}>
+          Choose videos
+        </Button>
+        {drive?.configured && (
+          <Button icon={HardDrive} busy={toDrive.isPending || toDrive.isSuccess} onClick={() => toDrive.mutate()}>
+            Google Drive
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

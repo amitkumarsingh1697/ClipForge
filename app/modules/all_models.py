@@ -13,9 +13,10 @@ from app.modules.notifications.models import Notification
 from app.modules.posts.models import Post
 from app.modules.production.models import Job, UnusedFile
 from app.modules.review.models import ApprovalDecision, ApprovalLink, ApprovalRequest, Comment
+from app.modules.drive.models import DriveLogin
 from app.modules.social.models import SocialAccount, SocialConnection
 from app.modules.uploads.models import Upload
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
 
 __all__ = ["ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "Invitation", "Job", "Membership",
-           "Notification", "Organization", "Plan", "Post", "RateLimit", "Role", "SocialAccount", "SocialConnection", "SourceVideo", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken"]
+           "Notification", "Organization", "Plan", "Post", "RateLimit", "Role", "DriveLogin", "SocialAccount", "SocialConnection", "SourceVideo", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken"]

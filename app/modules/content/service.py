@@ -12,6 +12,7 @@ from sqlalchemy import Date, Select, cast, func, select, update
 
 from app import pipeline
 from app.config import get_settings
+from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, tenant_session, workspaces_from
@@ -172,31 +173,52 @@ def source(ctx: Context, source_id: uuid.UUID) -> SourceVideo:
         return _load(s, ctx, SourceVideo, source_id, "video")
 
 
+def takes_videos(s: TenantSession, ctx: Context, project_id: uuid.UUID) -> ContentProject:
+    """The project, if videos can be added to it now."""
+    project = _load(s, ctx, ContentProject, project_id, "project")
+    billing.need(s, "processing_minutes", 0.01)  # a video's length is known when the worker opens it, and checked there
+    client = clients.load(s, ctx, project.client_id)
+    if client.status == "archived":
+        raise ApiError(409, "wrong_state", "This client is archived.")
+    if client.rights_attested_at is None:
+        raise ApiError(409, "rights_missing", "First confirm that this client allows you to use their videos.")
+    return project
+
+
+def _add(s: TenantSession, ctx: Context, project: ContentProject, name: str, title: str | None, options: dict,
+         **values: Any) -> SourceVideo:
+    """The search for its best moments is queued."""
+    kit = s.scalar(select(Brand.kit).where(Brand.id == project.brand_id))
+    chosen = {k: kit[k] for k in ("formats", "caption_style") if kit.get(k)} | project.options | options
+    row = SourceVideo(client_id=project.client_id, project_id=project.id, origin_name=name,
+                      title=title or PurePath(name).stem[:100], engine_meta={"options": chosen}, created_by=ctx.user_id,
+                      **values)
+    s.add(row)
+    s.flush()
+    jobs.enqueue(s, "ingest", row.client_id, row.id)
+    record(s, ctx, "source.added", "source", row.id, client_id=row.client_id, title=row.title)
+    return row
+
+
 def add_source(ctx: Context, project_id: uuid.UUID, upload_id: uuid.UUID, title: str | None, options: dict
                ) -> SourceVideo:
-    """An uploaded file becomes a video of this project, and the search for its best moments is queued."""
+    """An uploaded file becomes a video of this project."""
     with ctx.session() as s:
-        project = _load(s, ctx, ContentProject, project_id, "project")
-        billing.need(s, "processing_minutes", 0.01)  # its length is known when the worker opens it, and checked there
-        client = clients.load(s, ctx, project.client_id)
-        if client.status == "archived":
-            raise ApiError(409, "wrong_state", "This client is archived.")
-        if client.rights_attested_at is None:
-            raise ApiError(409, "rights_missing", "First confirm that this client allows you to use their videos.")
+        project = takes_videos(s, ctx, project_id)
         upload = uploads.take(s, ctx, upload_id)
         if upload.client_id != project.client_id:
             raise ApiError(409, "wrong_state", "This file was uploaded for another client.")
-        kit = s.scalar(select(Brand.kit).where(Brand.id == project.brand_id))
-        chosen = {k: kit[k] for k in ("formats", "caption_style") if kit.get(k)} | project.options | options
-        row = SourceVideo(client_id=project.client_id, project_id=project.id, origin="upload",
-                          origin_name=upload.name, title=title or PurePath(upload.name).stem[:100],
-                          object_key=upload.object_key, bytes=upload.bytes, engine_meta={"options": chosen},
-                          created_by=ctx.user_id)
-        s.add(row)
-        s.flush()
-        jobs.enqueue(s, "ingest", row.client_id, row.id)
-        record(s, ctx, "source.added", "source", row.id, client_id=row.client_id, title=row.title)
-        return row
+        return _add(s, ctx, project, upload.name, title, options, origin="upload", object_key=upload.object_key,
+                    bytes=upload.bytes)
+
+
+def add_from_drive(s: TenantSession, ctx: Context, project_id: uuid.UUID, file_id: str, name: str, ext: str, size: int
+                   ) -> SourceVideo:
+    """Its place in storage is taken now and counts for the plan. The worker fills it before it looks for moments."""
+    project = takes_videos(s, ctx, project_id)
+    billing.need(s, "storage_gb", size / billing.GB)
+    return _add(s, ctx, project, name, None, {}, origin="drive", drive_file_id=file_id, bytes=size,
+                object_key=storage.new_key(ctx.org_id, project.client_id, "source", ext))
 
 
 def delete_source(ctx: Context, source_id: uuid.UUID) -> None:

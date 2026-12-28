@@ -26,6 +26,18 @@ def page_policy() -> str:
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
+def drive_policy(policy: str) -> str:
+    """One page, /drive, opens Google's window for picking files. It needs Google's script, frame and styles, which no
+    other page gets."""
+    google, frames = "https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com", "https://docs.google.com https://drive.google.com"
+    if double := get_settings().platforms_test_url:
+        google = frames = double.rstrip("/")
+    return (policy.replace("script-src 'self'", f"script-src 'self' {google}")
+            .replace("style-src 'self'", f"style-src 'self' 'unsafe-inline' {google}")
+            .replace("img-src 'self'", f"img-src 'self' {google}")
+            .replace("connect-src 'self'", f"connect-src 'self' {google}") + f"; frame-src {frames}")
+
+
 class ApiSecurity:
     """Only the public address is served, and only its own pages may change anything. The per-session CSRF token is a
     second check (app/modules/identity/deps.py); this one also covers sign-in, where there is no session yet."""
@@ -39,6 +51,7 @@ class ApiSecurity:
         self.host, self.origin = url.netloc.lower(), f"{url.scheme}://{url.netloc}".lower()
         self.https = url.scheme == "https"
         self.page_policy = page_policy()
+        self.drive_policy = drive_policy(self.page_policy)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -46,15 +59,17 @@ class ApiSecurity:
             return
 
         api = scope["path"].startswith("/api/") or scope["path"] == "/health"
+        drive = scope["path"] == "/drive"
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 h = MutableHeaders(scope=message)
                 if api or "cache-control" not in h:
                     h["Cache-Control"] = "no-store"
-                h["Content-Security-Policy"] = API_POLICY if api else self.page_policy
+                h["Content-Security-Policy"] = API_POLICY if api else self.drive_policy if drive else self.page_policy
                 h["X-Content-Type-Options"] = "nosniff"
-                h["Referrer-Policy"] = "no-referrer"
+                # Google checks that its key is used on our address. It learns that address and nothing more
+                h["Referrer-Policy"] = "strict-origin" if drive else "no-referrer"
                 h["Cross-Origin-Resource-Policy"] = "same-origin"
                 h["Cross-Origin-Opener-Policy"] = "same-origin"
                 h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"

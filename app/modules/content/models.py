@@ -48,6 +48,8 @@ class SourceVideo(HasId, TenantOwned, Base):
         UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
         UniqueConstraint("org_id", "project_id", "id"),
         CheckConstraint("origin IN ('upload', 'url', 'live', 'drive')"),
+        CheckConstraint("origin <> 'drive' OR drive_file_id IS NOT NULL", name="source_videos_drive_check"),
+        Index("source_videos_drive_once", "org_id", "project_id", "drive_file_id", unique=True),
         CheckConstraint("status IN ('pending', 'processing', 'ready', 'failed', 'expired')"),
         ForeignKeyConstraint(["org_id", "client_id", "project_id"],
                              ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
@@ -58,6 +60,7 @@ class SourceVideo(HasId, TenantOwned, Base):
     project_id: Mapped[uuid.UUID]
     origin: Mapped[str]
     origin_name: Mapped[str | None]
+    drive_file_id: Mapped[str | None]
     title: Mapped[str | None]
     object_key: Mapped[str | None] = mapped_column(unique=True)
     bytes: Mapped[int | None] = mapped_column(BigInteger)

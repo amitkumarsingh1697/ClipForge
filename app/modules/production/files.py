@@ -8,6 +8,7 @@ import os
 import shutil
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from app.config import get_settings
@@ -47,8 +48,8 @@ def _make_room(cache: Path, needed: int) -> None:
         total -= size
 
 
-def source(key: str, size: int, folder: Path) -> Path:
-    """The source video as a file in `folder`."""
+def source(key: str, size: int, folder: Path, get: Callable[[str, Path], None] | None = None) -> Path:
+    """The source video as a file in `folder`. `get` brings it when this computer doesn't have it."""
     cache = get_settings().work_dir / "sources"
     kept = cache / Path(key).name  # keys end with a random id
     mine = folder / Path(key).name
@@ -56,7 +57,8 @@ def source(key: str, size: int, folder: Path) -> Path:
         _make_room(cache, size)
         part = kept.with_name(f"{uuid.uuid4().hex}.part")
         try:
-            storage.fetch(key, part)
+            part.parent.mkdir(parents=True, exist_ok=True)
+            (get or storage.fetch)(key, part)
             part.replace(kept)
         finally:
             part.unlink(missing_ok=True)

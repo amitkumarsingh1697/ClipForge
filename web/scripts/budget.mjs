@@ -19,7 +19,7 @@ function files(key, seen = new Set()) {
 const first = files('index.html')
 const total = (set) => [...set].reduce((sum, f) => sum + gzip(f), 0)
 const portal = files('portal.html')
-const rows = [['First load', total(first), 200], ['Client portal', total(portal), 120]]
+const rows = [['First load', total(first), 200], ['Client portal', total(portal), 120], ['Google Drive', total(files('drive.html')), 120]]
 for (const [key, chunk] of Object.entries(manifest)) {
   if (!chunk.isDynamicEntry) continue
   const own = new Set([...files(key)].filter((f) => !first.has(f)))

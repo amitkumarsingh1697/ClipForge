@@ -209,7 +209,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/posts": {"clip_id": theirs["clip_id"], "version": 1, "accounts": [{"account_id": theirs["account_id"]}]},
               "/{post_id}": {"publish_at": (datetime.now(UTC) + timedelta(days=2)).isoformat()}, "/resolve": {"posted": True},
-              "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
+              "/drive": {}, "/drive/files": {"file_ids": ["x"]}, "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
               "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}

@@ -12,7 +12,7 @@ from app.core.models import Base, HasId, TenantOwned, now_column
 
 class Credential(HasId, TenantOwned, Base):
     __tablename__ = "credentials"
-    __table_args__ = (UniqueConstraint("org_id", "id"), CheckConstraint("purpose IN ('ai', 'social')"),
+    __table_args__ = (UniqueConstraint("org_id", "id"), CheckConstraint("purpose IN ('ai', 'social', 'drive')"),
                       ForeignKeyConstraint(["org_id"], ["organizations.id"], ondelete="CASCADE"),
                       Index("credentials_one_ai_key", "org_id", "provider", unique=True,
                             postgresql_where=text("purpose = 'ai'")))

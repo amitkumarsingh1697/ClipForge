@@ -178,9 +178,12 @@ def ingest_source(job_id: str) -> list[str]:
                 _notify(f"{rights.summary_line(risk)} for '{title}'.\n" + "\n".join(f"• {r}" for r in risk["reasons"][:3]))
             P("download", "done", detail=f"{(meta.get('duration') or 0) / 60:.0f} min video downloaded")
         else:
-            if job["source_type"] == "upload" and not (job.get("meta") or {}).get("rights"):
+            if job["source_type"] in ("upload", "drive") and not (job.get("meta") or {}).get("rights"):
                 store.update(job_id, meta={"rights": rights.assess({"title": title}, "upload")})
-            P("download", "skipped", detail="Uploaded file, nothing to download")
+            if job["source_type"] == "drive":
+                P("download", "done", detail="Copied from Google Drive")
+            else:
+                P("download", "skipped", detail="Uploaded file, nothing to download")
         if raw is None or not raw.exists():
             raise FileNotFoundError(f"raw file missing for job {job_id}")
         store.update(job_id, status="analyzing")

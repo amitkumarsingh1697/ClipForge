@@ -4,6 +4,8 @@ import type { Schemas } from '@/api/client'
 export const ACTIONS: Record<string, string> = {
   'account.connected': 'connected a social account',
   'account.disconnected': 'disconnected a social account',
+  'drive.connected': 'connected their Google Drive',
+  'drive.disconnected': 'disconnected their Google Drive',
   'post.cancelled': 'cancelled a post',
   'post.checked': 'checked whether a clip was posted',
   'post.moved': 'moved a post',
