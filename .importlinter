@@ -1,0 +1,27 @@
+[importlinter]
+root_package = app
+
+[importlinter:contract:engine]
+name = The clipping engine does not know about the hosted edition
+type = forbidden
+source_modules =
+    app.services
+    app.pipeline
+    app.utils
+forbidden_modules =
+    app.modules
+    app.core
+allow_indirect_imports = True
+
+[importlinter:contract:raw-sessions]
+name = Product modules open tenant sessions, never raw ones
+type = forbidden
+source_modules =
+    app.modules.workspaces
+    app.modules.clients
+    app.modules.brands
+    app.modules.content
+    app.modules.audit
+forbidden_modules =
+    app.core.db
+allow_indirect_imports = True

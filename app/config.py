@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     allowed_hosts: str = ""
     max_upload_mb: int = 2048
 
+    # --- hosted edition only (the local edition uses SQLite and needs neither) ---
+    database_url: str = ""            # postgresql+psycopg://… as a member of clipforge_app: cannot bypass isolation
+    migration_database_url: str = ""  # the owner of the tables; used only by `alembic upgrade head`
+
     # --- queue -------------------------------------------------------------
     redis_url: str = "redis://redis:6379/0"
     celery_eager: bool = False  # run tasks inline (CLI / tests), no Redis needed
