@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     # file:///some/folder to write them to disk while developing
     mail_url: str = ""
     mail_from: str = ""               # ClipForge <no-reply@example.com>
+    # Master keys for stored credentials, newest first: id:base64 of 32 bytes, separated by commas
+    credential_keys: str = ""
+    # S3-compatible storage. Leave the endpoint empty for AWS
+    storage_endpoint: str = ""
+    storage_region: str = "auto"
+    storage_bucket: str = ""
+    storage_access_key: str = ""
+    storage_secret_key: str = ""
+    hosted_max_upload_gb: int = 10
     # Refuse passwords known from leaks. Sends the first 5 characters of the password's SHA-1 to
     # api.pwnedpasswords.com, never the password or the email.
     password_breach_check: bool = True

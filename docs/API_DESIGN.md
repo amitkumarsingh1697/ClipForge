@@ -1,6 +1,6 @@
 # API design
 
-Design from Phase Zero for the SaaS edition. Built so far: Identity (F-3), in `app/hosted.py`. The existing endpoints stay as they are in the local edition.
+Design from Phase Zero for the SaaS edition. Built so far: Identity (F-3), Workspaces without `usage`, Team, Clients without `overview` (F-5, F-9) and Uploads (F-7), in `app/hosted.py`. The existing endpoints stay as they are in the local edition.
 
 ## 1. Conventions
 
@@ -20,9 +20,9 @@ Design from Phase Zero for the SaaS edition. Built so far: Identity (F-3), in `a
 | Identity | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify-email`, `/auth/password/forgot`, `/auth/password/reset` · `GET /me` · `POST /me/password` · `GET, DELETE /me/sessions` | 2 |
 | Workspaces | `GET, POST /orgs` · `GET, PATCH` workspace · `GET /audit-events` · `GET /usage` | 2 |
 | Team | `GET, PATCH, DELETE /members` · `GET, POST, DELETE /invitations` · `POST /invitations/accept` · `GET, POST, PATCH /roles` | 2 |
-| Clients | `GET, POST /clients` · `GET, PATCH /clients/{id}` · `PUT /clients/{id}/team` · `GET /clients/{id}/overview` | 2 |
+| Clients | `GET, POST /clients` · `GET, PATCH /clients/{id}` · `GET, PUT /clients/{id}/team` · `GET /clients/{id}/overview` | 2 |
 | Brands | `GET, POST /clients/{id}/brands` · `GET, PATCH /brands/{id}` · `POST /brands/{id}/assets` | 2 |
-| Uploads | `POST /uploads` (multipart start) · `POST /uploads/{id}/parts` · `POST /uploads/{id}/complete` | 2 |
+| Uploads | `POST /uploads` (multipart start) · `GET /uploads/{id}` (which parts arrived) · `POST /uploads/{id}/parts` · `POST /uploads/{id}/complete` · `DELETE /uploads/{id}` | 2 |
 | Projects, sources | `GET, POST /projects` · `GET, PATCH /projects/{id}` · `GET, POST /sources` · `POST /sources/{id}/retry` | 2 |
 | Clips | `GET /clips` · `GET /clips/{id}` · `POST /clips/{id}/versions` · `GET /clips/{id}/versions` · `GET /clips/{id}/media` (signed URL) | 2 |
 | Jobs | `GET /jobs` · `POST /jobs/{id}/cancel` · `POST /jobs/{id}/retry` · `GET /events` | 2 |
