@@ -198,11 +198,11 @@ def test_beat_volume_default_and_limits(monkeypatch):
 
 
 # ---------------------------------------------------------------- B-10 Graph API v21.0 stops on 21 January 2027
-@pytest.mark.parametrize("env,used", [(None, "v26.0"), ("v21.0", "v26.0"), ("20.0", "v26.0"), ("v25.0", "v25.0"),
-                                      ("v27.0", "v27.0")])
-def test_retired_graph_api_is_never_used(monkeypatch, env, used):
-    if env:
-        monkeypatch.setenv("GRAPH_API_VERSION", env)
+@pytest.mark.parametrize("pinned,used", [(None, "v26.0"), ("v21.0", "v26.0"), ("20.0", "v26.0"), ("v25.0", "v25.0"),
+                                         ("v27.0", "v27.0")])
+def test_retired_graph_api_is_never_used(monkeypatch, pinned, used):  # not "env": that would replace the fixture
+    if pinned:
+        monkeypatch.setenv("GRAPH_API_VERSION", pinned)
     else:
         monkeypatch.delenv("GRAPH_API_VERSION", raising=False)
     get_settings.cache_clear()
