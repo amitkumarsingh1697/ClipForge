@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.modules.workspaces.schemas import Input, Name
+
+Color = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
+Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f]*$")]
+Format = Literal["vertical", "portrait", "square", "landscape"]
+CaptionStyle = Literal["pop", "classic", "minimal", "none"]
+
+
+class Colors(Input):
+    """Left out: the look of the local edition."""
+    highlight: Color | None = None  # the spoken word, the word on the cover, the progress bar
+    keyword: Color | None = None
+    hook_text: Color | None = None
+    hook_background: Color | None = None
+
+
+class Kit(Input):
+    """Only what the renderer really draws. Own fonts are not possible yet."""
+    colors: Colors = Colors()
+    caption_style: CaptionStyle | None = None
+    formats: Annotated[list[Format], Field(max_length=4)] = []
+    watermark: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40, pattern=r"^[^\x00-\x1f]*$")] = ""
+    default_hashtags: Line = ""
+    beat_volume: Annotated[float, Field(ge=0, le=1)] | None = None
+
+
+class Voice(Input):
+    """Given to the AI with every title, hook and description."""
+    tone: Line = ""
+    audience: Line = ""
+    language: Line = ""
+    avoid: Annotated[list[Line], Field(max_length=50)] = []
+
+
+class NewBrand(Input):
+    name: Name
+    kit: Kit = Kit()
+    voice: Voice = Voice()
+
+
+class BrandPatch(Input):
+    base_version: int  # the kit_version that was edited
+    name: Name | None = None
+    kit: Kit | None = None  # replaces the whole kit
+    voice: Voice | None = None
+
+
+class BrandOut(BaseModel):
+    id: uuid.UUID
+    client_id: uuid.UUID
+    name: str
+    kit: Kit
+    voice: Voice
+    kit_version: int
+    logo_url: str | None
+    updated_at: datetime
+
+
+class BrandList(BaseModel):
+    items: list[BrandOut]

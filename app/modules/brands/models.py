@@ -21,5 +21,6 @@ class Brand(HasId, TenantOwned, Base):
     kit: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     voice: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     kit_version: Mapped[int] = mapped_column(server_default=text("1"))
+    logo_key: Mapped[str | None]
     created_at: Mapped[datetime] = now_column()
     updated_at: Mapped[datetime] = now_column()

@@ -22,6 +22,7 @@ class Organization(HasId, Base):
     timezone: Mapped[str] = mapped_column(server_default=text("'Asia/Kolkata'"))
     settings: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     retention_days: Mapped[int] = mapped_column(server_default=text("90"))
+    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id"), server_default=text("'preview'"))
     created_at: Mapped[datetime] = now_column()
     deleted_at: Mapped[datetime | None]
 

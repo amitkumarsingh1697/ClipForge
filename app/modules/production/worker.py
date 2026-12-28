@@ -17,6 +17,7 @@ import time
 from app.config import get_settings
 from app.core import storage
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
+from app.modules.content import service as content
 from app.modules.production import files, jobs, run
 from app.modules.uploads import service as uploads
 from app.utils.logs import setup_logging
@@ -94,6 +95,8 @@ class Worker:
         files.remove_leftovers()
         if storage.configured():
             uploads.remove_expired()
+            content.expire_sources()
+            jobs.remove_unused_files()
 
     def forever(self) -> None:
         log.info("worker %s is ready", self.name)

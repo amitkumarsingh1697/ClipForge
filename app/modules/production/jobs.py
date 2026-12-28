@@ -11,16 +11,17 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, claim_from, tenant_session, workspaces_from
 from app.modules.audit.service import record
 from app.modules.clients import service as clients
 from app.modules.content.models import Clip, SourceVideo
-from app.modules.production.models import Job
+from app.modules.production.models import Job, UnusedFile
 
 log = logging.getLogger(__name__)
 LEASE_S = 60
@@ -58,6 +59,38 @@ def enqueue(s: TenantSession, kind: str, client_id: uuid.UUID, subject_id: uuid.
     s.execute(insert(Job).values(org_id=s.org_id, client_id=client_id, kind=kind, subject_id=subject_id,
                                  idempotency_key=key or f"{kind}:{subject_id}")
               .on_conflict_do_nothing(index_elements=[Job.org_id, Job.idempotency_key]))
+
+
+def forget(s: TenantSession, subject_ids: list[uuid.UUID]) -> None:
+    """Before the subjects are deleted. Refuses while a worker is busy with one of them."""
+    found = list(s.scalars(select(Job).where(Job.subject_id.in_(subject_ids)).with_for_update()))
+    if any(j.status == "running" for j in found):
+        raise ApiError(409, "wrong_state", "This is being processed right now. Stop the job first, or wait for it.")
+    for job in found:
+        s.delete(job)
+
+
+def unfinished(s: TenantSession, *subjects) -> bool:
+    """Is a job for one of these ids, or selects of ids, still to be done?"""
+    return s.scalar(select(exists().where(Job.org_id == s.org_id, Job.status.in_(("queued", "running")),
+                                          or_(*(Job.subject_id.in_([x] if isinstance(x, uuid.UUID) else x)
+                                                for x in subjects)))))
+
+
+def days_ago(days: int):
+    return func.now() - timedelta(days=days)
+
+
+def remove_unused_files() -> int:
+    """Delete stored files whose rows are gone, in every workspace."""
+    n = 0
+    for org_id in workspaces_from("system_orgs_with_unused_files"):
+        with tenant_session(org_id) as s:
+            for f in s.scalars(select(UnusedFile).limit(500).with_for_update(skip_locked=True)):
+                storage.delete(f.object_key)  # deleting one that is already gone is fine
+                s.delete(f)
+                n += 1
+    return n
 
 
 def _mark_subject(s: TenantSession, job: Job, status: str, error: str | None) -> None:

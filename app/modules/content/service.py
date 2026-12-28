@@ -1,0 +1,306 @@
+"""Projects, source videos and clips. A finished clip is a version that never changes; an edit makes the next one."""
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import UTC, datetime
+from pathlib import PurePath
+from typing import Any
+
+from sqlalchemy import Select, select, update
+
+from app import pipeline
+from app.config import get_settings
+from app.core.context import Context
+from app.core.errors import ApiError
+from app.core.tenancy import TenantSession, tenant_session, workspaces_from
+from app.engine.context import EngineContext, use
+from app.modules.audit.service import record
+from app.modules.billing import service as billing
+from app.modules.brands import service as brands
+from app.modules.brands.models import Brand
+from app.modules.clients import service as clients
+from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
+from app.modules.production import jobs
+from app.modules.uploads import service as uploads
+from app.modules.workspaces.models import Membership, Organization
+
+After = tuple[datetime, uuid.UUID] | None
+CLIP_S = 5, 300  # shortest and longest clip
+SPEC_FIELDS = ("format", "captions", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
+               "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text")
+
+
+def _visible(ctx: Context, model: type) -> Select:
+    return select(model).where(model.client_id.in_(clients.visible_ids(ctx)))
+
+
+def _load(s: TenantSession, ctx: Context, model: type, row_id: uuid.UUID, name: str, lock: bool = False) -> Any:
+    q = _visible(ctx, model).where(model.id == row_id)
+    row = s.scalar(q.with_for_update() if lock else q)
+    if row is None:
+        raise ApiError(404, "not_found", f"This {name} was not found.")
+    return row
+
+
+def _page(q: Select, model: type, limit: int, after: After, **filters: Any) -> Select:
+    """The newest first."""
+    for column, value in filters.items():
+        if value is not None:
+            q = q.where(getattr(model, column) == value)
+    if after:
+        made, last = after
+        q = q.where((model.created_at < made) | (model.created_at == made) & (model.id < last))
+    return q.order_by(model.created_at.desc(), model.id.desc()).limit(limit)
+
+
+# ---------------------------------------------------------------- projects
+def projects(ctx: Context, limit: int, after: After, **filters: Any) -> list[ContentProject]:
+    with ctx.session() as s:
+        return list(s.scalars(_page(_visible(ctx, ContentProject), ContentProject, limit, after, **filters)))
+
+
+def project(ctx: Context, project_id: uuid.UUID) -> ContentProject:
+    with ctx.session() as s:
+        return _load(s, ctx, ContentProject, project_id, "project")
+
+
+def _check_owner(s: TenantSession, member_id: uuid.UUID | None) -> None:
+    if member_id and s.scalar(select(Membership.id).where(Membership.id == member_id)) is None:
+        raise ApiError(404, "not_found", "This member was not found.")
+
+
+def create_project(ctx: Context, brand_id: uuid.UUID, values: dict) -> ContentProject:
+    with ctx.session() as s:
+        brand = brands.load(s, ctx, brand_id)
+        _check_owner(s, values["owner_membership_id"])
+        row = ContentProject(client_id=brand.client_id, brand_id=brand.id, **values)
+        s.add(row)
+        s.flush()
+        record(s, ctx, "project.created", "project", row.id, client_id=row.client_id, name=row.name)
+        return row
+
+
+def change_project(ctx: Context, project_id: uuid.UUID, values: dict) -> ContentProject:
+    with ctx.session() as s:
+        row = _load(s, ctx, ContentProject, project_id, "project", lock=True)
+        _check_owner(s, values.get("owner_membership_id"))
+        for k, v in values.items():
+            setattr(row, k, v)
+        record(s, ctx, "project.changed", "project", row.id, client_id=row.client_id, fields=sorted(values))
+        return row
+
+
+# ---------------------------------------------------------------- source videos
+def sources(ctx: Context, limit: int, after: After, **filters: Any) -> list[SourceVideo]:
+    with ctx.session() as s:
+        return list(s.scalars(_page(_visible(ctx, SourceVideo), SourceVideo, limit, after, **filters)))
+
+
+def source(ctx: Context, source_id: uuid.UUID) -> SourceVideo:
+    with ctx.session() as s:
+        return _load(s, ctx, SourceVideo, source_id, "video")
+
+
+def add_source(ctx: Context, project_id: uuid.UUID, upload_id: uuid.UUID, title: str | None, options: dict
+               ) -> SourceVideo:
+    """An uploaded file becomes a video of this project, and the search for its best moments is queued."""
+    with ctx.session() as s:
+        project = _load(s, ctx, ContentProject, project_id, "project")
+        billing.need(s, "processing_minutes", 0.01)  # its length is known when the worker opens it, and checked there
+        client = clients.load(s, ctx, project.client_id)
+        if client.status == "archived":
+            raise ApiError(409, "wrong_state", "This client is archived.")
+        if client.rights_attested_at is None:
+            raise ApiError(409, "rights_missing", "First confirm that this client allows you to use their videos.")
+        upload = uploads.take(s, ctx, upload_id)
+        if upload.client_id != project.client_id:
+            raise ApiError(409, "wrong_state", "This file was uploaded for another client.")
+        kit = s.scalar(select(Brand.kit).where(Brand.id == project.brand_id))
+        chosen = {k: kit[k] for k in ("formats", "caption_style") if kit.get(k)} | project.options | options
+        row = SourceVideo(client_id=project.client_id, project_id=project.id, origin="upload",
+                          origin_name=upload.name, title=title or PurePath(upload.name).stem[:100],
+                          object_key=upload.object_key, bytes=upload.bytes, engine_meta={"options": chosen},
+                          created_by=ctx.user_id)
+        s.add(row)
+        s.flush()
+        jobs.enqueue(s, "ingest", row.client_id, row.id)
+        record(s, ctx, "source.added", "source", row.id, client_id=row.client_id, title=row.title)
+        return row
+
+
+def delete_source(ctx: Context, source_id: uuid.UUID) -> None:
+    """With its clips. Their files follow within a minute: the database notes them in unused_files."""
+    with ctx.session() as s:
+        row = _load(s, ctx, SourceVideo, source_id, "video", lock=True)
+        clip_ids = list(s.scalars(select(Clip.id).where(Clip.source_id == row.id).with_for_update()))
+        jobs.forget(s, [row.id, *clip_ids])
+        record(s, ctx, "source.deleted", "source", row.id, client_id=row.client_id, title=row.title,
+               clips=len(clip_ids))
+        s.delete(row)
+
+
+def expire_sources() -> int:
+    """Remove the files of source videos that are older than their workspace keeps them. Finished clips stay."""
+    done = 0
+    for org_id in workspaces_from("system_orgs_with_old_sources"):
+        with tenant_session(org_id) as s:
+            days = s.scalar(select(Organization.retention_days))
+            old = select(SourceVideo).where(SourceVideo.object_key.is_not(None), SourceVideo.created_at < jobs.days_ago(days))
+            for row in s.scalars(old.limit(200).with_for_update(skip_locked=True)):
+                clip_ids = select(Clip.id).where(Clip.source_id == row.id)
+                if jobs.unfinished(s, row.id, clip_ids):
+                    continue
+                row.object_key, row.status = None, "expired"
+                done += 1
+    return done
+
+
+# ---------------------------------------------------------------- clips
+def _clips(ctx: Context) -> Select:
+    return (_visible(ctx, Clip).outerjoin(ClipVersion, ClipVersion.id == Clip.current_version_id)
+            .add_columns(ClipVersion.version))
+
+
+def clip_list(ctx: Context, limit: int, after: After, **filters: Any) -> list[tuple[Clip, int | None]]:
+    with ctx.session() as s:
+        return [tuple(r) for r in s.execute(_page(_clips(ctx), Clip, limit, after, **filters))]
+
+
+def clip(ctx: Context, clip_id: uuid.UUID) -> tuple[Clip, int | None]:
+    with ctx.session() as s:
+        row = s.execute(_clips(ctx).where(Clip.id == clip_id)).one_or_none()
+    if row is None:
+        raise ApiError(404, "not_found", "This clip was not found.")
+    return tuple(row)
+
+
+def versions(ctx: Context, clip_id: uuid.UUID) -> list[ClipVersion]:
+    with ctx.session() as s:
+        _load(s, ctx, Clip, clip_id, "clip")
+        return list(s.scalars(select(ClipVersion).where(ClipVersion.clip_id == clip_id)
+                              .order_by(ClipVersion.version.desc())))
+
+
+def version(ctx: Context, clip_id: uuid.UUID, number: int | None) -> tuple[Clip, ClipVersion]:
+    """One finished version, the current one by default."""
+    with ctx.session() as s:
+        row = _load(s, ctx, Clip, clip_id, "clip")
+        found = s.scalar(select(ClipVersion).where(ClipVersion.clip_id == clip_id, ClipVersion.version == number
+                                                   if number else ClipVersion.id == row.current_version_id))
+    if found is None:
+        raise ApiError(404, "not_found", "This clip has no such finished version.")
+    return row, found
+
+
+def delete_clip(ctx: Context, clip_id: uuid.UUID) -> None:
+    with ctx.session() as s:
+        row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
+        jobs.forget(s, [row.id])
+        record(s, ctx, "clip.deleted", "clip", row.id, client_id=row.client_id, title=row.title)
+        s.delete(row)
+
+
+def _notes(changes: dict) -> dict:
+    """An edit in the names the engine keeps in `meta`."""
+    out = {k: changes[k] for k in ("captions", "caption_style", "progress_bar", "jump_cuts", "zoom", "cover_intro",
+                                   "tease", "replay", "beat", "cover_time") if k in changes}
+    if "title" in changes:
+        out["title_locked"] = True
+    if "caption" in changes:
+        out["caption_custom"] = changes["caption"]
+    if "hook" in changes:
+        out |= {"hook": bool(changes["hook"]), "hook_custom": changes["hook"] or None}
+    if "cover_text" in changes:
+        out["cover_text"] = changes["cover_text"] or None
+    if changes.get("rewrite"):
+        out["llm_refresh"] = True
+    return out
+
+
+def _trim(row: Clip, source: SourceVideo, changes: dict, notes: dict) -> None:
+    start, end = changes.get("start_s", row.start_s), changes.get("end_s", row.end_s)
+    shortest, longest = CLIP_S
+    if not (shortest <= end - start <= longest) or end > (source.duration_s or 0) + 0.05:
+        raise ApiError(422, "invalid", f"A clip must be {shortest} to {longest} seconds long and end before the video.",
+                       fields={"end_s" if "end_s" in changes else "start_s": "not possible"})
+    if start != row.start_s:  # moments that were found are counted from the old start
+        moved = row.start_s - start
+        llm = dict(row.engine_meta.get("llm") or {})
+        if llm.get("payoff_second") is not None:
+            notes["llm"] = llm | {"payoff_second": llm["payoff_second"] + moved}
+        if "cover_time" not in changes and row.engine_meta.get("cover_time") is not None:
+            notes["cover_time"] = max(0.0, row.engine_meta["cover_time"] + moved)
+    row.start_s, row.end_s = start, end
+
+
+def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> tuple[Clip, int | None]:
+    with ctx.session() as s:
+        row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
+        current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
+        if (current.version if current else 0) != base_version:
+            raise ApiError(409, "version_changed", "There is a newer version of this clip. Reload it first.")
+        if row.render_status in ("queued", "rendering"):
+            raise ApiError(409, "wrong_state", "This clip is being made. Wait until it is ready, or stop the job.")
+        notes = _notes(changes)
+        if "title" in changes:
+            row.title = changes["title"]
+        only_texts = set(changes) <= {"title", "caption"} and row.render_status == "ready" and current is not None
+        number = None
+        if only_texts:
+            row.engine_meta = row.engine_meta | notes
+            number = _new_texts(s, ctx, row, current)
+        else:
+            source = s.get(SourceVideo, row.source_id)
+            if source.object_key is None:
+                raise ApiError(409, "source_expired", "The original video is no longer stored, so only the title and "
+                                                      "the caption can be changed.")
+            if {"start_s", "end_s"} & set(changes):
+                _trim(row, source, changes, notes)
+            row.engine_meta = row.engine_meta | notes
+            row.engine_status = row.render_status = "queued"
+            row.error = None
+            jobs.enqueue(s, "render", row.client_id, row.id, key=f"render:{row.id}:{uuid.uuid4()}")
+        row.review_status = "draft"  # a decision was about the version before
+        row.updated_at = datetime.now(UTC)
+        record(s, ctx, "clip.edited", "clip", row.id, client_id=row.client_id, base_version=base_version,
+               fields=sorted(changes))
+        return row, number or (current.version if current else None)
+
+
+def content_hash(spec: dict, copy: dict, video_sha256: bytes) -> bytes:
+    """What an approval is for: the picture, the texts and the settings together."""
+    text = json.dumps([spec, copy], sort_keys=True, ensure_ascii=False).encode()
+    return hashlib.sha256(text + b"\0" + video_sha256).digest()
+
+
+def _new_texts(s: TenantSession, ctx: Context, row: Clip, current: ClipVersion) -> int:
+    """The same video with other texts."""
+    brand = s.scalar(select(Brand).join(ContentProject, ContentProject.brand_id == Brand.id)
+                     .where(ContentProject.id == row.project_id))
+    with use(EngineContext(get_settings(), None, brands.preferences(brand), None)):
+        copy = pipeline.post_package(row.title or "", row.engine_meta)
+    new = ClipVersion(id=uuid.uuid4(), created_by=ctx.user_id, version=current.version + 1, copy=copy,
+                      content_hash=content_hash(current.edit_spec, copy, current.video_sha256),
+                      **{k: getattr(current, k) for k in ("clip_id", "edit_spec", "brand_kit_version", "video_key",
+                                                          "video_sha256", "cover_key", "bytes", "duration_s", "width",
+                                                          "height")})
+    s.add(new)
+    s.flush()
+    row.current_version_id = new.id
+    return new.version
+
+
+# ---------------------------------------------------------------- for the worker
+def save_render(s: TenantSession, clip_id: uuid.UUID, meta: dict, **values: Any) -> None:
+    """The next version of a clip, out of a finished render."""
+    row = s.scalar(select(Clip).where(Clip.id == clip_id).with_for_update())
+    last = s.scalar(select(ClipVersion.version).where(ClipVersion.clip_id == clip_id)
+                    .order_by(ClipVersion.version.desc()).limit(1))
+    spec = {k: meta.get(k) for k in SPEC_FIELDS} | {"start_s": row.start_s, "end_s": row.end_s}
+    new = ClipVersion(id=uuid.uuid4(), clip_id=clip_id, version=(last or 0) + 1, edit_spec=spec,
+                      content_hash=content_hash(spec, values["copy"], values["video_sha256"]), **values)
+    s.add(new)
+    s.flush()
+    s.execute(update(Clip).where(Clip.id == clip_id).values(current_version_id=new.id))

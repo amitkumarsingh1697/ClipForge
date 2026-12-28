@@ -22,6 +22,7 @@ from app.core.errors import ApiError
 from app.core.mail import require_mail
 from app.core.tenancy import TenantSession, own_workspaces_session, tenant_session
 from app.modules.audit.service import record
+from app.modules.billing import service as billing
 from app.modules.clients.models import Client, ClientAssignment
 from app.modules.identity import service as identity
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
@@ -200,6 +201,7 @@ def _keep_an_owner(s: TenantSession) -> None:
 def change_member(ctx: Context, member_id: uuid.UUID, role_id: uuid.UUID | None, status: str | None) -> None:
     with ctx.session() as s:
         member, before = _lock_member(s, ctx, member_id)
+        old_status = member.status
         if role_id and role_id != before.id:
             role = _role(s, role_id)
             _may_hand_out(ctx, set(role.permissions), role.all_clients)
@@ -209,6 +211,11 @@ def change_member(ctx: Context, member_id: uuid.UUID, role_id: uuid.UUID | None,
             member.status = status
             record(s, ctx, f"member.{'suspended' if status == 'suspended' else 'restored'}", "member", member.id)
         _keep_an_owner(s)
+        s.flush()
+        after = _role(s, member.role_id)
+        was, now = (not r.is_external and st == "active" for r, st in ((before, old_status), (after, member.status)))
+        if now and not was:
+            billing.need(s, "seats", 0)
 
 
 def remove_member(ctx: Context, member_id: uuid.UUID) -> None:
@@ -250,6 +257,8 @@ def invite(ctx: Context, email: str, role_id: uuid.UUID, client_ids: list[uuid.U
             raise ApiError(409, "already_member", "This person is already in the workspace.")
         s.execute(update(Invitation).where(Invitation.email == email, Invitation.accepted_at.is_(None),
                                            Invitation.revoked_at.is_(None)).values(revoked_at=now))
+        if not role.is_external:
+            billing.need(s, "seats")
         inv = Invitation(email=email, role_id=role.id, client_ids=sorted(wanted), invited_by=ctx.user_id,
                          token_hash=hashlib.sha256(token.encode()).digest(), expires_at=now + INVITE_FOR)
         s.add(inv)
@@ -290,6 +299,9 @@ def accept_invitation(who: identity.Identity, visitor: identity.Visitor, token: 
         inv.accepted_at = datetime.now(UTC)
         if s.scalar(select(Membership.id).where(Membership.user_id == who.user.id)):
             raise ApiError(409, "already_member", "You are already in this workspace.")
+        if not _role(s, inv.role_id).is_external:  # the plan may have become smaller since
+            s.flush()
+            billing.need(s, "seats")
         member = Membership(user_id=who.user.id, role_id=inv.role_id)
         s.add(member)
         s.flush()

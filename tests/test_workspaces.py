@@ -85,6 +85,22 @@ def queue_job(boss, client_id):
         return str(s.query(Job.id).filter(Job.subject_id == subject).scalar())
 
 
+def one_of_each(boss, client_id):
+    """A brand, a project, a video and a clip of this client. Returns their ids by the names used in paths."""
+    from app.core.tenancy import tenant_session
+    from app.modules.all_models import Clip, SourceVideo
+
+    brand = boss.ok("POST", f"/clients/{client_id}/brands", name="Main")["id"]
+    project = boss.ok("POST", "/projects", brand_id=brand, name="Launch")["id"]
+    source, clip = uuid.uuid4(), uuid.uuid4()
+    with tenant_session(boss.org_uuid) as s:
+        s.add(SourceVideo(id=source, client_id=uuid.UUID(client_id), project_id=uuid.UUID(project), origin="upload"))
+        s.flush()
+        s.add(Clip(id=clip, client_id=uuid.UUID(client_id), project_id=uuid.UUID(project), source_id=source,
+                   format="vertical", start_s=0, end_s=30))
+    return {"brand_id": brand, "project_id": project, "source_id": str(source), "clip_id": str(clip)}
+
+
 def names(p):
     return [c["name"] for c in p.get("/clients")["items"]]
 
@@ -140,9 +156,13 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     ed = hire(a, "ed", "editor", [c])
     a.ok("POST", "/invitations", email="new@example.com", role_id=a.roles["editor"])
     upload = a.ok("POST", "/uploads", client_id=c, name="v.mp4", bytes=1000)["id"]
-    theirs = {"upload_id": upload, "job_id": queue_job(a, c), "client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
+    theirs = {"upload_id": upload, "job_id": queue_job(a, c), **one_of_each(a, c), "client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
               "provider": "claude", "invitation_id": a.get("/invitations")["items"][0]["id"]}
-    bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"}, "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
+    bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
+              "/brands": {"name": "x"}, "/projects": {"brand_id": theirs["brand_id"], "name": "x"},
+              "/{brand_id}": {"base_version": 1, "name": "x"}, "/versions": {"base_version": 0, "title": "x"},
+              "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
+              "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
     routes = [(m, r.path) for r in all_routes(api) if "{org_id}" in r.path for m in r.methods]
     assert len(routes) >= 16
@@ -155,11 +175,19 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
             url = path.format(org_id=org, **theirs)
             if org == b.org and "/ai/" in inner:  # a provider's name is not one of A's ids
                 continue
-            r = b.c.request(method, url, json=body if method in ("POST", "PATCH", "PUT") else None)
+            sent = {"content": b"x", "headers": {"Content-Type": "image/png"}} if inner.endswith("/logo") else {"json": body}
+            r = b.c.request(method, url, **(sent if method in ("POST", "PATCH", "PUT") else {}))
             assert code(r) == (404, "not_found"), (method, url, r.text)
+    for path in ("projects", "sources", "clips", "jobs", "audit-events"):
+        assert b.c.get(f"/api/v1/orgs/{b.org}/{path}?client_id={c}").json()["items"] == []
     # Nothing changed, and B can't pull A's people or roles into its own workspace
     assert names(a) == ["Acme"] and len(a.get("/members")["items"]) == 2
+    assert code(b("POST", "/projects", brand_id=theirs["brand_id"], name="x")) == (404, "not_found")
     own = client(b, "Own")
+    mine = one_of_each(b, own)
+    assert code(b("POST", "/sources", project_id=mine["project_id"], upload_id=upload)) == (409, "rights_missing")
+    b.ok("PATCH", f"/clients/{own}", rights_attested=True)
+    assert code(b("POST", "/sources", project_id=mine["project_id"], upload_id=upload)) == (404, "not_found")
     assert code(b("PUT", f"/clients/{own}/team", member_ids=[ed.member])) == (404, "not_found")
     assert code(b("POST", "/invitations", email="x@example.com", role_id=a.roles["editor"])) == (404, "not_found")
     assert code(b("POST", "/invitations", email="x@example.com", role_id=b.roles["editor"], client_ids=[c])) == (404, "not_found")

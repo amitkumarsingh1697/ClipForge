@@ -10,9 +10,11 @@ from sqlalchemy import delete, select
 
 from app.core.context import Context
 from app.core.errors import ApiError
+from app.core.tenancy import TenantSession
 from app.modules.audit.service import record
 from app.modules.credentials import service as credentials
 from app.modules.credentials.models import Credential
+from app.modules.workspaces.models import Organization
 from app.services import llm
 
 PROVIDERS = {k: p for k, p in llm.PROVIDERS.items() if not p.get("local")}
@@ -64,6 +66,9 @@ def remove_key(ctx: Context, provider: str) -> None:
                         .returning(Credential.id))
         if gone is None:
             raise ApiError(404, "not_found", "There is no key for this provider.")
+        org = s.scalar(select(Organization).with_for_update())
+        if (org.settings.get("ai") or {}).get("provider") == provider:
+            org.settings = {k: v for k, v in org.settings.items() if k != "ai"}
         record(s, ctx, "ai_key.removed", "credential", gone, provider=provider)
 
 
@@ -75,3 +80,34 @@ def models(ctx: Context, provider: str) -> list[str]:
     if saved is None:
         raise ApiError(409, "wrong_state", "Add a key for this provider first.")
     return _check(provider, credentials.reveal(saved))
+
+
+# ---------------------------------------------------------------- what the clipping engine uses
+def choice(ctx: Context) -> dict | None:
+    """{"provider", "model"}, or None: then titles and hooks are made without AI."""
+    with ctx.session() as s:
+        return s.scalar(select(Organization.settings)).get("ai")
+
+
+def choose(ctx: Context, provider: str | None, model: str | None) -> dict | None:
+    ai = None
+    if provider:
+        if model not in models(ctx, provider):
+            raise ApiError(422, "invalid", "This model is not available with your key.", fields={"model": "not available"})
+        ai = {"provider": provider, "model": model}
+    with ctx.session() as s:
+        org = s.scalar(select(Organization).with_for_update())
+        org.settings = {k: v for k, v in org.settings.items() if k != "ai"} | ({"ai": ai} if ai else {})
+        record(s, ctx, "ai_model.chosen", "organization", ctx.org_id, provider=provider, model=model)
+    return ai
+
+
+def preferences(s: TenantSession) -> dict:
+    """In the engine's names, with the key in the clear: for the worker only."""
+    ai = s.scalar(select(Organization.settings)).get("ai")
+    saved = ai and s.scalar(_keys().where(Credential.provider == ai["provider"]))
+    if not saved:
+        return {}
+    url = PROVIDERS[ai["provider"]]["url"]
+    return {"llm_provider": ai["provider"], "llm_model": ai["model"], "llm_base_url": url,
+            "llm_keys": {ai["provider"]: credentials.reveal(saved)}, "llm_key_urls": {ai["provider"]: url}}

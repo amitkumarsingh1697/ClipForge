@@ -13,9 +13,9 @@ class Upload(HasId, TenantOwned, Base):
     __tablename__ = "uploads"
     __table_args__ = (UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
                       CheckConstraint("bytes > 0"), CheckConstraint("part_bytes > 0"),
-                      CheckConstraint("status IN ('open', 'complete')"),
+                      CheckConstraint("status IN ('open', 'complete', 'used')"),
                       ForeignKeyConstraint(["org_id", "client_id"], ["clients.org_id", "clients.id"], ondelete="CASCADE"),
-                      Index("uploads_open_idx", "expires_at", postgresql_where=text("status = 'open'")))
+                      Index("uploads_unused_idx", "expires_at", postgresql_where=text("status <> 'used'")))
 
     client_id: Mapped[uuid.UUID]
     name: Mapped[str]

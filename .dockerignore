@@ -1,0 +1,8 @@
+# Only what the images copy. Everything else, above all .env and data/, stays out of the build
+*
+!app
+!scripts
+!migrations
+!alembic.ini
+!requirements*.lock
+**/__pycache__

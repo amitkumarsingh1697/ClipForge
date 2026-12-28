@@ -478,7 +478,8 @@ def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out
     dst = s.processed_dir / f"{job_id}.jpg"
     cover_ass = transcriber.write_ass([], s.temp_dir / f"{job_id}_cover.ass", out_w, out_h, font=s.caption_font,
                                       style="none", hook=text, hook_seconds=5, animate_hook=False, hook_scale=1.5,
-                                      hook_look="thumb", hook_highlight=highlight)
+                                      hook_look="thumb", hook_highlight=highlight,
+                                      highlight=runtime_settings.brand(runtime_settings.load())["highlight"])
     try:
         custom = meta.get("cover_image")
         if custom and Path(custom).exists():
@@ -568,6 +569,7 @@ def render_clip(job_id: str) -> Path | None:
             store.update(job_id, meta={"caption_error": "ffmpeg was built without libass; install ffmpeg-full "
                                                         "(brew install ffmpeg-full) to get captions"})
         rs = runtime_settings.load()
+        brand = runtime_settings.brand(rs)
         use_llm_meta = llm.enabled(rs) and rs["llm_titles"]
         want_cuts = meta.get("jump_cuts", s.jump_cuts)
         words: list = []
@@ -679,7 +681,9 @@ def render_clip(job_id: str) -> Path | None:
         ass = transcriber.write_ass(out_words, s.temp_dir / f"{job_id}.ass", out_w, out_h, s.caption_words_per_line,
                                     s.caption_font, style=style, hook=hook, hook_seconds=s.hook_seconds,
                                     keywords=set(md.get("keywords") or []),
-                                    watermark=(rs.get("watermark") or "").strip() or None, labels=labels)
+                                    watermark=(rs.get("watermark") or "").strip() or None, labels=labels,
+                                    highlight=brand["highlight"], keyword_color=brand["keyword"],
+                                    hook_colors=(brand["hook_text"], brand["hook_background"]))
         plan_bits = []
         if payoff is not None:
             plan_bits.append(f"payoff at {payoff:.1f} s ({payoff_src})")
@@ -726,6 +730,7 @@ def render_clip(job_id: str) -> Path | None:
         video_editor.render_clip(raw, out, start, end, ass_file=ass, out_w=out_w, out_h=out_h, crop_x=crop_x,
                                  progress_bar=meta.get("progress_bar", s.progress_bar), keep=spans,
                                  zoom_times=zooms, intro_image=intro, music=track,
+                                 bar_color=brand["highlight"].lstrip("#"), logo=brand["logo"],
                                  music_volume=runtime_settings.beat_volume(rs),
                                  on_progress=lambda pct: P("render", pct=pct))
         P("render", "done", detail=f"{out.stat().st_size / 1e6:.1f} MB")

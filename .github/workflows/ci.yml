@@ -51,6 +51,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Install ffmpeg and the caption font
+        timeout-minutes: 8  # a slow package mirror fails here instead of holding everything up
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends ffmpeg fonts-dejavu-core
@@ -64,6 +65,17 @@ jobs:
           ls tests/test_*.py | sort | awk 'NR % 4 == ${{ matrix.part }}' > files.txt
           cat files.txt
           xargs .venv/bin/python -m pytest -q --durations=5 < files.txt
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The hosted image migrates a database and starts
+        run: scripts/check_image.sh
+      - name: The local edition's image builds
+        run: docker build -q .
 
   dependencies:
     runs-on: ubuntu-latest

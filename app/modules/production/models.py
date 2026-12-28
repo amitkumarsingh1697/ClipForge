@@ -37,3 +37,12 @@ class Job(HasId, TenantOwned, Base):
     created_at: Mapped[datetime] = now_column()
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+
+
+class UnusedFile(HasId, TenantOwned, Base):
+    """A stored file whose row is gone. Triggers in the database write these, and workers delete the files."""
+    __tablename__ = "unused_files"
+    __table_args__ = (UniqueConstraint("org_id", "id"),)
+
+    object_key: Mapped[str]
+    created_at: Mapped[datetime] = now_column()

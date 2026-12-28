@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import json
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
@@ -10,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core.context import Context
-from app.core.errors import ApiError
+from app.core.paging import after, marker
 from app.modules.clients import service
 from app.modules.workspaces.deps import Member, require
 from app.modules.workspaces.schemas import Input, Name, Timezone
@@ -61,28 +59,14 @@ class Team(Input):
     member_ids: Annotated[set[uuid.UUID], Field(max_length=500)]
 
 
-def _cursor(client) -> str:
-    return base64.urlsafe_b64encode(json.dumps([client.name, str(client.id)]).encode()).decode()
-
-
-def _after(cursor: str | None) -> tuple[str, uuid.UUID] | None:
-    if not cursor:
-        return None
-    try:
-        name, last = json.loads(base64.urlsafe_b64decode(cursor))
-        return str(name), uuid.UUID(last)
-    except (ValueError, TypeError, AttributeError):
-        raise ApiError(422, "invalid", "This page marker is not valid.", fields={"cursor": "not valid"}) from None
-
-
 @router.get("")
 def list_clients(ctx: Member, status: Status | None = None, cursor: str | None = None,
                  limit: Annotated[int, Query(ge=1, le=100)] = 50) -> ClientPage:
     """Archived clients appear only when asked for."""
-    rows = service.clients(ctx, limit + 1, _after(cursor), status)
+    rows = service.clients(ctx, limit + 1, after(cursor), status)
     page = rows[:limit]
     return ClientPage(items=[ClientOut.model_validate(c) for c in page],
-                      next_cursor=_cursor(page[-1]) if len(rows) > limit else None)
+                      next_cursor=marker(page[-1].name, page[-1].id) if len(rows) > limit else None)
 
 
 @router.post("", status_code=201)

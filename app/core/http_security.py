@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.utils.request_context import error_body
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+MAX_BODY = 3 * 1024 * 1024  # a logo is the largest thing sent here; videos go straight to storage
 
 
 class ApiSecurity:
@@ -50,6 +51,10 @@ class ApiSecurity:
                 refused = 400, "bad_request", "This address isn't served here."
             elif scope["method"] not in SAFE_METHODS and headers.get("origin", "").lower() != self.origin:
                 refused = 403, "forbidden", "Refused: this request did not come from ClipForge's own pages."
+            elif "transfer-encoding" in headers:  # browsers always say how much they send
+                refused = 411, "bad_request", "The length of the request is missing."
+            elif int(headers.get("content-length") or 0) > MAX_BODY:
+                refused = 413, "too_large", "This is too large."
         if refused:
             status, code, message = refused
             await JSONResponse(error_body(code, message), status_code=status)(scope, receive, send_with_headers)

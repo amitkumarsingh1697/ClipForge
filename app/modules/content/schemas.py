@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+from app.modules.brands.schemas import CaptionStyle, Format
+from app.modules.workspaces.schemas import Input, Name, Output
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^[^\x00]*$")]
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00-\x1f]*$")]
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80, pattern=r"^[^\x00-\x1f]*$")]
+# The other stages are reached through reviews and publishing, not by hand
+ManualStage = Literal["brief", "intake", "production", "archived"]
+Stage = Literal["brief", "intake", "production", "internal_review", "client_review", "scheduled", "published", "archived"]
+
+
+class Effects(Input):
+    """What the editor may switch on or off. Left out: the engine's own choice."""
+    captions: bool | None = None
+    caption_style: CaptionStyle | None = None
+    progress_bar: bool | None = None
+    jump_cuts: bool | None = None
+    zoom: bool | None = None
+    cover_intro: bool | None = None
+    tease: bool | None = None
+    replay: bool | None = None
+    beat: bool | None = None
+
+
+class Options(Effects):
+    """How clips are made from a video. A source's own options win over its project's, and those over the brand's."""
+    hook: bool | None = None
+    formats: Annotated[list[Format], Field(min_length=1, max_length=4)] | None = None
+    clips: Annotated[int, Field(ge=1, le=10)] | None = None
+    clip_seconds: Annotated[int, Field(ge=15, le=300)] | None = None
+
+
+# ---------------------------------------------------------------- projects
+class NewProject(Input):
+    brand_id: uuid.UUID  # it belongs to the brand's client
+    name: Name
+    stage: ManualStage = "production"
+    due_at: datetime | None = None
+    owner_id: uuid.UUID | None = None  # a member
+    options: Options = Options()
+
+
+class ProjectPatch(Input):
+    name: Name | None = None
+    stage: ManualStage | None = None
+    due_at: datetime | None = None
+    owner_id: uuid.UUID | None = None
+    options: Options | None = None
+
+
+class ProjectOut(BaseModel):
+    id: uuid.UUID
+    client_id: uuid.UUID
+    brand_id: uuid.UUID
+    name: str
+    stage: Stage
+    due_at: datetime | None
+    owner_id: uuid.UUID | None
+    options: Options
+    created_at: datetime
+
+
+class ProjectPage(BaseModel):
+    items: list[ProjectOut]
+    next_cursor: str | None
+
+
+# ---------------------------------------------------------------- sources
+class NewSource(Input):
+    project_id: uuid.UUID
+    upload_id: uuid.UUID
+    title: Title | None = None
+    options: Options = Options()
+
+
+class Step(BaseModel):
+    """One step of the work, as the engine reports it."""
+    key: str
+    label: str
+    state: Literal["pending", "active", "done", "skipped", "failed", "warn"]
+    detail: str | None = None
+    pct: float | None = None
+
+
+class SourceOut(Output):
+    id: uuid.UUID
+    client_id: uuid.UUID
+    project_id: uuid.UUID
+    title: str | None
+    file_name: str | None = Field(validation_alias="origin_name")
+    status: Literal["pending", "processing", "ready", "failed", "expired"]
+    error: str | None
+    bytes: int | None
+    duration_s: float | None
+    width: int | None
+    height: int | None
+    progress: list[Step]
+    created_at: datetime
+
+
+class SourcePage(BaseModel):
+    items: list[SourceOut]
+    next_cursor: str | None
+
+
+# ---------------------------------------------------------------- clips
+class ClipOut(Output):
+    id: uuid.UUID
+    client_id: uuid.UUID
+    project_id: uuid.UUID
+    source_id: uuid.UUID
+    title: str | None
+    format: Format
+    start_s: float
+    end_s: float
+    score: float | None
+    render_status: Literal["queued", "rendering", "ready", "failed"]
+    review_status: str
+    version: int  # of the finished video; 0 while there is none
+    error: str | None
+    progress: list[Step]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ClipPage(BaseModel):
+    items: list[ClipOut]
+    next_cursor: str | None
+
+
+class NewVersion(Effects):
+    """The changes to make. Only a new title or caption is ready at once; everything else renders the clip again."""
+    base_version: Annotated[int, Field(ge=0)]  # the version that was edited
+    title: Title | None = None
+    caption: Text | None = None
+    hook: Short | None = None  # empty: no hook
+    cover_text: Short | None = None  # empty: chosen automatically
+    cover_time: Annotated[float, Field(ge=0)] | None = None  # seconds into the clip
+    start_s: Annotated[float, Field(ge=0)] | None = None
+    end_s: Annotated[float, Field(gt=0)] | None = None
+    rewrite: bool = False  # ask the AI for new texts
+
+    @model_validator(mode="after")
+    def _something(self) -> NewVersion:
+        if not self.changes():
+            raise ValueError("nothing to change")
+        return self
+
+    def changes(self) -> dict:
+        found = self.model_dump(exclude={"base_version"}, exclude_none=True)
+        return {k: v for k, v in found.items() if not (k == "rewrite" and v is False)}
+
+
+class VersionOut(Output):
+    version: int
+    copy_: dict = Field(validation_alias="copy", serialization_alias="copy")
+    edit_spec: dict
+    brand_kit_version: int | None
+    content_hash: str
+    duration_s: float
+    width: int
+    height: int
+    bytes: int
+    created_at: datetime
+
+
+class VersionList(BaseModel):
+    items: list[VersionOut]
+
+
+class Media(BaseModel):
+    """Links that anyone can open for ten minutes."""
+    video_url: str
+    cover_url: str | None = None
