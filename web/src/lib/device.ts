@@ -9,3 +9,6 @@ export function device(agent: string | null): string {
   ])
   return browser && system ? `${browser} on ${system}` : (browser ?? system ?? 'Unknown device')
 }
+
+/** The key for shortcuts, as it is written on this computer's keyboard. */
+export const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'

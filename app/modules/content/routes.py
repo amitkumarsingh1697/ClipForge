@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-from typing import Annotated, Literal
+from datetime import date, datetime
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, Depends, Query
 
@@ -10,8 +10,9 @@ from app.core import storage
 from app.core.context import Context
 from app.core.paging import after, marker
 from app.modules.content import service
-from app.modules.content.schemas import (ClipOut, ClipPage, Media, NewProject, NewSource, NewVersion, Options, ProjectOut,
-                                         ProjectPage, ProjectPatch, SourceOut, SourcePage, Stage, VersionList, VersionOut)
+from app.modules.content.schemas import (ClipOut, ClipPage, Dashboard, DayCount, Media, NewProject, NewSource, NewVersion,
+                                         Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, SourcePage, Stage,
+                                         StageCount, VersionList, VersionOut)
 from app.modules.workspaces.deps import require
 
 router = APIRouter(prefix="/orgs/{org_id}", tags=["content"])
@@ -76,6 +77,16 @@ def change_project(project_id: uuid.UUID, body: ProjectPatch, ctx: Make) -> Proj
     return _projects(ctx, [service.change_project(ctx, project_id, values)])[0]
 
 
+# ---------------------------------------------------------------- dashboard
+@router.get("/dashboard")
+def get_dashboard(ctx: See) -> Dashboard:
+    found = service.dashboard(ctx)
+    return Dashboard(**found | {
+        "stages": [StageCount(stage=stage, projects=found["stages"].get(stage, 0)) for stage in get_args(Stage)],
+        "clips_by_day": [DayCount(day=d, clips=n) for d, n in found["clips_by_day"]],
+        "due": _projects(ctx, found["due"]), "recent_clips": _clips(ctx, found["recent_clips"])})
+
+
 # ---------------------------------------------------------------- source videos
 def _sources(ctx: Context, found: list) -> list[SourceOut]:
     jobs = service.latest_jobs(ctx, [v.id for v in found])
@@ -86,9 +97,10 @@ def _sources(ctx: Context, found: list) -> list[SourceOut]:
 
 @router.get("/sources")
 def list_sources(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UUID | None = None,
+                 status: Literal["pending", "processing", "ready", "failed", "expired"] | None = None,
                  q: Find = None, cursor: str | None = None, limit: Limit = 50) -> SourcePage:
     rows = service.sources(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
-                           find=q)
+                           status=status, find=q)
     return SourcePage(items=_sources(ctx, rows[:limit]), next_cursor=_next(rows, limit))
 
 
@@ -123,9 +135,11 @@ def _clips(ctx: Context, found: list[tuple]) -> list[ClipOut]:
 def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UUID | None = None,
                source_id: uuid.UUID | None = None, q: Find = None, cursor: str | None = None,
                limit: Limit = 50,
-               render_status: Literal["queued", "rendering", "ready", "failed"] | None = None) -> ClipPage:
+               render_status: Literal["queued", "rendering", "ready", "failed"] | None = None,
+               made_on: date | None = None) -> ClipPage:
+    """`made_on` is a day in the workspace's time zone."""
     rows = service.clip_list(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
-                             source_id=source_id, render_status=render_status, find=q)
+                             source_id=source_id, render_status=render_status, find=q, made_on=made_on)
     return ClipPage(items=_clips(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
 
 

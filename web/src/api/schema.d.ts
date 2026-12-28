@@ -452,7 +452,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Clips */
+        /**
+         * List Clips
+         * @description `made_on` is a day in the workspace's time zone.
+         */
         get: operations["list_clips_api_v1_orgs__org_id__clips_get"];
         put?: never;
         post?: never;
@@ -509,6 +512,23 @@ export interface paths {
         put?: never;
         /** Edit Clip */
         post: operations["edit_clip_api_v1_orgs__org_id__clips__clip_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard */
+        get: operations["get_dashboard_api_v1_orgs__org_id__dashboard_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1045,6 +1065,40 @@ export interface components {
             /** Keyword */
             keyword?: string | null;
         };
+        /**
+         * Dashboard
+         * @description Every number is the length of a list that the API also gives, with the same filter.
+         */
+        Dashboard: {
+            /** Clients */
+            clients: number;
+            /** Clips By Day */
+            clips_by_day: components["schemas"]["DayCount"][];
+            /** Clips Failed */
+            clips_failed: number;
+            /** Clips Ready */
+            clips_ready: number;
+            /** Due */
+            due: components["schemas"]["ProjectOut"][];
+            /** Recent Clips */
+            recent_clips: components["schemas"]["ClipOut"][];
+            /** Stages */
+            stages: components["schemas"]["StageCount"][];
+            /** Videos */
+            videos: number;
+            /** Videos Failed */
+            videos_failed: number;
+        };
+        /** DayCount */
+        DayCount: {
+            /** Clips */
+            clips: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
         /** EventOut */
         EventOut: {
             /** Action */
@@ -1160,6 +1214,10 @@ export interface components {
              * @enum {string}
              */
             kind: "ingest" | "render";
+            /** Progress */
+            progress: components["schemas"]["Step"][];
+            /** Project Id */
+            project_id: string | null;
             /** Started At */
             started_at: string | null;
             /**
@@ -1172,6 +1230,8 @@ export interface components {
              * Format: uuid
              */
             subject_id: string;
+            /** Title */
+            title: string | null;
         };
         /** KeyOut */
         KeyOut: {
@@ -1765,6 +1825,16 @@ export interface components {
             items: components["schemas"]["SourceOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** StageCount */
+        StageCount: {
+            /** Projects */
+            projects: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "brief" | "intake" | "production" | "internal_review" | "client_review" | "scheduled" | "published" | "archived";
         };
         /**
          * Step
@@ -3181,6 +3251,7 @@ export interface operations {
                 cursor?: string | null;
                 limit?: number;
                 render_status?: ("queued" | "rendering" | "ready" | "failed") | null;
+                made_on?: string | null;
             };
             header?: never;
             path: {
@@ -3362,6 +3433,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard_api_v1_orgs__org_id__dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
                 };
             };
             /** @description Validation Error */
@@ -3912,6 +4014,7 @@ export interface operations {
             query?: {
                 client_id?: string | null;
                 project_id?: string | null;
+                status?: ("pending" | "processing" | "ready" | "failed" | "expired") | null;
                 q?: string | null;
                 cursor?: string | null;
                 limit?: number;

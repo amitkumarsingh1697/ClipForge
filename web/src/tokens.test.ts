@@ -27,4 +27,5 @@ test('white is readable on the accent, and input edges can be seen', () => {
   expect(contrast('#ffffff', token('accent'))).toBeGreaterThanOrEqual(4.5)
   expect(contrast('#ffffff', token('accent-hover'))).toBeGreaterThanOrEqual(4.5)
   expect(contrast(token('line-strong'), token('surface-1'))).toBeGreaterThanOrEqual(3)
+  expect(contrast(token('chart'), token('surface-1'))).toBeGreaterThanOrEqual(3)
 })

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ScrollText } from 'lucide-react'
-import { api, get } from '@/api/client'
+import { api, get, type Schemas } from '@/api/client'
 import { ACTIONS, actor, subject } from '@/lib/activity'
 import { clientsQuery } from '@/lib/data'
 import { ago, dateTime } from '@/lib/format'
@@ -8,9 +8,27 @@ import { useWorkspace } from '@/lib/session'
 import { Button } from '@/ui/Button'
 import { Empty, Loaded, Panel } from '@/ui/Page'
 
-export function Activity() {
+export function Event({ event: e }: { event: Schemas['EventOut'] }) {
   const { id, org } = useWorkspace()
   const clients = useQuery(clientsQuery(id)).data ?? []
+  const name = subject(e)
+  const client = e.subject_type !== 'client' && clients.find((c) => c.id === e.client_id)
+  return (
+    <li className="flex items-baseline justify-between gap-4 px-5 py-2.5">
+      <p className="min-w-0 break-words text-text-2">
+        <span className="font-medium text-text" title={e.actor_label}>{actor(e.actor_label)}</span> {ACTIONS[e.action] ?? e.action}
+        {name && <span className="text-text"> {name}</span>}
+        {client && <span className="text-text-3"> for {client.name}</span>}
+      </p>
+      <time dateTime={e.occurred_at} title={dateTime(e.occurred_at, org.timezone)} className="shrink-0 text-sm text-text-3">
+        {ago(e.occurred_at)}
+      </time>
+    </li>
+  )
+}
+
+export function Activity() {
+  const { id } = useWorkspace()
   const events = useInfiniteQuery({
     queryKey: ['org', id, 'events'],
     initialPageParam: undefined as number | undefined,
@@ -27,22 +45,9 @@ export function Activity() {
           return (
             <>
               <ol className="divide-y divide-line">
-                {items.map((e) => {
-                  const name = subject(e)
-                  const client = e.subject_type !== 'client' && clients.find((c) => c.id === e.client_id)
-                  return (
-                    <li key={e.id} className="flex items-baseline justify-between gap-4 px-5 py-2.5">
-                      <p className="min-w-0 break-words text-text-2">
-                        <span className="font-medium text-text" title={e.actor_label}>{actor(e.actor_label)}</span> {ACTIONS[e.action] ?? e.action}
-                        {name && <span className="text-text"> {name}</span>}
-                        {client && <span className="text-text-3"> for {client.name}</span>}
-                      </p>
-                      <time dateTime={e.occurred_at} title={dateTime(e.occurred_at, org.timezone)} className="shrink-0 text-sm text-text-3">
-                        {ago(e.occurred_at)}
-                      </time>
-                    </li>
-                  )
-                })}
+                {items.map((e) => (
+                  <Event key={e.id} event={e} />
+                ))}
               </ol>
               {events.hasNextPage && (
                 <div className="border-t border-line p-3 text-center">

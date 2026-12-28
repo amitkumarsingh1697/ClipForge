@@ -202,6 +202,13 @@ def listing(ctx: Context, limit: int, client_id: uuid.UUID | None, status: str |
         return list(s.scalars(q.limit(limit)))
 
 
+def subjects(ctx: Context, found: list[Job]) -> dict[uuid.UUID, SourceVideo | Clip]:
+    """The video or clip of each job, for its name, its project and how far it is."""
+    ids = [j.subject_id for j in found]
+    with ctx.session() as s:
+        return {row.id: row for model in (SourceVideo, Clip) for row in s.scalars(select(model).where(model.id.in_(ids)))}
+
+
 def cancel(ctx: Context, job_id: uuid.UUID) -> Job:
     """A queued job ends at once. A running one is stopped by its worker within seconds."""
     with ctx.session() as s:

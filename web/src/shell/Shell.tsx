@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Check, ChevronsUpDown, Ellipsis, LogOut, PanelLeftClose, PanelLeftOpen, Plus, UserRound } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Bell as BellIcon, Check, ChevronsUpDown, CircleQuestionMark, Ellipsis, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, UserRound } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, get } from '@/api/client'
+import { jobsQuery, moving } from '@/lib/content'
+import { MOD } from '@/lib/device'
 import { initials } from '@/lib/format'
 import { signedOut, useMe, useWorkspace, workspacesQuery } from '@/lib/session'
 import { IconButton } from '@/ui/Button'
@@ -10,13 +12,8 @@ import { cx } from '@/ui/cx'
 import { Menu, MenuItem, MenuLabel, MenuLine } from '@/ui/Menu'
 import { Avatar, Logo } from '@/ui/Status'
 import { toast } from '@/ui/toast'
-import { NAV, type NavItem } from './nav'
+import { useNav, type NavItem } from './nav'
 import { UploadTray } from './UploadTray'
-
-function useNav() {
-  const { can } = useWorkspace()
-  return NAV.filter((item) => !item.needs || can(...item.needs))
-}
 
 function WorkspaceSwitcher({ slim }: { slim?: boolean }) {
   const { org, slug } = useWorkspace()
@@ -180,15 +177,81 @@ function BottomBar() {
   )
 }
 
+// Loaded when they are first opened
+const palette = () => import('./Palette').then((m) => ({ default: m.Palette }))
+const Palette = lazy(palette)
+const Tray = lazy(() => import('./Tray').then((m) => ({ default: m.Tray })))
+const Help = lazy(() => import('./Help').then((m) => ({ default: m.Help })))
+const SEEN = 'clipforge.seen'
+
+function Bell({ onOpen }: { onOpen: () => void }) {
+  const { id } = useWorkspace()
+  const jobs = useQuery(jobsQuery(id)).data ?? []
+  const [seen, setSeen] = useState(() => localStorage.getItem(SEEN) ?? '')
+  const running = jobs.filter((j) => moving({ job: j })).length
+  const failed = jobs.filter((j) => j.status === 'failed' && (j.finished_at ?? '') > seen).length
+  const news = [failed && `${failed} did not work`, running && `${running} in progress`].filter(Boolean).join(', ')
+  return (
+    <span className="relative">
+      <IconButton
+        icon={BellIcon}
+        label={news ? `Notifications: ${news}` : 'Notifications'}
+        onClick={() => {
+          const now = new Date().toISOString()
+          localStorage.setItem(SEEN, now)
+          setSeen(now)
+          onOpen()
+        }}
+      />
+      {(failed > 0 || running > 0) && (
+        <span aria-hidden className={cx('tabular pointer-events-none absolute -top-0.5 -right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-xs font-semibold text-canvas', failed ? 'bg-danger' : 'bg-info')}>
+          {failed || running}
+        </span>
+      )}
+    </span>
+  )
+}
+
 function TopBar() {
+  const { can } = useWorkspace()
+  const [open, setOpen] = useState<'search' | 'tray' | 'help' | null>(null)
+  const close = () => setOpen(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        // Not on top of a dialog that is open: its form would be left behind
+        if (!document.querySelector('dialog[open]')) setOpen('search')
+      }
+    }
+    addEventListener('keydown', onKey)
+    // Fetched in a quiet moment, so that nothing typed right after the shortcut is lost
+    const early = setTimeout(() => void palette().catch(() => {}), 1500)
+    return () => {
+      clearTimeout(early)
+      removeEventListener('keydown', onKey)
+    }
+  }, [])
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-4 backdrop-blur-md md:px-8">
       <div className="min-w-0 md:hidden">
         <WorkspaceSwitcher />
       </div>
-      <div className="ml-auto flex items-center gap-2">
-        <UserMenu />
+      <button type="button" onClick={() => setOpen('search')} className="flex h-9 w-full max-w-md items-center gap-2.5 rounded-control border border-line bg-surface-1 px-3 text-text-3 transition-colors hover:border-line-strong hover:text-text-2 max-md:hidden">
+        <Search size={16} aria-hidden /> Search
+        <span className="ml-auto text-xs">{MOD} K</span>
+      </button>
+      <div className="ml-auto flex items-center gap-1">
+        <IconButton icon={Search} label="Search" className="md:hidden" onClick={() => setOpen('search')} />
+        {can('sources.create') && <Bell onOpen={() => setOpen('tray')} />}
+        <IconButton icon={CircleQuestionMark} label="Help" className="max-md:hidden" onClick={() => setOpen('help')} />
+        <span className="ml-1.5 flex"><UserMenu /></span>
       </div>
+      <Suspense>
+        {open === 'search' && <Palette onClose={close} />}
+        {open === 'tray' && <Tray onClose={close} />}
+        {open === 'help' && <Help onClose={close} />}
+      </Suspense>
     </header>
   )
 }

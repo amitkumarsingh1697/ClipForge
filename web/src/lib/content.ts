@@ -27,7 +27,7 @@ export type Filters = { client_id?: string; project_id?: string; source_id?: str
 
 const POLL = 2500
 /** A job that waits or runs changes by itself, so ask again soon. Otherwise nothing is asked for. */
-const moving = (x: { job: Schemas['Work'] | null }) => x.job?.status === 'queued' || x.job?.status === 'running'
+export const moving = (x: { job: Pick<Schemas['Work'], 'status'> | null }) => x.job?.status === 'queued' || x.job?.status === 'running'
 
 // Every answer has a new link to the same picture. Keeping the first one for a while spares loading it again each time
 const links = new Map<string, { url: string; until: number }>()
@@ -52,14 +52,14 @@ export const projectQuery = (id: string, project_id: string) =>
     queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/projects/{project_id}', { params: { path: { org_id: id, project_id } } })),
   })
 
-export const sourcesQuery = (id: string, query: Filters = {}) =>
+export const sourcesQuery = (id: string, query: Filters & { status?: Source['status'] } = {}) =>
   queryOptions({
     queryKey: ['org', id, 'sources', query],
     queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/sources', { params: { path: { org_id: id }, query } })),
     refetchInterval: (q) => (q.state.data?.items.some(moving) ? POLL : false),
   })
 
-export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status'] } = {}) =>
+export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status']; made_on?: string } = {}) =>
   queryOptions({
     queryKey: ['org', id, 'clips', query],
     queryFn: async () => {
@@ -108,9 +108,30 @@ export const brandQuery = (id: string, brand_id: string) =>
     refetchInterval: (q) => (q.state.data?.preview.status === 'working' ? 1500 : false),
   })
 
+export const dashboardQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'dashboard'],
+    queryFn: async () => {
+      const now = await get(api.GET('/api/v1/orgs/{org_id}/dashboard', { params: { path: { org_id: id } } }))
+      return { ...now, recent_clips: now.recent_clips.map(steady) }
+    },
+    refetchInterval: 30_000,
+  })
+
+export const jobsQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'jobs'],
+    queryFn: async () => {
+      const { items } = await get(api.GET('/api/v1/orgs/{org_id}/jobs', { params: { path: { org_id: id }, query: { limit: 60 } } }))
+      const seen = new Set<string>() // the newest job of each video and clip says how it stands
+      return items.filter((j) => !seen.has(j.subject_id) && seen.add(j.subject_id))
+    },
+    refetchInterval: (q) => (q.state.data?.some((j) => moving({ job: j })) ? POLL : 60_000),
+  })
+
 /** Something about videos, clips or projects changed. */
 export const contentChanged = (id: string) =>
-  Promise.all(['projects', 'project', 'sources', 'clips', 'clip'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
+  Promise.all(['projects', 'project', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
 
 // ---------------------------------------------------------------- in words
 type Shown = { tone: 'wait' | 'busy' | 'good' | 'warn' | 'bad' | 'off'; text: string }
