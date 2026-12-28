@@ -96,7 +96,7 @@ def my_work(ctx: See, limit: Limit = 100) -> WorkList:
     """What this person has to do, across all clients."""
     projects, clips = service.my_work(ctx, limit)
     tasks = [Task(due_at=p.due_at, project=p) for p in _projects(ctx, projects)]
-    tasks += [Task(due_at=due, clip=c) for c, (*_, due) in zip(_clips(ctx, [r[:2] for r in clips]), clips, strict=True)]
+    tasks += [Task(due_at=due, clip=c) for c, (*_, due) in zip(clips_out(ctx, [r[:2] for r in clips]), clips, strict=True)]
     return WorkList(items=sorted(tasks, key=lambda t: t.due_at or service.SOMEDAY)[:limit])
 
 
@@ -106,7 +106,7 @@ def get_dashboard(ctx: See) -> Dashboard:
     return Dashboard(**found | {
         "stages": [StageCount(stage=stage, projects=found["stages"].get(stage, 0)) for stage in get_args(Stage)],
         "clips_by_day": [DayCount(day=d, clips=n) for d, n in found["clips_by_day"]],
-        "due": _projects(ctx, found["due"]), "recent_clips": _clips(ctx, found["recent_clips"])})
+        "due": _projects(ctx, found["due"]), "recent_clips": clips_out(ctx, found["recent_clips"])})
 
 
 # ---------------------------------------------------------------- source videos
@@ -144,7 +144,7 @@ def delete_source(source_id: uuid.UUID, ctx: Make) -> None:
 
 
 # ---------------------------------------------------------------- clips
-def _clips(ctx: Context, found: list[tuple]) -> list[ClipOut]:
+def clips_out(ctx: Context, found: list[tuple]) -> list[ClipOut]:
     jobs = service.latest_jobs(ctx, [clip.id for clip, _ in found])
     people = clients.names(ctx, [clip.editor_membership_id for clip, _ in found])
     for clip, v in found:
@@ -166,12 +166,12 @@ def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UU
     rows = service.clip_list(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
                              source_id=source_id, render_status=render_status, review_status=review_status, mine=mine,
                              find=q, made_on=made_on)
-    return ClipPage(items=_clips(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
+    return ClipPage(items=clips_out(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
 
 
 @router.get("/clips/{clip_id}")
 def get_clip(clip_id: uuid.UUID, ctx: See) -> ClipOut:
-    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
+    return clips_out(ctx, [service.clip(ctx, clip_id)])[0]
 
 
 @router.delete("/clips/{clip_id}", status_code=204)
@@ -183,7 +183,7 @@ def delete_clip(clip_id: uuid.UUID, ctx: Edit) -> None:
 def assign_clip(clip_id: uuid.UUID, body: Assignment, ctx: Edit) -> ClipOut:
     values = {"editor_membership_id" if k == "member_id" else k: getattr(body, k) for k in body.model_fields_set}
     service.assign(ctx, clip_id, values)
-    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
+    return clips_out(ctx, [service.clip(ctx, clip_id)])[0]
 
 
 @router.get("/clips/{clip_id}/versions")
@@ -199,7 +199,7 @@ def list_versions(clip_id: uuid.UUID, ctx: See) -> VersionList:
 @router.post("/clips/{clip_id}/versions")
 def edit_clip(clip_id: uuid.UUID, body: NewVersion, ctx: Edit) -> ClipOut:
     service.edit(ctx, clip_id, body.base_version, body.changes())
-    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
+    return clips_out(ctx, [service.clip(ctx, clip_id)])[0]
 
 
 @router.get("/clips/{clip_id}/editing")
@@ -217,7 +217,7 @@ def get_editing(clip_id: uuid.UUID, ctx: Edit) -> Editing:
 def restore_version(clip_id: uuid.UUID, number: int, body: Restore, ctx: Edit) -> ClipOut:
     """Makes a new version with the video, texts and settings of an older one."""
     service.restore(ctx, clip_id, body.base_version, number)
-    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
+    return clips_out(ctx, [service.clip(ctx, clip_id)])[0]
 
 
 @router.get("/clips/{clip_id}/media")

@@ -18,6 +18,8 @@ type Manual = (typeof MANUAL_STAGES)[number]
 const COLUMNS = (Object.keys(STAGES) as Stage[]).filter((s) => s !== 'archived')
 /** Only these can be chosen by hand. The others follow from reviews and publishing. */
 const byHand = (s: Stage): s is Manual => (MANUAL_STAGES as readonly string[]).includes(s)
+/** A project whose clips are in review goes where its clips go. It can only be archived. */
+const choices = (s: Stage) => (byHand(s) ? MANUAL_STAGES.filter((m) => m !== s) : (['archived'] as const))
 const FEW = 25
 
 function Card({ project: p, onMove }: { project: Project; onMove?: (project: Project, to: Manual) => void }) {
@@ -27,12 +29,12 @@ function Card({ project: p, onMove }: { project: Project; onMove?: (project: Pro
     // The menu on the card does the same for the keyboard and for touch
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <li
-      draggable={!!onMove}
+      draggable={!!onMove && byHand(p.stage)}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/clipforge-project', JSON.stringify({ id: p.id, stage: p.stage }))
         e.dataTransfer.effectAllowed = 'move'
       }}
-      className={cx('relative rounded-control border border-line bg-surface-2 p-3 shadow-edge transition-colors hover:border-line-strong', onMove && 'cursor-grab')}
+      className={cx('relative rounded-control border border-line bg-surface-2 p-3 shadow-edge transition-colors hover:border-line-strong', onMove && byHand(p.stage) && 'cursor-grab')}
     >
       <Link to="/w/$slug/projects/$projectId" params={{ slug, projectId: p.id }} draggable={false} className="grid gap-1.5 after:absolute after:inset-0">
         <span className={cx('line-clamp-2 font-medium break-words', onMove && 'pr-8')}>{p.name}</span>
@@ -44,7 +46,7 @@ function Card({ project: p, onMove }: { project: Project; onMove?: (project: Pro
         <div className="absolute top-1.5 right-1.5 z-10">
           <Menu trigger={<IconButton icon={MoveRight} label={`Move ${p.name}`} className="size-8!" />}>
             <MenuLabel>Move to</MenuLabel>
-            {MANUAL_STAGES.filter((s) => s !== p.stage).map((s) => (
+            {choices(p.stage).map((s) => (
               <MenuItem key={s} onSelect={() => onMove(p, s)}>{STAGES[s]}</MenuItem>
             ))}
           </Menu>

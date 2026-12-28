@@ -30,7 +30,7 @@ export const SWITCHES: Record<Switch, string> = {
 }
 export const STAGES: Record<Project['stage'], string> = {
   brief: 'Brief', intake: 'Collecting videos', production: 'In production', internal_review: 'Internal review',
-  client_review: 'Client review', scheduled: 'Scheduled', published: 'Published', archived: 'Archived',
+  client_review: 'Client review', approved: 'Approved', scheduled: 'Scheduled', published: 'Published', archived: 'Archived',
 }
 /** The stages people set by hand. The others follow from reviews and publishing. */
 export const MANUAL_STAGES = ['brief', 'intake', 'production', 'archived'] as const
@@ -72,7 +72,7 @@ export const sourcesQuery = (id: string, query: Filters & { status?: Source['sta
     refetchInterval: (q) => (q.state.data?.items.some(moving) ? POLL : false),
   })
 
-export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status']; made_on?: string; mine?: boolean } = {}) =>
+export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status']; review_status?: Clip['review_status']; made_on?: string; mine?: boolean } = {}) =>
   queryOptions({
     queryKey: ['org', id, 'clips', query],
     queryFn: async () => {
@@ -158,7 +158,7 @@ export const workQuery = (id: string) =>
 
 /** Something about videos, clips or projects changed. */
 export const contentChanged = (id: string) =>
-  Promise.all(['projects', 'project', 'work', 'campaigns', 'campaign', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
+  Promise.all(['approvals', 'projects', 'project', 'work', 'campaigns', 'campaign', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
 
 // ---------------------------------------------------------------- in words
 export type Shown = { tone: 'wait' | 'busy' | 'good' | 'warn' | 'bad' | 'off'; text: string }
@@ -179,9 +179,20 @@ export function sourceStatus(s: Source): Shown {
   return s.status === 'ready' ? { tone: 'good', text: 'Done' } : { tone: 'wait', text: 'Waiting' }
 }
 
+/** Where a finished clip is on its way to the client and to a post. */
+export const REVIEW: Record<Clip['review_status'], Shown> = {
+  draft: { tone: 'good', text: 'Ready' },
+  internal_review: { tone: 'wait', text: 'In review' },
+  internal_approved: { tone: 'good', text: 'Ready for the client' },
+  client_review: { tone: 'wait', text: 'With the client' },
+  changes_requested: { tone: 'warn', text: 'Changes requested' },
+  approved: { tone: 'good', text: 'Approved' },
+  rejected: { tone: 'bad', text: 'Rejected' },
+}
+
 export function clipStatus(c: Clip): Shown {
   const now = working(c.job, 'Making the clip')
   if (now) return now
   if (c.render_status === 'failed') return { tone: 'bad', text: 'Failed' }
-  return c.render_status === 'ready' ? { tone: 'good', text: 'Ready' } : { tone: 'wait', text: 'Waiting' }
+  return c.render_status === 'ready' ? REVIEW[c.review_status] : { tone: 'wait', text: 'Waiting' }
 }

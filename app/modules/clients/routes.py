@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.core.context import Context
 from app.core.paging import after, marker
@@ -29,6 +29,18 @@ class NewClient(Input):
     rights_attested: bool = False
 
 
+class ApprovalPolicy(Input):
+    """Who must approve a clip before it can be published."""
+    internal: bool  # a colleague who reviews
+    client: bool
+
+    @model_validator(mode="after")
+    def _someone(self) -> ApprovalPolicy:
+        if not (self.internal or self.client):
+            raise ValueError("At least one approval is needed.")
+        return self
+
+
 class ClientPatch(Input):
     name: Name | None = None
     company: Company | None = None
@@ -36,6 +48,7 @@ class ClientPatch(Input):
     timezone: Timezone | None = None
     status: Status | None = None
     rights_attested: Literal[True] | None = None
+    approval_policy: ApprovalPolicy | None = None
 
 
 class ClientOut(BaseModel):
@@ -47,6 +60,7 @@ class ClientOut(BaseModel):
     timezone: str | None
     status: str
     rights_attested_at: datetime | None
+    approval_policy: ApprovalPolicy
     created_at: datetime
     updated_at: datetime
 
@@ -96,7 +110,7 @@ def get_client(client_id: uuid.UUID, ctx: Member) -> ClientOut:
 @router.patch("/{client_id}")
 def change_client(client_id: uuid.UUID, body: ClientPatch, ctx: Manage) -> ClientOut:
     values = body.model_dump(mode="json", exclude_unset=True)
-    for required in ("name", "status"):
+    for required in ("name", "status", "approval_policy"):
         if values.get(required, "") is None:
             del values[required]
     return ClientOut.model_validate(service.change(ctx, client_id, values))

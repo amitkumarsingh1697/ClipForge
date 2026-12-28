@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Copy, Download, History, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { Download, History, MessageSquare, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { clipQuery, clipStatus, FORMATS, media, mediaQuery, projectQuery, versionsQuery, type Clip } from '@/lib/content'
 import { dateTime, duration, size } from '@/lib/format'
+import { requestsQuery } from '@/lib/review'
 import { useWorkspace } from '@/lib/session'
-import { Button, ButtonLink, IconButton } from '@/ui/Button'
+import { Button, ButtonLink } from '@/ui/Button'
 import { cx } from '@/ui/cx'
 import { Confirm, Dialog } from '@/ui/Dialog'
 import { Select } from '@/ui/Field'
@@ -17,9 +18,9 @@ import { Assign } from './Assign'
 import { ClientName } from './ClientName'
 import { scoreOf, titleOf } from './Clips'
 import { useDeleteClips, useJob, useRestore } from './jobs'
+import { SHAPE } from './shape'
 import { overall, Steps } from './Steps'
-
-const SHAPE = { vertical: 'aspect-9/16', portrait: 'aspect-4/5', square: 'aspect-square', landscape: 'aspect-video' }
+import { Texts } from './Texts'
 
 function Player({ clip, version }: { clip: Clip; version: number }) {
   const { id } = useWorkspace()
@@ -38,34 +39,6 @@ function Player({ clip, version }: { clip: Clip; version: number }) {
   )
 }
 
-const TEXTS = { instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', youtube_description: 'YouTube description' } as const
-
-function Texts({ copy }: { copy: Record<string, unknown> }) {
-  const found = (Object.keys(TEXTS) as (keyof typeof TEXTS)[]).filter((k) => typeof copy[k] === 'string' && copy[k])
-  const [key, setKey] = useState(found[0])
-  if (!key) return null
-  const text = String(copy[key])
-  return (
-    <section className="grid gap-2">
-      <div className="flex items-end gap-2">
-        <div className="grow">
-          <Select label="Text for" value={key} onChange={(e) => setKey(e.target.value as keyof typeof TEXTS)}>
-            {found.map((k) => (
-              <option key={k} value={k}>{TEXTS[k]}</option>
-            ))}
-          </Select>
-        </div>
-        <IconButton icon={Copy} label="Copy this text" className="h-10!" onClick={() => void navigator.clipboard.writeText(text).then(() => toast.ok('Copied.'), () => toast.bad('The browser did not allow copying.'))} />
-      </div>
-      {/* It scrolls, so the keyboard has to reach it */}
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <div tabIndex={0} role="group" aria-label={`Text for ${TEXTS[key]}`} className="max-h-44 overflow-y-auto rounded-control border border-line bg-canvas p-3 break-words whitespace-pre-wrap text-text-2">
-        {text}
-      </div>
-    </section>
-  )
-}
-
 function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   const { id, slug, org, can } = useWorkspace()
   const versions = useQuery({ ...versionsQuery(id, clip.id, clip.version), enabled: clip.version > 0 }).data ?? []
@@ -74,6 +47,8 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   const [asking, setAsking] = useState(false)
   const [fetching, setFetching] = useState(false)
   const { stop, retry } = useJob()
+  const refused = clip.review_status === 'changes_requested' || clip.review_status === 'rejected'
+  const why = useQuery({ ...requestsQuery(id, clip.id), enabled: refused }).data?.find((r) => r.decision)?.decision
   const remove = useDeleteClips(onClose)
   const restore = useRestore(clip, () => setPicked(null))
   const version = picked ?? clip.version
@@ -107,6 +82,12 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
           {clip.error && !active && <p className="text-danger">{clip.error}</p>}
           {job?.status === 'running' && <Progress label="Progress of this clip" share={overall(clip.progress)} />}
         </div>
+        {refused && why && (
+          <div className="rounded-control border border-warning/40 bg-warning/6 px-4 py-3">
+            <p className="text-sm text-text-2">{why.by} {why.decision === 'rejected' ? 'rejected this clip' : 'asked for changes'}</p>
+            <p className="mt-0.5 break-words whitespace-pre-wrap">{why.reason}</p>
+          </div>
+        )}
         {(active || job?.status === 'failed' || job?.status === 'cancelled') && (
           <div className="grid gap-4 rounded-control border border-line bg-canvas p-4">
             {clip.progress.length > 0 && <Steps steps={clip.progress} />}
@@ -159,6 +140,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
           {can('clips.edit') && !active && clip.version > 0 && (
             <ButtonLink look="primary" icon={Pencil} to="/w/$slug/clips/$clipId/edit" params={{ slug, clipId: clip.id }}>Edit</ButtonLink>
           )}
+          {clip.version > 0 && <ButtonLink icon={MessageSquare} to="/w/$slug/clips/$clipId/review" params={{ slug, clipId: clip.id }}>Review and comments</ButtonLink>}
           <Button icon={Download} disabled={!version} busy={fetching} onClick={() => void download()}>
             Download
           </Button>

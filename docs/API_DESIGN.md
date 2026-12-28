@@ -30,8 +30,8 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 | Jobs | `GET /jobs` · `POST /jobs/{id}/cancel` · `POST /jobs/{id}/retry` · `GET /events` | 2 |
 | Dashboard, search | `GET /dashboard`: counts, stages and clips per day, only of the clients a person may see. Each number has a list with a filter behind it (`GET /clips?made_on=`, `GET /sources?status=`, `GET /projects?stage=`). Search asks the lists of projects, sources and clips with `q`; there is no endpoint of its own | 3 |
 | Campaigns, work | `GET, POST /campaigns` · `GET, PATCH /campaigns/{id}` · `GET /clients/{id}/people` (colleagues who can be given that client's work) · `GET /work` (the caller's open projects and clips, the earliest due date first) | 4 |
-| Collaboration | `GET, POST /clips/{id}/comments` · `PUT /clips/{id}/assignee` · `GET, PATCH /notifications` | 4 |
-| Review | `POST /clips/{id}/approval-requests` · `POST /approval-requests/{id}/decisions` · `GET /approvals` · `POST, DELETE /approval-links` | 4 |
+| Collaboration | `GET, POST /clips/{id}/comments` · `PATCH, DELETE /comments/{id}` · `PUT /clips/{id}/assignee` · `GET, PATCH /notifications` | 4 |
+| Review | `GET, POST /clips/{id}/approval-requests` · `DELETE /approval-requests/{id}` · `POST /approval-requests/{id}/decisions` · `GET /approvals` · `POST, DELETE /approval-links` | 4 |
 | Client portal | `GET /portal/{token}` · `POST /portal/{token}/verify` · `POST /portal/{token}/decisions` · `POST /portal/{token}/comments` | 4 |
 | Accounts | `GET /clients/{id}/accounts` · `POST /clients/{id}/accounts/{platform}/connect` · `GET /oauth/{platform}/callback` · `DELETE /accounts/{id}` | 4 |
 | Publishing | `GET /calendar` · `POST /posts` · `PATCH /posts/{id}` (reschedule) · `POST /posts/{id}/cancel`, `/retry`, `/resolve` | 4 |
