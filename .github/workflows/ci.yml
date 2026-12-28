@@ -66,6 +66,17 @@ jobs:
           cat files.txt
           xargs .venv/bin/python -m pytest -q --durations=5 < files.txt
 
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The hosted image migrates a database and starts
+        run: scripts/check_image.sh
+      - name: The local edition's image builds
+        run: docker build -q .
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -51,7 +51,7 @@ Written code alone is never "Tested".
 | F-8 | Reliable jobs, isolated workers | F-4, F-7 | Tested | `app/modules/production/`, `tests/test_jobs.py` kills real workers. Jobs wait in PostgreSQL, so there is no Redis, Celery or scheduler. Capacity without speech recognition: [ENVIRONMENT_CONFIGURATION.md](ENVIRONMENT_CONFIGURATION.md#workers). Measuring with it, and the network isolation, come with F-11 |
 | F-9 | Workspaces, team, invitations, clients, client assignments, email sending | F-5 | Tested | `app/modules/workspaces/`, `app/modules/clients/`. The API only: its pages come with U-2 |
 | F-10 | Brand kits, projects, sources, clips and versions API | F-4, F-7, F-9 | Tested | `app/modules/brands/`, `app/modules/content/`, `tests/test_content.py`: two clients' uploads become clips, and the colours and logo are checked in the pictures. Own fonts in brand kits are not possible yet; scenario 2 of the final test needs them (U-3) |
-| F-11 | Staging | F-8, D-2 | Blocked | Waiting for D-2, the choice of host |
+| F-11 | Staging | F-8, D-2 | Blocked | Waiting for D-2, the choice of host. Ready: the image, checked in CI, and [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) |
 | F-12 | Plans, limits and usage counting, without payment | F-9 | Tested | `app/modules/billing/`, `tests/test_plans.py`, [SAAS_PLANS_AND_ENTITLEMENTS.md](SAAS_PLANS_AND_ENTITLEMENTS.md). The limits are assumptions to try out |
 
 ## Stage 3: Interface foundation
