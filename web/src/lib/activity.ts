@@ -1,0 +1,46 @@
+import type { Schemas } from '@/api/client'
+
+/** What each entry of the activity log says. activity.test.ts fails when the API records something that is not here. */
+export const ACTIONS: Record<string, string> = {
+  'ai_key.removed': 'removed an AI key',
+  'ai_key.saved': 'saved an AI key',
+  'ai_model.chosen': 'chose the AI model',
+  'brand.changed': 'changed a brand kit',
+  'brand.created': 'created a brand',
+  'brand.logo_changed': 'changed a brand logo',
+  'brand.logo_removed': 'removed a brand logo',
+  'client.changed': 'changed a client',
+  'client.created': 'added a client',
+  'client.team_changed': 'changed the team of a client',
+  'clip.deleted': 'deleted a clip',
+  'clip.edited': 'edited a clip',
+  'invitation.revoked': 'withdrew an invitation',
+  'job.cancelled': 'stopped a job',
+  'job.retried': 'tried a job again',
+  'member.invited': 'invited',
+  'member.joined': 'joined the workspace',
+  'member.removed': 'removed a team member',
+  'member.restored': 'let a team member in again',
+  'member.role_changed': 'changed a role',
+  'member.suspended': 'suspended a team member',
+  'project.changed': 'changed a project',
+  'project.created': 'created a project',
+  'role.changed': 'changed the role',
+  'role.created': 'created the role',
+  'source.added': 'added a video',
+  'source.deleted': 'deleted a video',
+  'upload.completed': 'uploaded a file',
+  'workspace.changed': 'changed the workspace settings',
+  'workspace.created': 'created the workspace',
+}
+
+/** The name of the thing, when the entry has one. */
+export function subject(e: Schemas['EventOut']): string | null {
+  const { name, title, email, provider, before, after } = e.detail as Record<string, unknown>
+  if (typeof before === 'string' && typeof after === 'string') return `from ${before} to ${after}`
+  const found = [name, title, email, provider].find((v) => typeof v === 'string' && v)
+  return e.subject_type === 'workspace' ? null : ((found as string | undefined) ?? null)
+}
+
+/** The log keeps "Name <email>". The name is enough to read, and the email is there on hover. */
+export const actor = (label: string) => label.replace(/ <[^>]*>$/, '')

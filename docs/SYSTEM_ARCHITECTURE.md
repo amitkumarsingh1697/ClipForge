@@ -112,11 +112,10 @@ A server-side registry of providers and models, wrapping the existing `llm.py` r
 | boto3 | S3-compatible storage | 2 |
 | structlog, sentry-sdk (optional at run time) | Logs and errors | 2 |
 | uv lock file, ruff, mypy (new code), import-linter, pip-audit | Repeatable builds and CI | 2 |
-| React, TypeScript, Vite, Tailwind, Radix primitives | Web app | 3 |
-| TanStack Router, Query, Table and Virtual | Routes, server state, long lists | 3 |
-| Motion | Transitions | 3 |
-| three, React Three Fiber | Sign-in and onboarding scene only, loaded on demand | 3 |
-| Recharts | Charts | 3 |
+| React, TypeScript, Vite, Tailwind | Web app | 3 |
+| TanStack Router and Query | Routes, server state | 3 |
+| Radix menu and tooltip | Only these two. Dialogs and lists are the browser's own, which need no style exception in the security policy | 3 |
+| three | Sign-in and onboarding scene only, loaded on demand. Without React Three Fiber: one scene does not need it | 3 |
 | Playwright | End-to-end tests | 3 |
 
 yt-dlp has to stay current to keep working, so it gets a weekly automated update with its own test run. All others move through reviewed updates.

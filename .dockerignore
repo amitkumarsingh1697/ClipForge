@@ -4,5 +4,10 @@
 !scripts
 !migrations
 !alembic.ini
+!web
+web/node_modules
+web/dist
+web/e2e
+web/test-results
 !requirements*.lock
 **/__pycache__

@@ -66,6 +66,47 @@ jobs:
           cat files.txt
           xargs .venv/bin/python -m pytest -q --durations=5 < files.txt
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+    defaults:
+      run: { working-directory: web }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Install the locked dependencies
+        timeout-minutes: 10
+        run: |
+          node --version
+          npm ci --no-fund
+          (cd .. && uv venv && uv pip install --require-hashes -r requirements-dev.lock)
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ffmpeg fonts-dejavu-core
+          npx playwright install --with-deps chromium
+      - name: Types, lint, unit tests
+        run: |
+          npm run check
+          npm test
+      - name: The client matches the API
+        run: npm run api -- --check
+      - name: Build, sizes, and no 3D code outside its folder
+        run: |
+          npm run build
+          npm run budget
+      - name: Known vulnerabilities in what customers load
+        run: npm audit --omit=dev
+      - name: Browser tests, with accessibility checks
+        run: npm run e2e
+
   images:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -1,0 +1,201 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/inter-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+FEFF;
+}
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-24F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+@font-face {
+  font-family: Manrope;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('./fonts/manrope-latin-wght-normal.woff2') format('woff2');
+}
+/* Loaded only when a page shows Hindi */
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/noto-sans-devanagari-devanagari-wght-normal.woff2') format('woff2');
+  unicode-range: U+900-97F, U+1CD0-1CF9, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF;
+}
+
+/* The values and their contrast are in docs/DESIGN_SYSTEM.md. src/tokens.test.ts checks the contrast */
+@theme {
+  --color-*: initial;
+  --color-canvas: #0b0b0f;
+  --color-surface-1: #131318;
+  --color-surface-2: #1b1b22;
+  --color-surface-3: #24242d;
+  --color-line: #2a2a34;
+  --color-line-strong: #6a6777;
+  --color-text: #f4f3f7;
+  --color-text-2: #b7b4c2;
+  --color-text-3: #8f8b9e;
+  --color-accent: #6d45e0;
+  --color-accent-hover: #6139d3;
+  --color-accent-text: #b9a3ff;
+  --color-success: #5bd69a;
+  --color-warning: #f2b84b;
+  --color-danger: #ff8080;
+  --color-info: #7db7ff;
+  --color-white: #fff;
+  --color-black: #000;
+
+  --font-sans: Inter, 'Noto Sans Devanagari', ui-sans-serif, system-ui, sans-serif;
+  --font-display: Manrope, 'Noto Sans Devanagari', ui-sans-serif, system-ui, sans-serif;
+
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+
+  --radius-*: initial;
+  --radius-control: 6px;
+  --radius-panel: 10px;
+
+  --shadow-*: initial;
+  --shadow-float: 0 16px 48px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-edge: inset 0 1px 0 rgb(255 255 255 / 0.045);
+
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-move: cubic-bezier(0.2, 0, 0, 1);
+
+  --animate-page: page 220ms var(--ease-move) both;
+  --animate-pop: pop 150ms var(--ease-out) both;
+  --animate-dialog: dialog 220ms var(--ease-move) both;
+  --animate-drawer: drawer 220ms var(--ease-move) both;
+  --animate-fade: fade 150ms var(--ease-out) both;
+  --animate-wait: wait 1.6s ease-in-out infinite;
+
+  @keyframes page {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  @keyframes dialog {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+  }
+  @keyframes drawer {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes wait {
+    50% {
+      opacity: 0.45;
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-color: #3a3a46 transparent;
+  }
+  body {
+    min-height: 100dvh;
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+  #root {
+    isolation: isolate;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent-text);
+    outline-offset: 2px;
+  }
+  main:focus-visible,
+  [data-quiet-focus]:focus-visible {
+    outline: none;
+  }
+  dialog::backdrop {
+    background: rgb(5 5 8 / 0.66);
+    animation: var(--animate-fade);
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One quiet light from above. It is a still picture, not an effect */
+@utility stage-light {
+  background-image: radial-gradient(80rem 30rem at 50% -12rem, rgb(120 96 200 / 0.2), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+/* A panel that leans a little towards the pointer. Dashboard and empty states only (design system, section 5) */
+@utility lift {
+  transition: transform 220ms var(--ease-move);
+  &:hover {
+    transform: perspective(900px) translateY(-2px) rotateX(1.2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-name: fade !important;
+    animation-duration: 120ms !important;
+    animation-iteration-count: 1 !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    scroll-behavior: auto !important;
+  }
+  .lift:hover {
+    transform: none;
+  }
+}

@@ -1,9 +1,9 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 28 December 2026, during stage 2.
+**Read this first when picking up work.** Last updated 28 December 2026, during stage 3.
 
-**Now:** stage 2 (foundation). everything is done except F-11 (staging), which waits for the choice of host.
-**Next:** stage 3, U-1. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
+**Now:** stage 3 (interface foundation). U-1 and U-2 are done. From stage 2, F-11 (staging) waits for the choice of host.
+**Next:** U-3, then U-4.
 
 ## How to pick up a piece
 
@@ -43,13 +43,13 @@ Written code alone is never "Tested".
 | H-2 | Fix B-01, B-02, B-04, B-05, B-06, B-07, B-09, B-10 | none | Tested | `tests/test_bugfixes.py`. Graph API is v26.0. Still to do by Amit: one real Instagram and one real Facebook post, and reconnecting YouTube once for "Make public" |
 | F-1 | CI on Python 3.12, lock file, ruff, dependency and secret scans, structured logs, public error codes | none | Tested | `.github/workflows/ci.yml`, `tests/test_errors_and_logs.py`. Errors carry `error: {code, message, request_id}` next to the old `detail` |
 | F-2 | PostgreSQL, Alembic, tenant session, row-level security | F-1 | Tested | `migrations/`, `app/core/`, `tests/test_tenancy.py`. Setup: [ENVIRONMENT_CONFIGURATION.md](ENVIRONMENT_CONFIGURATION.md) |
-| F-3 | Accounts | F-2 | Tested | `app/hosted.py`, `app/modules/identity/`, `tests/test_accounts.py`. The API only: its pages come with U-2 |
+| F-3 | Accounts | F-2 | Tested | `app/hosted.py`, `app/modules/identity/`, `tests/test_accounts.py` |
 | F-4 | Engine seam | F-1, F-2, H-2 | Tested | `app/engine/context.py`, `app/modules/production/store.py`, `tests/test_engine_contract.py` |
 | F-5 | Roles, permissions, audit log | F-3 | Tested | `app/modules/workspaces/`, `app/modules/audit/`, `tests/test_workspaces.py` (route sweep and role matrix) |
 | F-6 | Credential encryption, AI provider list | F-2 | Tested | `app/core/crypto.py`, `app/modules/credentials/`, `app/modules/ai_gateway/`, `tests/test_credentials.py` |
 | F-7 | Object storage, multipart upload, outbound guard, retention | F-2 | Tested | `app/core/storage.py`, `app/core/outbound.py`, `app/modules/uploads/`. A 5 GB upload to a real S3 server (versitygw) went on after the server was killed at part 170 of 321, and arrived byte for byte. Checking that a file is a video, and deleting old media, come with the worker (F-8, F-10) |
 | F-8 | Reliable jobs, isolated workers | F-4, F-7 | Tested | `app/modules/production/`, `tests/test_jobs.py` kills real workers. Jobs wait in PostgreSQL, so there is no Redis, Celery or scheduler. Capacity without speech recognition: [ENVIRONMENT_CONFIGURATION.md](ENVIRONMENT_CONFIGURATION.md#workers). Measuring with it, and the network isolation, come with F-11 |
-| F-9 | Workspaces, team, invitations, clients, client assignments, email sending | F-5 | Tested | `app/modules/workspaces/`, `app/modules/clients/`. The API only: its pages come with U-2 |
+| F-9 | Workspaces, team, invitations, clients, client assignments, email sending | F-5 | Tested | `app/modules/workspaces/`, `app/modules/clients/` |
 | F-10 | Brand kits, projects, sources, clips and versions API | F-4, F-7, F-9 | Tested | `app/modules/brands/`, `app/modules/content/`, `tests/test_content.py`: two clients' uploads become clips, and the colours and logo are checked in the pictures. Own fonts in brand kits are not possible yet; scenario 2 of the final test needs them (U-3) |
 | F-11 | Staging | F-8, D-2 | Blocked | Waiting for D-2, the choice of host. Ready: the image, checked in CI, and [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) |
 | F-12 | Plans, limits and usage counting, without payment | F-9 | Tested | `app/modules/billing/`, `tests/test_plans.py`, [SAAS_PLANS_AND_ENTITLEMENTS.md](SAAS_PLANS_AND_ENTITLEMENTS.md). The limits are assumptions to try out |
@@ -58,8 +58,8 @@ Written code alone is never "Tested".
 
 | ID | Piece | Needs | Status | Notes |
 |---|---|---|---|---|
-| U-1 | New web app | F-3 | Planned |  |
-| U-2 | Sign-in, onboarding, workspace switcher, team and settings | U-1, F-9 | Planned |  |
+| U-1 | New web app | F-3 | Tested | `web/`, served by `app/core/web_app.py`. CI job `web`: types, lint, the client matches the API, sizes, browser tests with accessibility rules. The security policy allows no inline script or style |
+| U-2 | Sign-in, onboarding, workspace switcher, team and settings | U-1, F-9 | Tested | `web/e2e/accounts.spec.ts`: a new agency registers, sets itself up and invites an editor, with real emails, on a computer and a phone. A manual screen reader pass is still to do |
 | U-3 | Clients and brand kits, with a real rendered preview | U-2, F-10 | Planned |  |
 | U-4 | Upload, video library, project page, live job progress | U-3, F-8 | Planned |  |
 | U-5 | Dashboard, search, command palette, notifications area | U-4 | Planned |  |

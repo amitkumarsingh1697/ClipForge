@@ -16,6 +16,7 @@ docker run -d --name cf-api "${settings[@]}" -p 127.0.0.1:8080:8080 clipforge-ho
 docker run -d --name cf-worker "${settings[@]}" clipforge-hosted python -m app.modules.production.worker > /dev/null
 for _ in $(seq 60); do curl -sf http://127.0.0.1:8080/health && break; sleep 1; done
 curl -sf http://127.0.0.1:8080/health > /dev/null || { docker logs cf-api; exit 1; }
+curl -sf -H "Host: app.example.com" http://127.0.0.1:8080/sign-in | grep -q '<div id="root">'  # the web app
 sleep 3
 docker logs cf-worker 2>&1 | grep "is ready" || { docker logs cf-worker; exit 1; }
 [ "$(docker exec cf-api id -u)" = 10001 ]

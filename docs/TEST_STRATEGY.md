@@ -8,6 +8,7 @@
 | Same behaviour on SQLite and PostgreSQL | `test_engine_contract.py` | PostgreSQL for the second half |
 | Hosted edition, through its API | `test_accounts`, `test_workspaces`, `test_credentials`, `test_uploads`, `test_content`, `test_plans` | PostgreSQL |
 | Workers | `test_jobs.py` starts real worker processes and kills them | PostgreSQL, ffmpeg |
+| Web app in a real browser | `web/e2e/`: the whole hosted edition, with accessibility rules on every page. Any script error, or anything the security policy refuses, fails the test | PostgreSQL, ffmpeg, Node 22 |
 | Docker images | `scripts/check_image.sh`: builds the hosted image, migrates a database, starts the API and a worker | Docker |
 | Database rules | `test_tenancy.py`: isolation, and that models and migrations agree | PostgreSQL |
 
@@ -15,6 +16,13 @@
 export TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost/postgres   # may create databases and roles
 pytest                          # everything, about 20 minutes
 pytest tests/test_plans.py      # one file
+```
+
+The web app, from `web/` after `npm ci`:
+
+```bash
+npm run check && npm test       # types, lint, unit tests
+npm run build && npm run e2e    # browser tests. First time: npx playwright install chromium
 ```
 
 Without `TEST_DATABASE_URL`, the hosted tests are skipped on your computer. In CI they always run, in four parts.
@@ -34,6 +42,7 @@ Without `TEST_DATABASE_URL`, the hosted tests are skipped on your computer. In C
 | Speech recognition in the hosted worker, and its speed | F-11, on the chosen host |
 | A paid storage provider, a real mail provider, the password leak service | F-11 |
 | Restoring a backup | F-11 |
-| Browser tests of the web app | Stage 3, with its first page |
+| A person trying the web app with a screen reader | End of stage 3 |
+| Safari and Firefox | Stage 8 |
 | Real posting to each platform | Stage 4, needs approved platform apps |
 | Many customers at the same time | Stage 8 |

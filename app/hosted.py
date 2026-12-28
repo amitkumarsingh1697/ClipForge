@@ -1,4 +1,4 @@
-"""The hosted edition's API. Start it with:  uvicorn app.hosted:create_app --factory
+"""The hosted edition: its API and the web app in web/. Start it with:  uvicorn app.hosted:create_app --factory
 
 The local edition is app/main.py and does not use this file.
 """
@@ -18,6 +18,7 @@ from app.core.db import get_engine
 from app.core.errors import ApiError
 from app.core.http_security import ApiSecurity
 from app.core.storage import configured
+from app.core.web_app import add_pages
 from app.engine.context import require_context
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.ai_gateway.routes import router as ai
@@ -59,6 +60,13 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def add_api(app: FastAPI) -> None:
+    api = APIRouter(prefix="/api/v1")
+    for router in (identity, workspaces, clients, brands, uploads, content, jobs, ai, usage, audit):
+        api.include_router(router)
+    app.include_router(api)
+
+
 def create_app() -> FastAPI:
     require_context()  # the engine can't fall back to the local edition's shared files in this process
     s = get_settings()
@@ -70,11 +78,9 @@ def create_app() -> FastAPI:
     if not configured():
         log.warning("STORAGE_* is not set: nobody can upload a video")
     app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
-    api = APIRouter(prefix="/api/v1")
-    for router in (identity, workspaces, clients, brands, uploads, content, jobs, ai, usage, audit):
-        api.include_router(router)
-    app.include_router(api)
+    add_api(app)
     app.add_api_route("/health", health)
+    add_pages(app)
     app.add_exception_handler(ApiError, _api_error)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _invalid)
