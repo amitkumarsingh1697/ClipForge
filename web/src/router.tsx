@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
+import { CAMPAIGN_STATUS, type Campaign } from './lib/campaigns'
 import { STAGES, type Clip, type Source } from './lib/content'
 import { meQuery, workspaceQuery, workspacesQuery } from './lib/session'
 import { queryClient } from './lib/query'
@@ -165,11 +166,39 @@ const brand = createRoute({
   component: lazyRouteComponent(() => import('./pages/clients/Brand'), 'BrandPage'),
 })
 
-type ProjectSearch = { client?: string; stage?: keyof typeof STAGES; q?: string; after?: string }
+const clientCampaigns = createRoute({
+  getParentRoute: () => client,
+  path: '/campaigns',
+  component: lazyRouteComponent(() => import('./pages/campaigns/Campaigns'), 'ClientCampaigns'),
+})
+
+type CampaignSearch = { client?: string; status?: Campaign['status']; q?: string; after?: string }
+const campaigns = createRoute({
+  getParentRoute: () => workspace,
+  path: '/campaigns',
+  validateSearch: (s: Record<string, unknown>): CampaignSearch => ({
+    client: id(s.client), status: one(s.status, Object.keys(CAMPAIGN_STATUS) as Campaign['status'][]), q: text(s.q), after: cursor(s.after),
+  }),
+  component: lazyRouteComponent(() => import('./pages/campaigns/Campaigns'), 'Campaigns'),
+})
+const campaign = createRoute({
+  getParentRoute: () => workspace,
+  path: '/campaigns/$campaignId',
+  component: lazyRouteComponent(() => import('./pages/campaigns/Campaign'), 'CampaignPage'),
+})
+const work = createRoute({
+  getParentRoute: () => workspace,
+  path: '/work',
+  validateSearch: (s: Record<string, unknown>): { clip?: string } => ({ clip: id(s.clip) }),
+  component: lazyRouteComponent(() => import('./pages/work/MyWork'), 'MyWork'),
+})
+
+type ProjectSearch = { view?: 'board'; client?: string; stage?: keyof typeof STAGES; q?: string; after?: string }
 const projects = createRoute({
   getParentRoute: () => workspace,
   path: '/projects',
   validateSearch: (s: Record<string, unknown>): ProjectSearch => ({
+    view: one(s.view, ['board']),
     client: id(s.client), stage: one(s.stage, Object.keys(STAGES) as (keyof typeof STAGES)[]), q: text(s.q), after: cursor(s.after),
   }),
   component: lazyRouteComponent(() => import('./pages/content/Projects'), 'Projects'),
@@ -244,8 +273,11 @@ export const router = createRouter({
       workspace.addChildren([
         home,
         clients,
-        client.addChildren([clientProjects, brands, clientTeam, clientSettings]),
+        client.addChildren([clientProjects, clientCampaigns, brands, clientTeam, clientSettings]),
         brand,
+        work,
+        campaigns,
+        campaign,
         projects,
         project,
         library,

@@ -24,10 +24,16 @@ class ContentProject(HasId, TenantOwned, Base):
                              deferrable=True, initially="DEFERRED"),
         ForeignKeyConstraint(["org_id", "owner_membership_id"], ["memberships.org_id", "memberships.id"],
                              ondelete="SET NULL (owner_membership_id)"),
-        Index("content_projects_org_id_client_id_stage_due_at_idx", "org_id", "client_id", "stage", "due_at"))
+        ForeignKeyConstraint(["org_id", "client_id", "campaign_id"],
+                             ["campaigns.org_id", "campaigns.client_id", "campaigns.id"],
+                             ondelete="SET NULL (campaign_id)"),
+        Index("content_projects_org_id_client_id_stage_due_at_idx", "org_id", "client_id", "stage", "due_at"),
+        Index("content_projects_org_id_campaign_id_idx", "org_id", "campaign_id"),
+        Index("content_projects_org_id_owner_membership_id_due_at_idx", "org_id", "owner_membership_id", "due_at"))
 
     client_id: Mapped[uuid.UUID]
     brand_id: Mapped[uuid.UUID]
+    campaign_id: Mapped[uuid.UUID | None]
     name: Mapped[str]
     stage: Mapped[str] = mapped_column(server_default=text("'brief'"))
     owner_membership_id: Mapped[uuid.UUID | None]
@@ -87,6 +93,9 @@ class Clip(HasId, TenantOwned, Base):
                              ["clip_versions.org_id", "clip_versions.clip_id", "clip_versions.id"],
                              name="clips_current_version_fkey", ondelete="SET NULL (current_version_id)", use_alter=True,
                              deferrable=True, initially="DEFERRED"),
+        ForeignKeyConstraint(["org_id", "editor_membership_id"], ["memberships.org_id", "memberships.id"],
+                             ondelete="SET NULL (editor_membership_id)"),
+        Index("clips_org_id_editor_membership_id_due_at_idx", "org_id", "editor_membership_id", "due_at"),
         Index("clips_source_idx", "org_id", "source_id"), Index("clips_project_idx", "org_id", "project_id"))
 
     client_id: Mapped[uuid.UUID]
@@ -100,6 +109,8 @@ class Clip(HasId, TenantOwned, Base):
     render_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
     review_status: Mapped[str] = mapped_column(server_default=text("'draft'"))
     current_version_id: Mapped[uuid.UUID | None]
+    editor_membership_id: Mapped[uuid.UUID | None]
+    due_at: Mapped[datetime | None]
     error: Mapped[str | None]
     engine_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
     engine_files: Mapped[dict] = mapped_column(server_default=text("'{}'"))

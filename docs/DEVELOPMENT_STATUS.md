@@ -1,9 +1,9 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 28 December 2026, during stage 3.
+**Read this first when picking up work.** Last updated 28 December 2026, during stage 4.
 
-**Now:** stage 3 (interface foundation) is done. From stage 2, F-11 (staging) waits for the choice of host.
-**Next:** stage 4 (agency workflows), from W-1.
+**Now:** stage 4 (agency workflows). From stage 2, F-11 (staging) waits for the choice of host.
+**Next:** W-3, then W-4, W-5, W-8, W-6, W-7, W-2, W-9 and W-10. After W-10 the result is shown to Amit before stage 5 starts.
 
 ## How to pick up a piece
 
@@ -69,7 +69,7 @@ Written code alone is never "Tested".
 
 | ID | Piece | Needs | Status | Notes |
 |---|---|---|---|---|
-| W-1 | Campaigns, assignments, due dates, project board | U-4 | Planned |  |
+| W-1 | Campaigns, assignments, due dates, project board | U-4 | Tested | `app/modules/campaigns/`, `tests/test_campaigns.py`, `web/e2e/agency.spec.ts`: an editor signs in and sees only their own work, the most urgent first. The board moves a project by dragging or from its menu, for people who don't use a mouse. Stages of review and publishing can't be set by hand: they come from W-4, W-5 and W-7 |
 | W-2 | Google Drive import | U-4, F-6 | Planned |  |
 | W-3 | Clip editor, first version | U-4 | Planned |  |
 | W-4 | Internal review | W-3 | Planned |  |

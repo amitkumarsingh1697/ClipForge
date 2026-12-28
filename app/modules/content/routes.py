@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, Query
 from app.core import storage
 from app.core.context import Context
 from app.core.paging import after, marker
+from app.modules.clients import service as clients
 from app.modules.content import service
-from app.modules.content.schemas import (ClipOut, ClipPage, Dashboard, DayCount, Media, NewProject, NewSource, NewVersion,
-                                         Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, SourcePage, Stage,
-                                         StageCount, VersionList, VersionOut)
+from app.modules.content.schemas import (Assignment, ClipOut, ClipPage, Dashboard, DayCount, Media, NewProject, NewSource, NewVersion,
+                                         Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, ReviewStatus, SourcePage, Stage,
+                                         StageCount, Task, VersionList, VersionOut, WorkList)
 from app.modules.workspaces.deps import require
 
 router = APIRouter(prefix="/orgs/{org_id}", tags=["content"])
@@ -35,26 +36,34 @@ def _progress(meta: dict) -> list:
 # ---------------------------------------------------------------- projects
 def _projects(ctx: Context, found: list) -> list[ProjectOut]:
     counts = service.counts(ctx, [p.id for p in found])
-    return [_project(p, *counts[p.id]) for p in found]
+    people = clients.names(ctx, [p.owner_membership_id for p in found])
+    return [_project(p, people.get(p.owner_membership_id), *counts[p.id]) for p in found]
 
 
-def _project(p, videos: int, clips: int, clips_ready: int) -> ProjectOut:
+def _project(p, owner: dict | None, videos: int, clips: int, clips_ready: int) -> ProjectOut:
     return ProjectOut(videos=videos, clips=clips, clips_ready=clips_ready,
                       id=p.id, client_id=p.client_id, brand_id=p.brand_id, name=p.name, stage=p.stage, due_at=p.due_at,
-                      owner_id=p.owner_membership_id, options=Options(**p.options), created_at=p.created_at)
+                      owner=owner, campaign_id=p.campaign_id, options=Options(**p.options), created_at=p.created_at)
 
 
 @router.get("/projects")
 def list_projects(ctx: See, client_id: uuid.UUID | None = None, stage: Stage | None = None, q: Find = None,
+                  campaign_id: uuid.UUID | None = None, mine: bool = False, sort: Literal["newest", "due"] = "newest",
                   cursor: str | None = None, limit: Limit = 50) -> ProjectPage:
-    rows = service.projects(ctx, limit + 1, after(cursor, datetime), client_id=client_id, stage=stage, find=q)
-    return ProjectPage(items=_projects(ctx, rows[:limit]), next_cursor=_next(rows, limit))
+    """`mine`: only those this person leads."""
+    rows = service.projects(ctx, limit + 1, after(cursor, datetime), client_id=client_id, stage=stage, find=q,
+                            campaign_id=campaign_id, mine=mine, by_due=sort == "due")
+    more = _next(rows, limit)
+    if more and sort == "due":
+        more = marker(service.due_key(rows[limit - 1]), rows[limit - 1].id)
+    return ProjectPage(items=_projects(ctx, rows[:limit]), next_cursor=more)
 
 
 @router.post("/projects", status_code=201)
 def create_project(body: NewProject, ctx: Make) -> ProjectOut:
     made = service.create_project(ctx, body.brand_id, {
         "name": body.name, "stage": body.stage, "due_at": body.due_at, "owner_membership_id": body.owner_id,
+        "campaign_id": body.campaign_id,
         "options": body.options.model_dump(exclude_none=True)})
     return _projects(ctx, [made])[0]
 
@@ -77,7 +86,16 @@ def change_project(project_id: uuid.UUID, body: ProjectPatch, ctx: Make) -> Proj
     return _projects(ctx, [service.change_project(ctx, project_id, values)])[0]
 
 
-# ---------------------------------------------------------------- dashboard
+# ---------------------------------------------------------------- my work, dashboard
+@router.get("/work")
+def my_work(ctx: See, limit: Limit = 100) -> WorkList:
+    """What this person has to do, across all clients."""
+    projects, clips = service.my_work(ctx, limit)
+    tasks = [Task(due_at=p.due_at, project=p) for p in _projects(ctx, projects)]
+    tasks += [Task(due_at=due, clip=c) for c, (*_, due) in zip(_clips(ctx, [r[:2] for r in clips]), clips, strict=True)]
+    return WorkList(items=sorted(tasks, key=lambda t: t.due_at or service.SOMEDAY)[:limit])
+
+
 @router.get("/dashboard")
 def get_dashboard(ctx: See) -> Dashboard:
     found = service.dashboard(ctx)
@@ -124,7 +142,9 @@ def delete_source(source_id: uuid.UUID, ctx: Make) -> None:
 # ---------------------------------------------------------------- clips
 def _clips(ctx: Context, found: list[tuple]) -> list[ClipOut]:
     jobs = service.latest_jobs(ctx, [clip.id for clip, _ in found])
+    people = clients.names(ctx, [clip.editor_membership_id for clip, _ in found])
     for clip, v in found:
+        clip.assignee = people.get(clip.editor_membership_id)
         clip.version, clip.progress, clip.job = v.version if v else 0, _progress(clip.engine_meta), jobs.get(clip.id)
         clip.duration_s = v.duration_s if v else clip.end_s - clip.start_s
         clip.cover_url = storage.link(v.cover_key, "image/jpeg") if v and v.cover_key else None
@@ -136,10 +156,12 @@ def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UU
                source_id: uuid.UUID | None = None, q: Find = None, cursor: str | None = None,
                limit: Limit = 50,
                render_status: Literal["queued", "rendering", "ready", "failed"] | None = None,
+               review_status: ReviewStatus | None = None, mine: bool = False,
                made_on: date | None = None) -> ClipPage:
-    """`made_on` is a day in the workspace's time zone."""
+    """`made_on` is a day in the workspace's time zone. `mine`: only those given to this person."""
     rows = service.clip_list(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
-                             source_id=source_id, render_status=render_status, find=q, made_on=made_on)
+                             source_id=source_id, render_status=render_status, review_status=review_status, mine=mine,
+                             find=q, made_on=made_on)
     return ClipPage(items=_clips(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
 
 
@@ -151,6 +173,13 @@ def get_clip(clip_id: uuid.UUID, ctx: See) -> ClipOut:
 @router.delete("/clips/{clip_id}", status_code=204)
 def delete_clip(clip_id: uuid.UUID, ctx: Edit) -> None:
     service.delete_clip(ctx, clip_id)
+
+
+@router.put("/clips/{clip_id}/assignee")
+def assign_clip(clip_id: uuid.UUID, body: Assignment, ctx: Edit) -> ClipOut:
+    values = {"editor_membership_id" if k == "member_id" else k: getattr(body, k) for k in body.model_fields_set}
+    service.assign(ctx, clip_id, values)
+    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
 
 
 @router.get("/clips/{clip_id}/versions")

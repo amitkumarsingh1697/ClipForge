@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { Clapperboard, Plus } from 'lucide-react'
+import { Clapperboard, Columns3, List, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { projectsQuery, STAGES, type Project } from '@/lib/content'
 import { clientsQuery } from '@/lib/data'
@@ -9,14 +9,15 @@ import { useWorkspace } from '@/lib/session'
 import { useClientId } from '@/pages/clients/Client'
 import { Button } from '@/ui/Button'
 import { cx } from '@/ui/cx'
-import { Filter } from '@/ui/Filter'
+import { Choice, Filter } from '@/ui/Filter'
 import { Empty, Loaded, Page, Panel } from '@/ui/Page'
 import { SearchBox } from '@/ui/Search'
+import { Board } from './Board'
 import { ClientName } from './ClientName'
 import { Pages } from './Pages'
 import { ProjectForm } from './ProjectForm'
 
-function Row({ project: p, showClient }: { project: Project; showClient: boolean }) {
+export function ProjectRow({ project: p, showClient }: { project: Project; showClient: boolean }) {
   const { slug, org } = useWorkspace()
   const late = p.due_at && isPast(p.due_at) && p.stage !== 'published' && p.stage !== 'archived'
   return (
@@ -28,7 +29,7 @@ function Row({ project: p, showClient }: { project: Project; showClient: boolean
       >
         <span className="min-w-0">
           <span className="block truncate font-medium">{p.name}</span>
-          <span className="block truncate text-sm text-text-3">{showClient ? <ClientName clientId={p.client_id} /> : `Created ${ago(p.created_at)}`}</span>
+          <span className="block truncate text-sm text-text-3">{showClient ? <ClientName clientId={p.client_id} /> : p.owner ? `Led by ${p.owner.name}` : `Created ${ago(p.created_at)}`}</span>
         </span>
         <span className="text-text-2 max-md:text-right">{STAGES[p.stage]}</span>
         <span className="tabular text-sm text-text-2">{plural(p.videos, 'video')}, {p.clips_ready === p.clips ? plural(p.clips, 'clip') : `${p.clips_ready} of ${plural(p.clips, 'clip')}`}</span>
@@ -57,7 +58,7 @@ export function ClientProjects() {
             <Panel flush title="Projects" action={add}>
               <ul className="divide-y divide-line">
                 {items.map((p) => (
-                  <Row key={p.id} project={p} showClient={false} />
+                  <ProjectRow key={p.id} project={p} showClient={false} />
                 ))}
               </ul>
             </Panel>
@@ -79,8 +80,9 @@ export function Projects() {
   const { id, can } = useWorkspace()
   const search = useSearch({ from: '/inside/w/$slug/projects' })
   const navigate = useNavigate({ from: '/w/$slug/projects' })
-  const { client, stage, q, after } = search
-  const projects = useQuery(projectsQuery(id, { client_id: client, stage, q, cursor: after, limit: 50 }))
+  const { view, client, stage, q, after } = search
+  const board = view === 'board'
+  const projects = useQuery({ ...projectsQuery(id, { client_id: client, stage, q, cursor: after, limit: 50 }), enabled: !board })
   const clients = useQuery(clientsQuery(id)).data ?? []
   const [adding, setAdding] = useState(false)
   const set = (values: Partial<typeof search>) => void navigate({ search: (s) => ({ ...s, after: undefined, ...values }), replace: 'q' in values })
@@ -91,7 +93,7 @@ export function Projects() {
     </Button>
   )
   return (
-    <Page title="Content Studio" about="Projects turn long videos into clips, in the look of the client's brand." actions={add}>
+    <Page wide={board} title="Content Studio" about="Projects turn long videos into clips, in the look of the client's brand." actions={add}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchBox label="Find a project" value={q ?? ''} onFind={(text) => set({ q: text || undefined })} />
         <Filter label="Client" value={client ?? ''} onChange={(v) => set({ client: v || undefined })}>
@@ -100,21 +102,29 @@ export function Projects() {
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </Filter>
-        <Filter label="Stage" value={stage ?? ''} onChange={(v) => set({ stage: (v || undefined) as typeof stage })}>
+        {!board && <Filter label="Stage" value={stage ?? ''} onChange={(v) => set({ stage: (v || undefined) as typeof stage })}>
           <option value="">All stages</option>
           {Object.entries(STAGES).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
-        </Filter>
+        </Filter>}
+        <div className="sm:ml-auto">
+          <Choice
+            label="View"
+            value={board ? 'board' : 'list'}
+            options={[{ value: 'list', label: <List size={16} aria-hidden />, name: 'List' }, { value: 'board', label: <Columns3 size={16} aria-hidden />, name: 'Board' }]}
+            onChange={(v) => set({ view: v === 'board' ? v : undefined, stage: undefined })}
+          />
+        </div>
       </div>
-      <Panel flush>
+      {board ? <Board client={client} q={q} /> : <Panel flush>
         <Loaded query={projects}>
           {({ items, next_cursor }) =>
             items.length ? (
               <>
                 <ul className="divide-y divide-line">
                   {items.map((p) => (
-                    <Row key={p.id} project={p} showClient />
+                    <ProjectRow key={p.id} project={p} showClient />
                   ))}
                 </ul>
                 <Pages after={after} next={next_cursor} go={(cursor) => void navigate({ search: (s) => ({ ...s, after: cursor }) })} />
@@ -128,7 +138,7 @@ export function Projects() {
             )
           }
         </Loaded>
-      </Panel>
+      </Panel>}
       {adding && <ProjectForm clientId={client} onClose={() => setAdding(false)} />}
     </Page>
   )

@@ -40,7 +40,7 @@ function steady(c: Clip): Clip {
   return c
 }
 
-export const projectsQuery = (id: string, query: Pick<Filters, 'client_id' | 'q' | 'cursor' | 'limit'> & { stage?: Project['stage'] } = {}) =>
+export const projectsQuery = (id: string, query: Pick<Filters, 'client_id' | 'q' | 'cursor' | 'limit'> & { stage?: Project['stage']; campaign_id?: string; mine?: boolean; sort?: 'newest' | 'due' } = {}) =>
   queryOptions({
     queryKey: ['org', id, 'projects', query],
     queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/projects', { params: { path: { org_id: id }, query } })),
@@ -59,7 +59,7 @@ export const sourcesQuery = (id: string, query: Filters & { status?: Source['sta
     refetchInterval: (q) => (q.state.data?.items.some(moving) ? POLL : false),
   })
 
-export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status']; made_on?: string } = {}) =>
+export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status']; made_on?: string; mine?: boolean } = {}) =>
   queryOptions({
     queryKey: ['org', id, 'clips', query],
     queryFn: async () => {
@@ -129,12 +129,18 @@ export const jobsQuery = (id: string) =>
     refetchInterval: (q) => (q.state.data?.some((j) => moving({ job: j })) ? POLL : 60_000),
   })
 
+export const workQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'work'],
+    queryFn: async () => (await get(api.GET('/api/v1/orgs/{org_id}/work', { params: { path: { org_id: id } } }))).items,
+  })
+
 /** Something about videos, clips or projects changed. */
 export const contentChanged = (id: string) =>
-  Promise.all(['projects', 'project', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
+  Promise.all(['projects', 'project', 'work', 'campaigns', 'campaign', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
 
 // ---------------------------------------------------------------- in words
-type Shown = { tone: 'wait' | 'busy' | 'good' | 'warn' | 'bad' | 'off'; text: string }
+export type Shown = { tone: 'wait' | 'busy' | 'good' | 'warn' | 'bad' | 'off'; text: string }
 
 function working(job: Schemas['Work'] | null, busy: string): Shown | null {
   if (job?.cancel_requested && moving({ job })) return { tone: 'busy', text: 'Stopping' }

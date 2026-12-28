@@ -1,4 +1,5 @@
 import { accessible, expect, linkFor, newAgency, PASSWORD, register, shot, test } from './app'
+import { PORT } from '../playwright.config'
 
 test('a new agency is set up without help, and an invited editor joins it', async ({ page, newPerson }) => {
   await page.goto('/')
@@ -115,7 +116,7 @@ test('a link cannot send someone to another site after signing in', async ({ pag
   for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', 'javascript:alert(1)']) {
     await page.goto(`/sign-in?next=${encodeURIComponent(bad)}`)
     await expect(page.getByRole('heading', { name: 'Hello, Asha Rao' })).toBeVisible()
-    expect(new URL(page.url()).host).toBe('localhost:8090')
+    expect(new URL(page.url()).host).toBe(`localhost:${PORT}`)
   }
 })
 

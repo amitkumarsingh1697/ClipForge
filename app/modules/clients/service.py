@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from sqlalchemy import Select, delete, select
@@ -12,7 +13,8 @@ from app.core.tenancy import TenantSession
 from app.modules.audit.service import record
 from app.modules.billing import service as billing
 from app.modules.clients.models import Client, ClientAssignment
-from app.modules.workspaces.models import Membership
+from app.modules.identity import service as identity
+from app.modules.workspaces.models import Membership, Role
 
 
 def visible_ids(ctx: Context) -> Select:
@@ -44,6 +46,41 @@ def clients(ctx: Context, limit: int, after: tuple[str, uuid.UUID] | None, statu
 def get(ctx: Context, client_id: uuid.UUID) -> Client:
     with ctx.session() as s:
         return load(s, ctx, client_id)
+
+
+def _staff(client_id: uuid.UUID) -> Select:
+    """The agency's own people who can open this client."""
+    assigned = select(ClientAssignment.membership_id).where(ClientAssignment.client_id == client_id)
+    return (select(Membership, Role).join(Role, Role.id == Membership.role_id)
+            .where(Membership.status == "active", Role.is_external.is_(False),
+                   Role.all_clients | Membership.id.in_(assigned)))
+
+
+def staff(ctx: Context, client_id: uuid.UUID) -> list[dict]:
+    """Who can be given work for this client."""
+    with ctx.session() as s:
+        load(s, ctx, client_id)
+        rows = s.execute(_staff(client_id)).all()
+    people = identity.people(m.user_id for m, _ in rows)
+    found = [{"id": m.id, "name": people[m.user_id].name, "role": r.name} for m, r in rows if m.user_id in people]
+    return sorted(found, key=lambda p: p["name"].lower())
+
+
+def check_staff(s: TenantSession, client_id: uuid.UUID, member_id: uuid.UUID | None) -> None:
+    """Work can only be given to someone who can open it."""
+    if member_id and s.execute(_staff(client_id).where(Membership.id == member_id)).one_or_none() is None:
+        raise ApiError(404, "not_found", "This person doesn't work on this client.")
+
+
+def names(ctx: Context, member_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, dict]:
+    """The names of these members, for showing next to their work."""
+    wanted = {m for m in member_ids if m}
+    if not wanted:
+        return {}
+    with ctx.session() as s:
+        users = dict(s.execute(select(Membership.id, Membership.user_id).where(Membership.id.in_(wanted))).all())
+    people = identity.people(users.values())
+    return {m: {"id": m, "name": people[u].name} for m, u in users.items() if u in people}
 
 
 def _attest(ctx: Context, client: Client, values: dict) -> None:

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { Pencil } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { campaignQuery } from '@/lib/campaigns'
 import { clipsQuery, projectQuery, sourcesQuery, STAGES, type Project } from '@/lib/content'
 import { clientQuery } from '@/lib/data'
 import { date } from '@/lib/format'
@@ -76,8 +77,19 @@ function Content({ project }: { project: Project }) {
   )
 }
 
+function About({ project: p }: { project: Project }) {
+  const { id, slug, org } = useWorkspace()
+  const campaign = useQuery({ ...campaignQuery(id, p.campaign_id ?? ''), enabled: !!p.campaign_id }).data
+  return (
+    <>
+      {STAGES[p.stage]}{p.due_at && `, due ${date(p.due_at, org.timezone)}`}{p.owner && `, led by ${p.owner.name}`}
+      {campaign && <>, part of <Link to="/w/$slug/campaigns/$campaignId" params={{ slug, campaignId: campaign.id }} className="underline hover:text-text">{campaign.name}</Link></>}
+    </>
+  )
+}
+
 export function ProjectPage() {
-  const { id, slug, org, can } = useWorkspace()
+  const { id, slug, can } = useWorkspace()
   const { projectId } = useParams({ from: '/inside/w/$slug/projects/$projectId' })
   const project = useQuery(projectQuery(id, projectId))
   const [editing, setEditing] = useState(false)
@@ -86,7 +98,7 @@ export function ProjectPage() {
       {(p) => (
         <Page
           title={p.name}
-          about={`${STAGES[p.stage]}${p.due_at ? `, due ${date(p.due_at, org.timezone)}` : ''}`}
+          about={<About project={p} />}
           actions={
             can('sources.create') && (
               <Button icon={Pencil} onClick={() => setEditing(true)}>

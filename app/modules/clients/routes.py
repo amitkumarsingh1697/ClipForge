@@ -16,6 +16,7 @@ from app.modules.workspaces.schemas import Input, Name, Timezone
 router = APIRouter(prefix="/orgs/{org_id}/clients", tags=["clients"])
 Create = Annotated[Context, Depends(require("clients.create"))]
 Manage = Annotated[Context, Depends(require("clients.manage"))]
+Work = Annotated[Context, Depends(require("sources.create", "review.internal"))]
 Status = Literal["active", "paused", "archived"]
 Company = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
@@ -48,6 +49,19 @@ class ClientOut(BaseModel):
     rights_attested_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class Person(BaseModel):
+    id: uuid.UUID  # of the membership
+    name: str
+
+
+class Colleague(Person):
+    role: str
+
+
+class People(BaseModel):
+    items: list[Colleague]
 
 
 class ClientPage(BaseModel):
@@ -86,6 +100,12 @@ def change_client(client_id: uuid.UUID, body: ClientPatch, ctx: Manage) -> Clien
         if values.get(required, "") is None:
             del values[required]
     return ClientOut.model_validate(service.change(ctx, client_id, values))
+
+
+@router.get("/{client_id}/people")
+def list_people(client_id: uuid.UUID, ctx: Work) -> People:
+    """Who can be given work for this client: the agency's own people who can open it."""
+    return People(items=[Colleague(**p) for p in service.staff(ctx, client_id)])
 
 
 @router.get("/{client_id}/team")

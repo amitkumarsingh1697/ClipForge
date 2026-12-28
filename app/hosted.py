@@ -25,6 +25,7 @@ from app.modules.ai_gateway.routes import router as ai
 from app.modules.audit.routes import router as audit
 from app.modules.billing.routes import router as usage
 from app.modules.brands.routes import router as brands
+from app.modules.campaigns.routes import router as campaigns
 from app.modules.clients.routes import router as clients
 from app.modules.content.routes import router as content
 from app.modules.identity.routes import router as identity
@@ -62,7 +63,7 @@ def health() -> dict[str, str]:
 
 def add_api(app: FastAPI) -> None:
     api = APIRouter(prefix="/api/v1")
-    for router in (identity, workspaces, clients, brands, uploads, content, jobs, ai, usage, audit):
+    for router in (identity, workspaces, clients, brands, campaigns, uploads, content, jobs, ai, usage, audit):
         api.include_router(router)
     app.include_router(api)
 

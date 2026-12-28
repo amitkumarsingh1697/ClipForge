@@ -225,9 +225,9 @@ def test_projects(boss, hire):
     ed = hire(boss, "ed", "editor", [boss.client])
     p = project(ed, b, owner_id=ed.member, due_at="2027-01-05T10:00:00Z", options={"clips": 2})
     got = boss.get(f"/projects/{p}")
-    assert (got["stage"], got["owner_id"], got["options"]["clips"]) == ("production", ed.member, 2)
+    assert (got["stage"], got["owner"]["id"], got["options"]["clips"]) == ("production", ed.member, 2)
     got = ed.ok("PATCH", f"/projects/{p}", due_at=None, stage="archived")
-    assert (got["due_at"], got["stage"], got["owner_id"]) == (None, "archived", ed.member)
+    assert (got["due_at"], got["stage"], got["owner"]["id"]) == (None, "archived", ed.member)
     assert code(ed("PATCH", f"/projects/{p}", stage="published")) == (422, "invalid")
     assert code(ed("PATCH", f"/projects/{p}", owner_id=str(uuid.uuid4()))) == (404, "not_found")
     ids = {p, project(boss, b), project(boss, b)}
