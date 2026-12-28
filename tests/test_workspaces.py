@@ -159,7 +159,8 @@ def test_every_route_checks_the_session_and_the_workspace(api):
         if "{org_id}" in r.path:
             checks = permission_checks(r.dependant)
             assert len(checks) == 1, r.path
-            assert checks[0] or r.methods == {"GET"}, f"{r.path} changes something without a permission"
+            own = r.path.endswith(("/notifications/read", "/notification-choices"))  # everyone's own business
+            assert checks[0] or own or r.methods == {"GET"}, f"{r.path} changes something without a permission"
 
 
 def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):

@@ -54,6 +54,7 @@ export async function hire(boss: Page, home: string, person: Page, name: string,
   await register(person, name, email)
   await person.getByRole('button', { name: 'Accept the invitation' }).click()
   await expect(person.getByRole('heading', { name: greeting })).toBeVisible()
+  return email
 }
 
 /** A project with one video and its finished clip, made with as few effects as possible, because those take time. */

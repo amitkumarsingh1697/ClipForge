@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 
 from app.core.tenancy import TenantSession
 from app.modules.content.models import Clip, ContentProject
+from app.modules.notifications import service as notifications
 from app.modules.review.models import ApprovalRequest
 
 # How far a clip is. A rejected one doesn't hold its project back
@@ -17,8 +18,16 @@ STAGES = "production", "internal_review", "client_review", "approved"
 
 def close_requests(s: TenantSession, clip_id: uuid.UUID, status: str) -> None:
     """Questions about an older version need no answer any more."""
-    s.execute(update(ApprovalRequest).where(ApprovalRequest.clip_id == clip_id, ApprovalRequest.status == "pending")
-              .values(status=status))
+    closed = s.scalars(update(ApprovalRequest).where(
+        ApprovalRequest.clip_id == clip_id, ApprovalRequest.status == "pending").values(status=status)
+        .returning(ApprovalRequest.id)).all()
+    if closed:
+        notifications.over(s, *map(asked, closed))
+
+
+def asked(request_id: uuid.UUID) -> str:
+    """The event of asking, by which people were told."""
+    return f"asked:{request_id}"
 
 
 def set_clip(s: TenantSession, clip: Clip, status: str) -> None:

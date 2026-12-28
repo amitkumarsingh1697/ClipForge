@@ -51,6 +51,7 @@ class Membership(HasId, TenantOwned, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     role_id: Mapped[uuid.UUID]
     status: Mapped[str] = mapped_column(server_default=text("'active'"))
+    notice_choices: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     created_at: Mapped[datetime] = now_column()
 
 

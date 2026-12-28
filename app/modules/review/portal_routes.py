@@ -12,9 +12,10 @@ from app.core.context import Context
 from app.core.mail import send_later
 from app.modules.content.schemas import Format
 from app.modules.identity.deps import From
+from app.modules.notifications.service import person
 from app.modules.review import portal
 from app.modules.review.models import ApprovalLink
-from app.modules.review.routes import Body, Decision, NewDecision, RequestStatus, _name
+from app.modules.review.routes import Body, Decision, NewDecision, RequestStatus
 from app.modules.workspaces.deps import require
 from app.modules.workspaces.schemas import Input, Name
 
@@ -68,7 +69,7 @@ def _link(x: ApprovalLink, waiting: int) -> LinkOut:
               "expired" if x.expires_at < datetime.now(UTC) else "open")
     return LinkOut(id=x.id, client_id=x.client_id, reviewer_name=x.reviewer_name, reviewer_email=x.reviewer_email,
                    status=status, clips=len(x.request_ids), waiting=waiting, opened_at=x.opened_at, expires_at=x.expires_at,
-                   created_by=_name(x.created_label), created_at=x.created_at)
+                   created_by=person(x.created_label), created_at=x.created_at)
 
 
 @router.get(ORG + "/approval-links")
@@ -160,9 +161,9 @@ def _page(who: portal.Reader) -> dict:
             texts={k: v.copy[k] for k in POST_TEXTS if isinstance(v.copy.get(k), str) and v.copy[k]},
             video_url=None if gone else storage.link(v.video_key, "video/mp4"),
             cover_url=storage.link(v.cover_key, "image/jpeg") if v.cover_key and not gone else None,
-            decision=d and PortalDecision(decision=d.decision, reason=d.reason, by=d.on_behalf_of or _name(d.actor_label), at=d.decided_at),
+            decision=d and PortalDecision(decision=d.decision, reason=d.reason, by=d.on_behalf_of or person(d.actor_label), at=d.decided_at),
             comments=[PortalComment(id=c.id, parent_id=c.parent_id, version=n, at_s=c.at_s, body=c.body,
-                                    author=_name(c.actor_label), mine=who.mine(c), created_at=c.created_at) for c, n in said]))
+                                    author=person(c.actor_label), mine=who.mine(c), created_at=c.created_at) for c, n in said]))
     return {"agency": portal.agency_name(who), "items": out}
 
 
@@ -185,7 +186,7 @@ Guest = Annotated[portal.Reader, Depends(_with_link)]
 def open_link(who: Guest) -> LinkPage:
     name, _, domain = who.link.reviewer_email.partition("@")
     return LinkPage(**_page(who), reviewer=who.link.reviewer_name, email=f"{name[0]}…@{domain}", confirmed=who.confirmed,
-                    note=who.link.note, asked_by=_name(who.link.created_label), expires_at=who.link.expires_at)
+                    note=who.link.note, asked_by=person(who.link.created_label), expires_at=who.link.expires_at)
 
 
 @router.post("/portal/code", status_code=202)

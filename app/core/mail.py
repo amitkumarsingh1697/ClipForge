@@ -8,12 +8,16 @@ import uuid
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from app.config import get_settings
 from app.core.errors import ApiError
 
 log = logging.getLogger(__name__)
+
+
+class NotSent(Exception):
+    """The email surely did not leave, so it can be tried again. After any other error nobody knows."""
 
 
 def require_mail() -> None:
@@ -40,17 +44,32 @@ def send_mail(to: str, subject: str, body: str) -> None:
         return
     if url.scheme not in ("smtps", "smtp+starttls"):
         raise ValueError("MAIL_URL must start with smtps://, smtp+starttls:// or file://")
+    try:
+        server = _connect(url)
+    except (OSError, smtplib.SMTPException) as e:
+        raise NotSent(type(e).__name__) from e
+    with server:
+        try:
+            server.send_message(msg)
+        except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError) as e:
+            raise NotSent(type(e).__name__) from e  # the server answered no
+
+
+def _connect(url: SplitResult) -> smtplib.SMTP:
     tls = ssl.create_default_context()
     if url.scheme == "smtps":
         server = smtplib.SMTP_SSL(url.hostname, url.port or 465, timeout=20, context=tls)
     else:
         server = smtplib.SMTP(url.hostname, url.port or 587, timeout=20)
-    with server:
+    try:
         if url.scheme == "smtp+starttls":
             server.starttls(context=tls)
         if url.username:
             server.login(unquote(url.username), unquote(url.password or ""))
-        server.send_message(msg)
+    except BaseException:
+        server.close()
+        raise
+    return server
 
 
 def send_later(to: str, subject: str, body: str) -> None:

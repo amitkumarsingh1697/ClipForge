@@ -14,6 +14,7 @@ from app.modules.clients.routes import Person
 from app.modules.content import service as content
 from app.modules.content.routes import clips_out
 from app.modules.content.schemas import ClipOut
+from app.modules.notifications.service import person
 from app.modules.review import service
 from app.modules.workspaces.deps import require
 from app.modules.workspaces.schemas import Input, Name
@@ -123,16 +124,12 @@ class CommentList(BaseModel):
     items: list[CommentOut]  # the oldest first
 
 
-def _name(label: str) -> str:
-    return label.rsplit(" <", 1)[0]
-
-
 def _request(r, version, decision) -> RequestOut:
-    made = decision and DecisionOut(decision=decision.decision, reason=decision.reason, by=_name(decision.actor_label),
+    made = decision and DecisionOut(decision=decision.decision, reason=decision.reason, by=person(decision.actor_label),
                                     on_behalf_of=decision.on_behalf_of,
                                     at=decision.decided_at)
     return RequestOut(id=r.id, clip_id=r.clip_id, stage=r.stage, status=r.status, version=version.version,
-                      content_hash=version.content_hash.hex(), note=r.note, requested_by=_name(r.requested_label),
+                      content_hash=version.content_hash.hex(), note=r.note, requested_by=person(r.requested_label),
                       due_at=r.due_at, created_at=r.created_at, decision=made)
 
 
@@ -189,7 +186,7 @@ def list_comments(clip_id: uuid.UUID, ctx: See) -> CommentList:
     theirs = clients.external_users(ctx, {c.user_id for c, _ in found if c.visibility == "client"})
     return CommentList(items=[CommentOut(
         id=c.id, parent_id=c.parent_id, version=version, at_s=c.at_s, body=c.body, visibility=c.visibility,
-        author=_name(c.actor_label), from_client=c.link_id is not None or c.user_id in theirs, mine=c.user_id == ctx.user_id, mentions=[people[m] for m in c.mentions if m in people],
+        author=person(c.actor_label), from_client=c.link_id is not None or c.user_id in theirs, mine=c.user_id == ctx.user_id, mentions=[people[m] for m in c.mentions if m in people],
         resolved_at=c.resolved_at, created_at=c.created_at) for c, version in found])
 
 

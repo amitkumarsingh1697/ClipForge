@@ -64,6 +64,14 @@ After setting up storage, run `python -m app.core.storage`. It checks that files
 
 Without `MAIL_URL`, nobody can register, and the API says so. **Still needed before real use:** an account at an email provider and a domain.
 
+### Notification emails
+
+```bash
+python -m app.courier      # needs the same settings as the API
+```
+
+It looks for due emails every two seconds. Events within `NOTICE_DELAY_S` (60) share one email, and what was read in the app by then is not sent. A refused email is tried five times. When it is unclear whether an email left, it is not sent again. Without the courier or `MAIL_URL`, notifications are only shown in the app.
+
 ### How accounts work
 
 - The session is a random value in a `__Host-` cookie. The database holds only its hash. It ends after 7 days without use, or after 30 days.
