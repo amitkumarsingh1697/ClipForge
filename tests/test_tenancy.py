@@ -184,13 +184,13 @@ def test_every_tenant_table_is_protected(db):
 
 
 def test_models_match_the_migrations(database):
-    command.check(alembic_config(database.owner))
+    command.check(alembic_config(database.migrator))
 
 
 def test_migrations_can_be_undone_and_applied_again(database):
-    cfg = alembic_config(database.owner)
+    cfg = alembic_config(database.migrator)
     command.downgrade(cfg, "base")
-    engine = create_engine(database.owner)
+    engine = create_engine(database.migrator)
     assert inspect(engine).get_table_names() == ["alembic_version"]
     engine.dispose()
     command.upgrade(cfg, "head")
@@ -198,8 +198,9 @@ def test_migrations_can_be_undone_and_applied_again(database):
 
 # ---------------------------------------------------------------- starting with the wrong login
 def test_refuses_a_login_that_can_bypass_isolation(database):
-    with pytest.raises(UnsafeDatabaseRole):
-        make_engine(database.owner)
+    for url in (database.owner, database.migrator):
+        with pytest.raises(UnsafeDatabaseRole):
+            make_engine(url)
     make_engine(database.app).dispose()
 
 

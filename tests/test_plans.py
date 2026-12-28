@@ -20,7 +20,7 @@ def plan(db):
         sql(db, "INSERT INTO plans (id, name, limits) VALUES (:i, 'Test', :l) ON CONFLICT (id) DO UPDATE SET limits = :l",
             i=p.org, l=json.dumps(limits))
         from scripts.set_plan import set_plan
-        set_plan(db.owner.url.render_as_string(hide_password=False), p.org_uuid, p.org)
+        set_plan(db.migrator, p.org_uuid, p.org)
     yield give
     sql(db, "TRUNCATE organizations CASCADE")
     sql(db, "DELETE FROM plans WHERE name = 'Test'")

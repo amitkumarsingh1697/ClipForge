@@ -178,7 +178,7 @@ def test_a_job_is_given_out_once_and_fairly(farm, db):
         farm.add("acme")
     farm.add("core")  # another agency, last in line
     for name in ("acme", "core"):  # the plans' own limit on parallel jobs is in test_plans.py
-        set_plan(db.owner.url.render_as_string(hide_password=False), farm.ids(name)[0], "enterprise")
+        set_plan(db.migrator, farm.ids(name)[0], "enterprise")
     first = jobs.claim("w")
     second = jobs.claim("w")
     assert first.org_id == farm.ids("acme")[0] and second.org_id == farm.ids("core")[0]
