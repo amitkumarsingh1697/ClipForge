@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Copy, Download, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { Copy, Download, History, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { clipQuery, clipStatus, FORMATS, media, mediaQuery, projectQuery, versionsQuery, type Clip } from '@/lib/content'
 import { dateTime, duration, size } from '@/lib/format'
 import { useWorkspace } from '@/lib/session'
-import { Button, IconButton } from '@/ui/Button'
+import { Button, ButtonLink, IconButton } from '@/ui/Button'
 import { cx } from '@/ui/cx'
 import { Confirm, Dialog } from '@/ui/Dialog'
 import { Select } from '@/ui/Field'
@@ -16,7 +16,7 @@ import { toast } from '@/ui/toast'
 import { Assign } from './Assign'
 import { ClientName } from './ClientName'
 import { scoreOf, titleOf } from './Clips'
-import { useDeleteClips, useJob } from './jobs'
+import { useDeleteClips, useJob, useRestore } from './jobs'
 import { overall, Steps } from './Steps'
 
 const SHAPE = { vertical: 'aspect-9/16', portrait: 'aspect-4/5', square: 'aspect-square', landscape: 'aspect-video' }
@@ -75,6 +75,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   const [fetching, setFetching] = useState(false)
   const { stop, retry } = useJob()
   const remove = useDeleteClips(onClose)
+  const restore = useRestore(clip, () => setPicked(null))
   const version = picked ?? clip.version
   const shown = versions.find((v) => v.version === version)
   const status = clipStatus(clip)
@@ -147,9 +148,18 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             ))}
           </Select>
         )}
+        {can('clips.edit') && !active && version > 0 && (version !== clip.version || clip.render_status === 'failed') && (
+          <div className="grid gap-2 justify-self-start">
+            <Button icon={History} busy={restore.isPending} onClick={() => restore.mutate(version)}>Go back to version {version}</Button>
+            <p className="text-sm text-text-3">It becomes the newest version. The others stay.</p>
+          </div>
+        )}
         {shown && <Texts key={version} copy={shown.copy} />}
         <div className="flex flex-wrap gap-2">
-          <Button look="primary" icon={Download} disabled={!version} busy={fetching} onClick={() => void download()}>
+          {can('clips.edit') && !active && clip.version > 0 && (
+            <ButtonLink look="primary" icon={Pencil} to="/w/$slug/clips/$clipId/edit" params={{ slug, clipId: clip.id }}>Edit</ButtonLink>
+          )}
+          <Button icon={Download} disabled={!version} busy={fetching} onClick={() => void download()}>
             Download
           </Button>
           {can('clips.edit') && (

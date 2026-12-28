@@ -15,6 +15,19 @@ export const FORMATS: Record<Format, string> = {
 export const CAPTIONS: Record<Schemas['Kit']['caption_style'] & string, string> = {
   pop: 'Word by word', classic: 'Classic', minimal: 'Small, on a dark box', none: 'No captions',
 }
+/** What the engine can add to a clip. */
+export type Switch = 'captions' | 'hook' | 'cover_intro' | 'tease' | 'replay' | 'jump_cuts' | 'zoom' | 'beat' | 'progress_bar'
+export const SWITCHES: Record<Switch, string> = {
+  captions: 'Captions',
+  hook: 'Hook text at the start',
+  cover_intro: 'Cover as the first frames',
+  tease: 'Start with a glimpse of the best moment',
+  replay: 'End with a slow replay',
+  jump_cuts: 'Cut out silent gaps',
+  zoom: 'Zoom in on strong moments',
+  beat: 'Background beat',
+  progress_bar: 'Progress bar',
+}
 export const STAGES: Record<Project['stage'], string> = {
   brief: 'Brief', intake: 'Collecting videos', production: 'In production', internal_review: 'Internal review',
   client_review: 'Client review', scheduled: 'Scheduled', published: 'Published', archived: 'Archived',
@@ -81,6 +94,14 @@ export const versionsQuery = (id: string, clip_id: string, version: number) =>
     queryKey: ['org', id, 'clip', clip_id, 'versions', version], // a new version makes a new list
     queryFn: async () =>
       (await get(api.GET('/api/v1/orgs/{org_id}/clips/{clip_id}/versions', { params: { path: { org_id: id, clip_id } } }))).items,
+  })
+
+export const editingQuery = (id: string, clip_id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'editing', clip_id],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/clips/{clip_id}/editing', { params: { path: { org_id: id, clip_id } } })),
+    staleTime: Infinity, // what is being edited must not change by itself
+    gcTime: 0,
   })
 
 export const media = (id: string, clip_id: string, version: number, download = false) =>

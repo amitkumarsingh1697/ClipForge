@@ -55,3 +55,21 @@ export async function hire(boss: Page, home: string, person: Page, name: string,
   await person.getByRole('button', { name: 'Accept the invitation' }).click()
   await expect(person.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible()
 }
+
+/** A project with one video and its finished clip, made with as few effects as possible, because those take time. */
+export async function projectWithClip(page: Page, client: string, name: string, file = video('talk.mp4')) {
+  await main(page).getByRole('link', { name: 'Content Studio' }).click()
+  await page.getByRole('button', { name: 'New project' }).first().click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Client', { exact: true }).selectOption({ label: client })
+  await form.getByLabel('Project name').fill(name)
+  await form.getByLabel('Clips per video').fill('1')
+  await form.getByLabel('Seconds per clip').fill('15')
+  await form.getByText('Shapes and effects').click()
+  for (const effect of ['Start with a glimpse', 'End with a slow replay', 'Cut out silent gaps', 'Zoom in', 'Background beat', 'Cover as the first'])
+    await form.getByLabel(effect).selectOption('off')
+  await form.getByRole('button', { name: 'Create project' }).click()
+  await page.getByLabel('Video files').setInputFiles(file)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ready' })).toBeVisible({ timeout: 120_000 })
+  await page.getByRole('button', { name: 'Close uploads' }).click()
+}

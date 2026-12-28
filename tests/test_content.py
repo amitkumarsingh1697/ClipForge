@@ -153,7 +153,7 @@ def test_editing_a_clip(boss, storage, sample_video):
     assert code(boss("GET", f"{path}/media?version=9")) == (404, "not_found")
 
     # Deleting removes the files too. Two versions share one video
-    assert len(stored(storage)) == 5
+    assert len(stored(storage)) == 7  # the video, two renders with covers, and the editor's piece with its pictures
     boss.ok("DELETE", path)
     jobs.remove_unused_files()
     assert len(stored(storage)) == 1 and boss.get("/clips")["items"] == []

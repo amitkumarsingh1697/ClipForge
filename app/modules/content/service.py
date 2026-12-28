@@ -22,6 +22,7 @@ from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
 from app.modules.campaigns.models import Campaign
 from app.modules.clients import service as clients
+from app.modules.content import captions
 from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
 from app.modules.production import jobs
 from app.modules.uploads import service as uploads
@@ -33,7 +34,8 @@ PROJECT_OVER = "published", "archived"
 CLIP_OVER = "approved", "rejected"
 CLIP_S = 5, 300  # shortest and longest clip
 SPEC_FIELDS = ("format", "captions", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
-               "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text")
+               "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text", "crop", "cover_time")
+STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at")  # what else it takes to go on from an older version
 
 
 def _visible(ctx: Context, model: type) -> Select:
@@ -206,6 +208,7 @@ def expire_sources() -> int:
                 if jobs.unfinished(s, row.id, clip_ids):
                     continue
                 row.object_key, row.status = None, "expired"
+                s.execute(update(Clip).where(Clip.source_id == row.id).values(WITHOUT_WORK_COPY))
                 done += 1
     return done
 
@@ -307,6 +310,27 @@ def version(ctx: Context, clip_id: uuid.UUID, number: int | None) -> tuple[Clip,
     return row, found
 
 
+def editing(ctx: Context, clip_id: uuid.UUID) -> dict:
+    """Everything the clip editor starts from."""
+    with ctx.session() as s:
+        row = _load(s, ctx, Clip, clip_id, "clip")
+        source = s.get(SourceVideo, row.source_id)
+        current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
+    meta = row.engine_meta
+    return {
+        "version": current.version if current else 0, "title": row.title, "caption": meta.get("caption_custom"),
+        "hook": meta.get("hook_custom") or meta.get("hook_text") if meta.get("hook", True) else None,
+        "cover_text": meta.get("cover_text"), "cover_time": meta.get("cover_time"),
+        "start_s": row.start_s, "end_s": row.end_s, "format": row.format,
+        "crop": meta.get("crop"), "crop_at": meta.get("crop_at"),
+        "lines": captions.lines((meta.get("words") or {}).get("items") or []),
+        "effects": pipeline.job_options({"meta": {"options": meta}}),
+        "source": {"available": source.object_key is not None, "duration_s": source.duration_s, "width": source.width,
+                   "height": source.height},
+        "work_copy": {"video": row.work_key, "strip": row.strip_key, "start_s": row.work_start_s,
+                      "end_s": row.work_end_s} if row.work_key else None}
+
+
 def delete_clip(ctx: Context, clip_id: uuid.UUID) -> None:
     with ctx.session() as s:
         row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
@@ -315,10 +339,13 @@ def delete_clip(ctx: Context, clip_id: uuid.UUID) -> None:
         s.delete(row)
 
 
+WITHOUT_WORK_COPY = dict.fromkeys(("work_key", "strip_key", "work_start_s", "work_end_s"))
+
+
 def _notes(changes: dict) -> dict:
     """An edit in the names the engine keeps in `meta`."""
     out = {k: changes[k] for k in ("captions", "caption_style", "progress_bar", "jump_cuts", "zoom", "cover_intro",
-                                   "tease", "replay", "beat", "cover_time") if k in changes}
+                                   "tease", "replay", "beat", "cover_time", "crop") if k in changes}
     if "title" in changes:
         out["title_locked"] = True
     if "caption" in changes:
@@ -348,14 +375,52 @@ def _trim(row: Clip, source: SourceVideo, changes: dict, notes: dict) -> None:
     row.start_s, row.end_s = start, end
 
 
+def _correct(row: Clip, source: SourceVideo, found: list[dict]) -> dict:
+    """The words the engine will show, out of corrected lines."""
+    before = 0.0
+    for line in found:
+        if not (before - 0.001 <= line["start_s"] < line["end_s"] <= (source.duration_s or 0) + 0.05):
+            raise ApiError(422, "invalid", "Caption lines must follow each other and end before the video does.",
+                           fields={"lines": "not in order"})
+        before = line["end_s"]
+    kept = row.engine_meta.get("words") or {"from": row.start_s, "to": row.end_s, "items": []}
+    return kept | {"items": captions.words(kept["items"], found)}
+
+
+def _to_edit(s: TenantSession, ctx: Context, clip_id: uuid.UUID, base_version: int) -> tuple[Clip, ClipVersion | None]:
+    """The clip and its current version, if that is the one this person saw, and nothing is at work on it."""
+    row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
+    current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
+    if (current.version if current else 0) != base_version:
+        raise ApiError(409, "version_changed", "There is a newer version of this clip. Reload it first.")
+    if row.render_status in ("queued", "rendering") or jobs.unfinished(s, row.id):
+        raise ApiError(409, "wrong_state", "This clip is being made. Wait until it is ready, or stop the job.")
+    return row, current
+
+
+def restore(ctx: Context, clip_id: uuid.UUID, base_version: int, number: int) -> None:
+    """An older version becomes the newest one, with the same video. Also the way back from an edit that failed."""
+    with ctx.session() as s:
+        row, current = _to_edit(s, ctx, clip_id, base_version)
+        old = s.scalar(select(ClipVersion).where(ClipVersion.clip_id == clip_id, ClipVersion.version == number))
+        if old is None:
+            raise ApiError(404, "not_found", "This clip has no such finished version.")
+        if old.id == row.current_version_id and row.render_status == "ready":
+            raise ApiError(409, "wrong_state", "This is already the newest version.")
+        jobs.forget(s, [row.id])  # a failed one could otherwise be tried again, and would replace this
+        spec = old.edit_spec
+        row.title, row.start_s, row.end_s = spec.get("title") or row.title, spec["start_s"], spec["end_s"]
+        row.engine_meta = row.engine_meta | {k: spec.get(k) for k in (*SPEC_FIELDS, *STATE_FIELDS)} | {"title_locked": True}
+        row.engine_status, row.render_status, row.error = "awaiting_approval", "ready", None
+        _add_version(s, ctx, row, old, current.version + 1, old.edit_spec, old.copy)
+        row.review_status = "draft"
+        row.updated_at = datetime.now(UTC)
+        record(s, ctx, "clip.restored", "clip", row.id, client_id=row.client_id, version=number)
+
+
 def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> None:
     with ctx.session() as s:
-        row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
-        current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
-        if (current.version if current else 0) != base_version:
-            raise ApiError(409, "version_changed", "There is a newer version of this clip. Reload it first.")
-        if row.render_status in ("queued", "rendering"):
-            raise ApiError(409, "wrong_state", "This clip is being made. Wait until it is ready, or stop the job.")
+        row, current = _to_edit(s, ctx, clip_id, base_version)
         notes = _notes(changes)
         if "title" in changes:
             row.title = changes["title"]
@@ -370,6 +435,8 @@ def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> 
                                                       "the caption can be changed.")
             if {"start_s", "end_s"} & set(changes):
                 _trim(row, source, changes, notes)
+            if "lines" in changes:
+                notes["words"] = _correct(row, source, changes["lines"])
             row.engine_meta = row.engine_meta | notes
             row.engine_status = row.render_status = "queued"
             row.error = None
@@ -392,11 +459,17 @@ def _new_texts(s: TenantSession, ctx: Context, row: Clip, current: ClipVersion) 
                      .where(ContentProject.id == row.project_id))
     with use(EngineContext(get_settings(), None, brands.preferences(brand), None)):
         copy = pipeline.post_package(row.title or "", row.engine_meta)
-    new = ClipVersion(id=uuid.uuid4(), created_by=ctx.user_id, version=current.version + 1, copy=copy,
-                      content_hash=content_hash(current.edit_spec, copy, current.video_sha256),
-                      **{k: getattr(current, k) for k in ("clip_id", "edit_spec", "brand_kit_version", "video_key",
-                                                          "video_sha256", "cover_key", "bytes", "duration_s", "width",
-                                                          "height")})
+    spec = current.edit_spec | {"title": row.title, "caption_custom": row.engine_meta.get("caption_custom")}
+    _add_version(s, ctx, row, current, current.version + 1, spec, copy)
+
+
+def _add_version(s: TenantSession, ctx: Context, row: Clip, video: ClipVersion, number: int, spec: dict, copy: dict
+                 ) -> None:
+    """A version with the finished video of another one."""
+    new = ClipVersion(id=uuid.uuid4(), created_by=ctx.user_id, version=number, copy=copy, edit_spec=spec,
+                      content_hash=content_hash(spec, copy, video.video_sha256),
+                      **{k: getattr(video, k) for k in ("clip_id", "brand_kit_version", "video_key", "video_sha256",
+                                                        "cover_key", "bytes", "duration_s", "width", "height")})
     s.add(new)
     s.flush()
     row.current_version_id = new.id
@@ -408,7 +481,8 @@ def save_render(s: TenantSession, clip_id: uuid.UUID, meta: dict, **values: Any)
     row = s.scalar(select(Clip).where(Clip.id == clip_id).with_for_update())
     last = s.scalar(select(ClipVersion.version).where(ClipVersion.clip_id == clip_id)
                     .order_by(ClipVersion.version.desc()).limit(1))
-    spec = {k: meta.get(k) for k in SPEC_FIELDS} | {"start_s": row.start_s, "end_s": row.end_s}
+    spec = {k: meta.get(k) for k in (*SPEC_FIELDS, *STATE_FIELDS)} | {
+        "title": row.title, "start_s": row.start_s, "end_s": row.end_s}
     new = ClipVersion(id=uuid.uuid4(), clip_id=clip_id, version=(last or 0) + 1, edit_spec=spec,
                       content_hash=content_hash(spec, values["copy"], values["video_sha256"]), **values)
     s.add(new)

@@ -3,7 +3,7 @@
 **Read this first when picking up work.** Last updated 28 December 2026, during stage 4.
 
 **Now:** stage 4 (agency workflows). From stage 2, F-11 (staging) waits for the choice of host.
-**Next:** W-3, then W-4, W-5, W-8, W-6, W-7, W-2, W-9 and W-10. After W-10 the result is shown to Amit before stage 5 starts.
+**Next:** W-4, then W-5, W-8, W-6, W-7, W-2, W-9 and W-10. After W-10 the result is shown to Amit before stage 5 starts.
 
 ## How to pick up a piece
 
@@ -71,7 +71,7 @@ Written code alone is never "Tested".
 |---|---|---|---|---|
 | W-1 | Campaigns, assignments, due dates, project board | U-4 | Tested | `app/modules/campaigns/`, `tests/test_campaigns.py`, `web/e2e/agency.spec.ts`: an editor signs in and sees only their own work, the most urgent first. The board moves a project by dragging or from its menu, for people who don't use a mouse. Stages of review and publishing can't be set by hand: they come from W-4, W-5 and W-7 |
 | W-2 | Google Drive import | U-4, F-6 | Planned |  |
-| W-3 | Clip editor, first version | U-4 | Planned |  |
+| W-3 | Clip editor, first version | U-4 | Tested | `app/modules/content/`, `web/src/pages/editor/`, `tests/test_clip_editor.py`, `web/e2e/editor.spec.ts`: trimming on a timeline, the part of the picture, corrected captions, hook, texts, cover and effects. Every save is a new version, and going back to an older one is a new version too. The preview shows the texts at their moment, not yet in the brand's look: that needs the render. Speech was a double in the tests |
 | W-4 | Internal review | W-3 | Planned |  |
 | W-5 | Client portal | W-4 | Planned |  |
 | W-6 | Connect accounts per client | F-6 | Planned | Real accounts will need Google, Meta and TikTok approval |

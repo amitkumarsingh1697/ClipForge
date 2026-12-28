@@ -177,6 +177,16 @@ class WorkList(BaseModel):
     items: list[Task]  # unfinished, the most urgent first, those without a date last
 
 
+class Line(Input):
+    """A line of the captions, in seconds of the original video."""
+    start_s: Annotated[float, Field(ge=0)]
+    end_s: Annotated[float, Field(gt=0)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f]*$")]
+
+
+Share = Annotated[float, Field(ge=0, le=1)]
+
+
 class NewVersion(Effects):
     """The changes to make. Only a new title or caption is ready at once; everything else renders the clip again."""
     base_version: Annotated[int, Field(ge=0)]  # the version that was edited
@@ -184,7 +194,9 @@ class NewVersion(Effects):
     caption: Text | None = None
     hook: Short | None = None  # empty: no hook
     cover_text: Short | None = None  # empty: chosen automatically
-    cover_time: Annotated[float, Field(ge=0)] | None = None  # seconds into the clip
+    cover_time: Annotated[float, Field(ge=0)] | None = None  # seconds into the clip; null: chosen automatically
+    crop: Share | None = None  # 0 shows the left edge of the video, 1 the right one; null: chosen automatically
+    lines: Annotated[list[Line], Field(max_length=2000)] | None = None  # all the captions, corrected
     start_s: Annotated[float, Field(ge=0)] | None = None
     end_s: Annotated[float, Field(gt=0)] | None = None
     rewrite: bool = False  # ask the AI for new texts
@@ -196,8 +208,47 @@ class NewVersion(Effects):
         return self
 
     def changes(self) -> dict:
-        found = self.model_dump(exclude={"base_version"}, exclude_none=True)
-        return {k: v for k, v in found.items() if not (k == "rewrite" and v is False)}
+        found = self.model_dump(exclude={"base_version"}, exclude_unset=True)
+        return {k: v for k, v in found.items() if (v is not None or k in ("cover_time", "crop"))
+                and not (k == "rewrite" and v is False)}
+
+
+class Restore(Input):
+    base_version: Annotated[int, Field(ge=0)]  # the newest version this person has seen
+
+
+class WorkCopy(BaseModel):
+    """The clip and what is around it in the original, small enough to edit with. The links work for ten minutes."""
+    video_url: str
+    strip_url: str  # 16 pictures next to each other, evenly spread
+    start_s: float
+    end_s: float
+
+
+class EditSource(BaseModel):
+    available: bool  # originals are deleted after a while; then only the title and the caption can change
+    duration_s: float | None
+    width: int | None
+    height: int | None
+
+
+class Editing(BaseModel):
+    """Where the clip editor starts. Times are seconds of the original video, except `cover_time`."""
+    version: int
+    title: str | None
+    caption: str | None  # null: written automatically
+    hook: str | None
+    cover_text: str | None
+    cover_time: float | None
+    start_s: float
+    end_s: float
+    format: Format
+    crop: float | None  # what a person chose
+    crop_at: float | None  # where it is now; null: the whole width is shown
+    lines: list[Line]
+    effects: Effects
+    source: EditSource
+    work_copy: WorkCopy | None
 
 
 class VersionOut(Output):

@@ -128,7 +128,8 @@ def test_killing_a_worker_mid_render_loses_and_doubles_nothing(farm, db):
     assert [tuple(r) for r in sql(db, "SELECT version, count(*) FROM clip_versions GROUP BY version")] == [(1, 2)]
     assert sql(db, "SELECT render_status, engine_status, count(*), count(current_version_id) FROM clips GROUP BY 1, 2") \
         == [("ready", "awaiting_approval", 2, 2)]
-    keys = [k for (k,) in sql(db, "SELECT unnest(ARRAY[video_key, cover_key]) FROM clip_versions")]
+    keys = [k for (k,) in sql(db, "SELECT unnest(ARRAY[video_key, cover_key]) FROM clip_versions "
+                                  "UNION ALL SELECT unnest(ARRAY[work_key, strip_key]) FROM clips")]
     assert sorted(k for k in farm.objects() if "/result/" in k) == sorted(k for k in keys if k)
 
     second.send_signal(signal.SIGTERM)

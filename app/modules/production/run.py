@@ -33,6 +33,7 @@ from app.modules.content.models import Clip, ContentProject, SourceVideo
 from app.modules.production import files, jobs
 from app.modules.production.models import Job
 from app.modules.production.store import HostedJobStore
+from app.services import video_editor
 from app.utils.errors import public_error
 from app.utils.logs import setup_logging
 from app.utils.media import MediaError, probe
@@ -62,7 +63,7 @@ def _preferences(org_id: uuid.UUID, brand: Brand, folder: Path) -> dict:
     out = brands.preferences(brand)
     _fetch_logo(brand, out, folder)
     with tenant_session(org_id) as s:
-        return out | ai.preferences(s)
+        return out | ai.preferences(s) | {"keep_words": True}
 
 
 def _settings(folder: Path):
@@ -143,6 +144,24 @@ def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
 
 
 # ---------------------------------------------------------------- render a clip
+AROUND_S, ENOUGH_S = 30, 10  # of the original before and after a clip, for the editor
+
+
+def _work_copy(clip: Clip, source: SourceVideo, raw: Path, folder: Path) -> dict | None:
+    """Files for the clip editor, unless there are some that reach far enough. The clip is fine without them."""
+    length = source.duration_s or clip.end_s
+    if (clip.work_key and clip.work_start_s <= max(0.0, clip.start_s - ENOUGH_S)
+            and min(length, clip.end_s + ENOUGH_S) <= clip.work_end_s + 0.1):
+        return None
+    start, end = max(0.0, clip.start_s - AROUND_S), min(length, clip.end_s + AROUND_S)
+    try:
+        video_editor.make_work_copy(raw, folder / "work.mp4", folder / "strip.jpg", start, end)
+        return {"work_start_s": start, "work_end_s": end}
+    except MediaError as e:
+        log.warning("no work copy for clip %s: %s", clip.id, e)
+        return None
+
+
 def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     began = time.monotonic()
     clip, source, brand = _load(lease, Clip, clip_id)
@@ -158,6 +177,7 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
         raise RuntimeError("the engine did not start the render")
     cover = Path(row["meta"]["cover_path"]) if row["meta"].get("cover_path") else None
     info = probe(out)
+    work = _work_copy(clip, source, raw, folder)
     with out.open("rb") as f:
         sha256 = hashlib.file_digest(f, "sha256").digest()
 
@@ -169,6 +189,10 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     storage.put(key(attempt, "clip.mp4"), out, "video/mp4")
     if cover:
         storage.put(key(attempt, "cover.jpg"), cover, "image/jpeg")
+    if work:
+        work |= {"work_key": key(attempt, "work.mp4"), "strip_key": key(attempt, "strip.jpg")}
+        storage.put(work["work_key"], folder / "work.mp4", "video/mp4")
+        storage.put(work["strip_key"], folder / "strip.jpg", "image/jpeg")
     with tenant_session(lease.org_id) as s:
         jobs.succeed(s, lease)
         billing.count(s, "render_seconds", time.monotonic() - began, f"render:{lease.token}", clip.client_id)
@@ -176,8 +200,10 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
             s, clip_id, row["meta"], copy=copy, brand_kit_version=brand.kit_version, video_sha256=sha256,
             video_key=key(attempt, "clip.mp4"), cover_key=key(attempt, "cover.jpg") if cover else None,
             bytes=out.stat().st_size, duration_s=info.duration, width=info.width, height=info.height)
+        if work:
+            s.execute(update(Clip).where(Clip.id == clip_id).values(work))
     for n in range(1, attempt):  # files of attempts that stopped between uploading and finishing
-        for name in ("clip.mp4", "cover.jpg"):
+        for name in ("clip.mp4", "cover.jpg", "work.mp4", "strip.jpg"):
             storage.delete(key(n, name))
 
 
