@@ -206,7 +206,7 @@ export function ClientSettings() {
           <Checkbox name="client" defaultChecked={client.approval_policy.client} label="The client" />
           <p className="text-sm text-text-3">Every edit makes a new version, and that one has to be approved again.</p>
           <FormError error={policy.error} />
-          <Button type="submit" look="primary" busy={policy.isPending} className="justify-self-start">Save</Button>
+          <Button type="submit" look="primary" busy={policy.isPending} className="justify-self-start">Save who approves</Button>
         </form>
       </Panel>
       {client.rights_attested_at && (
