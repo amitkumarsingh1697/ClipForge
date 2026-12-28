@@ -9,11 +9,12 @@ from sqlalchemy import select, update
 from app.core.tenancy import TenantSession
 from app.modules.content.models import Clip, ContentProject
 from app.modules.notifications import service as notifications
+from app.modules.posts.models import Post
 from app.modules.review.models import ApprovalRequest
 
 # How far a clip is. A rejected one doesn't hold its project back
 RANK = {"draft": 0, "changes_requested": 0, "internal_review": 1, "internal_approved": 1, "client_review": 2, "approved": 3}
-STAGES = "production", "internal_review", "client_review", "approved"
+STAGES = "production", "internal_review", "client_review", "approved", "scheduled", "published"
 
 
 def close_requests(s: TenantSession, clip_id: uuid.UUID, status: str) -> None:
@@ -41,7 +42,13 @@ def follow(s: TenantSession, project_id: uuid.UUID) -> None:
     project = s.scalar(select(ContentProject).where(ContentProject.id == project_id).with_for_update())
     if project.stage == "archived":
         return
-    ranks = [RANK[x] for x in s.scalars(select(Clip.review_status).where(Clip.project_id == project_id)) if x in RANK]
+    clips = s.execute(select(Clip.id, Clip.review_status).where(Clip.project_id == project_id)).all()
+    posts: dict[uuid.UUID, set[str]] = {}
+    for clip_id, status in s.execute(select(Post.clip_id, Post.status).join(Clip, Clip.id == Post.clip_id)
+                                     .where(Clip.project_id == project_id, Post.status != "cancelled")):
+        posts.setdefault(clip_id, set()).add(status)
+    ranks = [RANK[x] if x != "approved" or clip_id not in posts else 5 if posts[clip_id] == {"published"} else 4
+             for clip_id, x in clips if x in RANK]
     if ranks and (least := min(ranks)):
         project.stage = STAGES[least]
     elif project.stage in STAGES:

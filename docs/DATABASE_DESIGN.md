@@ -26,10 +26,9 @@ erDiagram
   clips ||--o{ clip_versions : "edited as"
   clip_versions ||--o{ approval_requests : "sent for"
   approval_requests ||--o{ approval_decisions : receives
-  clip_versions ||--o{ scheduled_posts : "posted as"
-  social_accounts ||--o{ scheduled_posts : "posted to"
-  scheduled_posts ||--o| platform_posts : becomes
-  platform_posts ||--o{ analytics_snapshots : measured
+  clip_versions ||--o{ posts : "posted as"
+  social_accounts ||--o{ posts : "posted to"
+  posts ||--o{ analytics_snapshots : measured
 ```
 
 ## 2. Which stage creates what
@@ -37,7 +36,7 @@ erDiagram
 | Stage | Tables |
 |---|---|
 | 2 Foundation | `users`, `sessions`, `user_tokens`, `organizations`, `roles`, `memberships`, `invitations`, `clients`, `client_assignments`, `brands`, `brand_assets`, `credentials`, `content_projects`, `source_videos`, `clips`, `clip_versions`, `transcripts`, `processing_jobs`, `audit_events`, `plans`, `subscriptions`, `usage_records` |
-| 4 Agency workflows | `social_accounts`, `campaigns`, `approval_requests`, `approval_links`, `approval_decisions`, `comments`, `scheduled_posts`, `platform_posts`, `analytics_snapshots`, `notifications` |
+| 4 Agency workflows | `social_accounts`, `campaigns`, `approval_requests`, `approval_links`, `approval_decisions`, `comments`, `posts`, `analytics_snapshots`, `notifications` |
 | 5 AI production | `caption_tracks`, `ai_configurations`, `ai_runs` |
 | 6 Analytics | `learned_models` |
 | 7 Commercial | `billing_customers` |
@@ -46,10 +45,10 @@ erDiagram
 
 ## 3. Decisions worth knowing
 
-- **Status is split in three.** Today one `status` column means rendering, review and publishing at once. Now `clips.render_status`, `clips.review_status` and `scheduled_posts.status` move separately, so a clip can be live on YouTube and failed on TikTok.
+- **Status is split in three.** Today one `status` column means rendering, review and publishing at once. Now `clips.render_status`, `clips.review_status` and `posts.status` move separately, so a clip can be live on YouTube and failed on TikTok.
 - **Versions are immutable.** The runtime role may fill in the rendered files of a version, and nothing else. An edit makes a new version.
 - **An approval belongs to a version and its content hash.** A newer version marks open requests `superseded` and returns the clip to review.
-- **Publishing is unique per version and account**, which is what stops double posts.
+- **A clip goes to an account once** (`posts_once`). What stops double posts after a crash is `posts.progress`, saved before each step that can not be undone. The planned table `platform_posts` became part of `posts`, because there was exactly one for each.
 - **Missing is not zero.** Analytics columns are NULL when the platform gave nothing.
 - **Money** is in minor units with a currency. Usage is an append-only ledger with idempotency keys.
 - **JSONB** holds only documents that are read whole (edit spec, brand kit, progress) and are validated in code. Anything filtered, sorted or joined is a column.
@@ -63,9 +62,9 @@ erDiagram
 | `jobs` where `kind='source'` | `source_videos` plus an `ingest` or `live` job |
 | `jobs` where `kind='clip'` | `clips`, `clip_versions`, a `render` job |
 | `meta.progress`, `publish_progress` | `processing_jobs.progress` |
-| `meta.youtube_id`, `instagram_id`, … | `platform_posts` |
+| `meta.youtube_id`, `instagram_id`, … | `posts` |
 | `meta.views_youtube`, `views_instagram` | one `analytics_snapshots` row |
-| `meta.publish_at`, `platforms` | `scheduled_posts` |
+| `meta.publish_at`, `platforms` | `posts` |
 | `settings.json` | `brands.kit`, `ai_configurations` |
 | `campaigns.json` | `campaigns` with `kind='pay_per_view'` |
 | `learned.json` | `learned_models` |

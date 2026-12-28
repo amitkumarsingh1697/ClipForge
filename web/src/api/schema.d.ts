@@ -693,6 +693,7 @@ export interface paths {
         /**
          * List Clips
          * @description `made_on` is a day in the workspace's time zone. `mine`: only those given to this person.
+         *     `unplanned`: only those without a post.
          */
         get: operations["list_clips_api_v1_orgs__org_id__clips_get"];
         put?: never;
@@ -1089,6 +1090,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Posts
+         * @description By time. Cancelled ones only when asked for.
+         */
+        get: operations["list_posts_api_v1_orgs__org_id__posts_get"];
+        put?: never;
+        /**
+         * Plan Posts
+         * @description The approved version of a clip, for some accounts of its client. All of them or none.
+         */
+        post: operations["plan_posts_api_v1_orgs__org_id__posts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/posts/{post_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Move Post */
+        patch: operations["move_post_api_v1_orgs__org_id__posts__post_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/posts/{post_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Post */
+        post: operations["cancel_post_api_v1_orgs__org_id__posts__post_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/posts/{post_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Post
+         * @description Somebody looked at the account and says whether the post is there.
+         */
+        post: operations["resolve_post_api_v1_orgs__org_id__posts__post_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/posts/{post_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Post
+         * @description One that failed. It goes out with the version that is approved now.
+         */
+        post: operations["retry_post_api_v1_orgs__org_id__posts__post_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/projects": {
         parameters: {
             query?: never;
@@ -1211,6 +1310,23 @@ export interface paths {
          * @description Ask the platform now.
          */
         post: operations["check_account_api_v1_orgs__org_id__social_accounts__account_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/social-accounts/{account_id}/posting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Posting Choices */
+        get: operations["posting_choices_api_v1_orgs__org_id__social_accounts__account_id__posting_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1543,6 +1659,11 @@ export interface components {
             providers: components["schemas"]["SocialProvider"][];
             /** Test Mode */
             test_mode: boolean;
+        };
+        /** Again */
+        Again: {
+            /** Publish At */
+            publish_at?: string | null;
         };
         /** ApprovalPage */
         ApprovalPage: {
@@ -2359,6 +2480,13 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Looked */
+        Looked: {
+            /** Link */
+            link?: string | null;
+            /** Posted */
+            posted: boolean;
+        };
         /** Me */
         Me: {
             /** All Clients */
@@ -2604,6 +2732,20 @@ export interface components {
             /** Parent Id */
             parent_id?: string | null;
         };
+        /** NewPosts */
+        NewPosts: {
+            /** Accounts */
+            accounts: components["schemas"]["PostTo"][];
+            /**
+             * Clip Id
+             * Format: uuid
+             */
+            clip_id: string;
+            /** Publish At */
+            publish_at?: string | null;
+            /** Version */
+            version: number;
+        };
         /** NewProject */
         NewProject: {
             /**
@@ -2670,6 +2812,14 @@ export interface components {
              * Format: uuid
              */
             upload_id: string;
+        };
+        /** NewTime */
+        NewTime: {
+            /**
+             * Publish At
+             * Format: date-time
+             */
+            publish_at: string;
         };
         /** NewUpload */
         NewUpload: {
@@ -2765,7 +2915,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "client_asked" | "agency_wrote";
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "client_asked" | "agency_wrote";
             /** Path */
             path: string;
             /** Read At */
@@ -2960,6 +3110,125 @@ export interface components {
             agency: string;
             /** Items */
             items: components["schemas"]["PortalItem"][];
+        };
+        /** PostList */
+        PostList: {
+            /** Items */
+            items: components["schemas"]["PostOut"][];
+            /** More */
+            more: boolean;
+            /** Test Mode */
+            test_mode: boolean;
+        };
+        /** PostOut */
+        PostOut: {
+            /** Account */
+            account: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Campaign Id */
+            campaign_id: string | null;
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /** Clip Id */
+            clip_id: string | null;
+            /** Cover Url */
+            cover_url: string | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Link */
+            link: string | null;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /** Problem */
+            problem: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scheduled" | "publishing" | "published" | "failed" | "needs_check" | "cancelled";
+            /** Title */
+            title: string | null;
+            /** Visibility */
+            visibility: string | null;
+        };
+        /**
+         * PostTo
+         * @description One account, and the settings its platform has. The others are ignored.
+         */
+        PostTo: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Comments
+             * @default false
+             */
+            comments: boolean;
+            /**
+             * Duet
+             * @default false
+             */
+            duet: boolean;
+            /**
+             * Made For Kids
+             * @default false
+             */
+            made_for_kids: boolean;
+            /**
+             * Own Brand
+             * @default false
+             */
+            own_brand: boolean;
+            /**
+             * Paid Partnership
+             * @default false
+             */
+            paid_partnership: boolean;
+            /**
+             * Stitch
+             * @default false
+             */
+            stitch: boolean;
+            /** Visibility */
+            visibility?: ("public" | "unlisted" | "private" | "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "SELF_ONLY") | null;
+        };
+        /**
+         * PostingChoices
+         * @description What TikTok allows this account right now. Empty for the other platforms.
+         */
+        PostingChoices: {
+            /** Comments */
+            comments: boolean;
+            /** Duet */
+            duet: boolean;
+            /** Longest S */
+            longest_s: number | null;
+            /** Stitch */
+            stitch: boolean;
+            /** Visibility */
+            visibility: ("public" | "unlisted" | "private" | "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "SELF_ONLY")[];
         };
         /**
          * Preview
@@ -3631,7 +3900,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "client_asked" | "agency_wrote";
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "client_asked" | "agency_wrote";
         };
         /** Choice */
         app__modules__social__routes__Choice: {
@@ -5303,6 +5572,7 @@ export interface operations {
                 review_status?: ("draft" | "internal_review" | "internal_approved" | "client_review" | "changes_requested" | "approved" | "rejected") | null;
                 mine?: boolean;
                 made_on?: string | null;
+                unplanned?: boolean;
             };
             header?: never;
             path: {
@@ -6294,6 +6564,212 @@ export interface operations {
             };
         };
     };
+    list_posts_api_v1_orgs__org_id__posts_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                clip_id?: string | null;
+                client_id?: string | null;
+                campaign_id?: string | null;
+                platform?: ("youtube" | "instagram" | "facebook" | "tiktok") | null;
+                status?: ("scheduled" | "publishing" | "published" | "failed" | "needs_check" | "cancelled") | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_posts_api_v1_orgs__org_id__posts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPosts"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_post_api_v1_orgs__org_id__posts__post_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTime"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_post_api_v1_orgs__org_id__posts__post_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_post_api_v1_orgs__org_id__posts__post_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Looked"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_post_api_v1_orgs__org_id__posts__post_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Again"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_projects_api_v1_orgs__org_id__projects_get: {
         parameters: {
             query?: {
@@ -6621,6 +7097,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    posting_choices_api_v1_orgs__org_id__social_accounts__account_id__posting_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostingChoices"];
                 };
             };
             /** @description Validation Error */

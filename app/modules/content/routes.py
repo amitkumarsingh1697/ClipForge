@@ -161,11 +161,12 @@ def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UU
                limit: Limit = 50,
                render_status: Literal["queued", "rendering", "ready", "failed"] | None = None,
                review_status: ReviewStatus | None = None, mine: bool = False,
-               made_on: date | None = None) -> ClipPage:
-    """`made_on` is a day in the workspace's time zone. `mine`: only those given to this person."""
+               made_on: date | None = None, unplanned: bool = False) -> ClipPage:
+    """`made_on` is a day in the workspace's time zone. `mine`: only those given to this person.
+    `unplanned`: only those without a post."""
     rows = service.clip_list(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
                              source_id=source_id, render_status=render_status, review_status=review_status, mine=mine,
-                             find=q, made_on=made_on)
+                             find=q, made_on=made_on, unplanned=unplanned)
     return ClipPage(items=clips_out(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
 
 

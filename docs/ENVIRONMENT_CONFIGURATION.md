@@ -72,6 +72,14 @@ python -m app.courier      # needs the same settings as the API
 
 It looks for due emails every two seconds. Events within `NOTICE_DELAY_S` (60) share one email, and what was read in the app by then is not sent. A refused email is tried five times. When it is unclear whether an email left, it is not sent again. Without the courier or `MAIL_URL`, notifications are only shown in the app.
 
+### Publishing
+
+The courier also publishes. It looks for due posts every two seconds and sends up to three at the same time. Several couriers can run side by side.
+
+- **A platform is away:** tried again after 1, 2, 5 and then every 10 minutes, for two hours. Then the post fails and people are told.
+- **The courier was off** for more than two hours at the planned time: the post is not sent late, it fails and people are told.
+- **Deploying:** on SIGTERM no post begins its last step any more. The next courier goes on where this one stopped.
+
 ### Social platforms
 
 How to get these values is in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md). The API and the courier need them. Without them, the platform's button is off and says so.

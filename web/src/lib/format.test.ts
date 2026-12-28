@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ago, dayOf, days, duration, endOfDay, initials, moment, size } from './format'
+import { addDays, addMonths, month, timeOf, ago, dayOf, days, duration, endOfDay, initials, moment, size } from './format'
 
 test('durations', () => {
   expect([0, 9.6, 75, 3700].map(duration)).toEqual(['0:00', '0:10', '1:15', '1:01:40'])
@@ -28,4 +28,11 @@ test('a day belongs to the time zone of the workspace, not of the browser', () =
 })
 test('from one day to another', () => {
   expect([days('2027-03-01', '2027-03-31'), days('2027-03-01', null), days(null, '2027-03-31'), days(null, null)]).toEqual(['1 Mar 2027 to 31 Mar 2027', 'From 1 Mar 2027', 'Until 31 Mar 2027', null])
+})
+test('the weeks of a month start on Monday', () => {
+  const march = month('2027-03-17')
+  expect([march[0], march.at(-1), march.length]).toEqual(['2027-03-01', '2027-04-04', 35])
+  expect([month('2027-05-01')[0], month('2027-05-01').length]).toEqual(['2027-04-26', 42])
+  expect([addMonths('2027-01-31', 1), addMonths('2027-01-31', -1), addDays('2027-02-28', 1)]).toEqual(['2027-02-01', '2026-12-01', '2027-03-01'])
+  expect(timeOf('2027-01-05T18:35:00Z', 'Asia/Kolkata')).toBe('00:05')
 })

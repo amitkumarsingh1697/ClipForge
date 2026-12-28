@@ -265,7 +265,8 @@ async def meta(request: Request, path: str) -> Response:
         up = w.sessions[path]
         if path.startswith("container"):
             return JSONResponse({"id": path, "status_code": "PUBLISHED" if up.get("post") else "FINISHED" if up["data"] else "IN_PROGRESS"})
-        return JSONResponse({"id": path, "status": {"video_status": "processing" if up["data"] else "upload_required"}})
+        return JSONResponse({"id": path, "status": {"video_status": "upload_complete" if up["data"] else "processing",
+                                                         "publishing_phase": {"status": "not_started"}}})
     return _meta_error(100, "Unsupported get request")
 
 
@@ -300,8 +301,10 @@ async def tiktok(request: Request, path: str) -> Response:
                              "scope": w.scopes.get(login, "user.info.basic,video.publish,video.list"), "token_type": "Bearer"})
     if path.startswith("upload/"):
         up, data = w.sessions[path.removeprefix("upload/")], await request.body()
-        up["data"] += data
         first, last, total = map(int, re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", request.headers["content-range"]).groups())
+        if first != len(up["data"]) or len(data) != last - first + 1:
+            return Response(status_code=416)
+        up["data"] += data
         if len(up["data"]) >= total and "post" not in up:
             up["post"] = _publish("tiktok", up["login"], f"tt-{up['login']}", up["info"]["title"], up["info"]["privacy_level"], up["data"])
             return _step("tiktok.publish", Response(status_code=201))
@@ -347,6 +350,9 @@ async def every(request: Request) -> Response:
     if host == "control":  # for the browser tests
         if path == "posts":
             return JSONResponse(w.posts)
+        if path == "lose":  # the next answer of this step
+            w.lose_answer.add(request.query_params["step"])
+            return Response(status_code=204)
         {"revoke": w.revoked.add}[path](request.query_params["login"])
         return Response(status_code=204)
     if host in w.down or host not in HOSTS:

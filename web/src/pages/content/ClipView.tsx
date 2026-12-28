@@ -15,6 +15,7 @@ import { Failure, Skeleton } from '@/ui/Page'
 import { Progress } from '@/ui/Progress'
 import { Status } from '@/ui/Status'
 import { toast } from '@/ui/toast'
+import { ClipPosts } from '@/pages/calendar/ClipPosts'
 import { Assign } from './Assign'
 import { ClientName } from './ClientName'
 import { scoreOf, titleOf } from './Clips'
@@ -121,6 +122,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
           )}
         </dl>
         <Assign clip={clip} />
+        <ClipPosts clip={clip} />
         {versions.length > 1 && (
           <Select label="Version" value={version} onChange={(e) => setPicked(Number(e.target.value))}>
             {versions.map((v) => (

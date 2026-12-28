@@ -72,7 +72,7 @@ export const sourcesQuery = (id: string, query: Filters & { status?: Source['sta
     refetchInterval: (q) => (q.state.data?.items.some(moving) ? POLL : false),
   })
 
-export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status']; review_status?: Clip['review_status']; made_on?: string; mine?: boolean } = {}) =>
+export const clipsQuery = (id: string, query: Filters & { render_status?: Clip['render_status']; review_status?: Clip['review_status']; made_on?: string; mine?: boolean; unplanned?: boolean } = {}) =>
   queryOptions({
     queryKey: ['org', id, 'clips', query],
     queryFn: async () => {
@@ -158,7 +158,7 @@ export const workQuery = (id: string) =>
 
 /** Something about videos, clips or projects changed. */
 export const contentChanged = (id: string) =>
-  Promise.all(['approvals', 'projects', 'project', 'work', 'campaigns', 'campaign', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
+  Promise.all(['approvals', 'posts', 'projects', 'project', 'work', 'campaigns', 'campaign', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
 
 // ---------------------------------------------------------------- in words
 export type Shown = { tone: 'wait' | 'busy' | 'good' | 'warn' | 'bad' | 'off'; text: string }

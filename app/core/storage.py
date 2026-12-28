@@ -140,6 +140,12 @@ def fetch(key: str, path: Path) -> None:
     _s3().download_file(_bucket(), key, str(path))
 
 
+def read(key: str, start: int = 0, length: int | None = None) -> bytes:
+    """A piece of a file, or all of a small one."""
+    span = {"Range": f"bytes={start}-{start + length - 1}"} if length else {}
+    return _s3().get_object(Bucket=_bucket(), Key=key, **span)["Body"].read()
+
+
 def delete(key: str) -> None:
     _s3().delete_object(Bucket=_bucket(), Key=key)
 

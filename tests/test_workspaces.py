@@ -174,7 +174,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "role_id": a.roles["editor"],
               "provider": "claude", "number": 1, "invitation_id": a.get("/invitations")["items"][0]["id"]}
     from app.core.tenancy import tenant_session
-    from app.modules.all_models import SocialAccount, SocialConnection
+    from app.modules.all_models import Post, SocialAccount, SocialConnection
 
     with tenant_session(a.org_uuid) as s:
         account = SocialAccount(id=uuid.uuid4(), client_id=uuid.UUID(c), platform="youtube", external_id="UC1", display_name="x",
@@ -184,6 +184,11 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
         s.add_all([account, attempt])
     theirs |= {"account_id": str(account.id), "connection_id": str(attempt.id)}
     path = f"/clips/{theirs['clip_id']}"
+    with tenant_session(a.org_uuid) as s:
+        planned = Post(id=uuid.uuid4(), client_id=uuid.UUID(c), clip_id=uuid.UUID(theirs["clip_id"]), social_account_id=account.id,
+                       publish_at=datetime.now(UTC) + timedelta(days=1))
+        s.add(planned)
+    theirs["post_id"] = str(planned.id)
     a.ok("POST", f"{path}/approval-requests", version=1)
     theirs["request_id"] = a.get(f"{path}/approval-requests")["items"][0]["id"]
     # A's client is asked about another clip
@@ -202,6 +207,8 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/approval-requests": {"version": 1}, "/{comment_id}": {"resolved": True},
               "/comments": {"version": 1, "body": "x"}, "/decisions": {"decision": "approved", "content_hash": "0" * 64},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
+              "/posts": {"clip_id": theirs["clip_id"], "version": 1, "accounts": [{"account_id": theirs["account_id"]}]},
+              "/{post_id}": {"publish_at": (datetime.now(UTC) + timedelta(days=2)).isoformat()}, "/resolve": {"posted": True},
               "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
               "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},

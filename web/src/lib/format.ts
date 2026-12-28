@@ -34,6 +34,30 @@ export function moment(day: string, time: string, timeZone: string): string {
   return new Date(first - (shown(first) - wanted)).toISOString() // the second step is for the days when clocks change
 }
 
+/** 18:30, on a clock of this time zone. */
+export const timeOf = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+
+export function groupBy<T>(all: T[], key: (x: T) => string): Record<string, T[]> {
+  const found: Record<string, T[]> = {}
+  for (const x of all) (found[key(x)] ??= []).push(x)
+  return found
+}
+
+/** Days as text, 2027-03-01, count without any time zone. */
+export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+export const monday = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7))
+/** The weeks that show this day's month, each from Monday. */
+export function month(day: string): string[] {
+  const first = monday(`${day.slice(0, 7)}-01`)
+  const all = Array.from({ length: 42 }, (_, i) => addDays(first, i))
+  return all.slice(0, all[35]!.slice(0, 7) === day.slice(0, 7) ? 42 : 35)
+}
+export function addMonths(day: string, n: number): string {
+  const [y, m] = day.split('-').map(Number) as [number, number]
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10)
+}
+
 /** Work that is due on a day is due at 18:00. */
 export const endOfDay = (day: string, timeZone: string) => (day ? moment(day, '18:00', timeZone) : null)
 
