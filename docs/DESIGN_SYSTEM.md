@@ -1,6 +1,6 @@
 # Design system
 
-The plan for the hosted app's look and behaviour. Not built yet: U-1 builds it. The local edition keeps its current page.
+The look and behaviour of the hosted app, built in [`web/`](../web). The values are in `web/src/styles.css`, the base components in `web/src/ui/`. The local edition keeps its current page.
 
 ## 1. Principles
 
@@ -79,7 +79,7 @@ The scene loads after the form is usable, in its own bundle. It shows a still im
 
 | Group | Components |
 |---|---|
-| Base (Radix underneath) | Button, IconButton, Input, Select, Combobox, Checkbox, Switch, Tabs, Dialog, Drawer, Menu, Tooltip, Toast, Avatar, Badge |
+| Base (the browser's own dialog, select and checkbox underneath, Radix for menus and tooltips) | Button, IconButton, Input, Select, Combobox, Checkbox, Switch, Tabs, Dialog, Drawer, Menu, Tooltip, Toast, Avatar, Badge |
 | Data | DataTable (virtual rows, filters in the URL, bulk actions), Pagination, StatTile, Chart, EmptyState, ErrorState, Skeleton |
 | Product | StatusPill, JobProgress, UploadTray, ClipCard, VideoPlayer (9:16, frame step, captions), VersionPicker, CommentThread (time-coded), ApprovalBar, PlatformPreview, AccountPicker, CalendarGrid, BrandKitPreview, UsageMeter, PermissionGate |
 

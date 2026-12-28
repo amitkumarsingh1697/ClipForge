@@ -2,6 +2,19 @@
 
 Settings of the local edition are in the [README](../README.md#10-settings-env). This page covers the hosted edition, which is being built. **The local edition needs none of this.**
 
+## Try it on your computer
+
+```bash
+pip install -r requirements-dev.txt                 # and ffmpeg, PostgreSQL 16 or newer, Node 22
+(cd web && npm ci && npm run build)
+export DEV_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost/postgres   # may create databases and roles
+python scripts/dev_hosted.py                        # then open http://localhost:8080
+```
+
+This starts the API with the web app, a worker and a small storage server, and prints the links of the emails it would send. Everything is removed when it stops.
+
+To work on the pages, start it with `--public-port 5173`, run `npm run dev` in `web/`, and open http://localhost:5173. After changing the API, run `npm run api`: it renews the web app's client.
+
 ## Database
 
 PostgreSQL 16 or newer, with two logins:

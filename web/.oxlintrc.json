@@ -1,0 +1,23 @@
+{
+  "plugins": [
+    "react",
+    "typescript",
+    "jsx-a11y",
+    "import"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "react/no-danger": "error",
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/jsx-no-target-blank": "error",
+    "import/no-unassigned-import": "off",
+    "no-shadow": "off",
+    "no-console": "error",
+    "jsx-a11y/prefer-tag-over-role": "off"
+  }
+}

@@ -10,6 +10,7 @@ import re
 import uuid
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import boto3
 from botocore.config import Config
@@ -116,6 +117,14 @@ def link(key: str, content_type: str, download_as: str | None = None) -> str:
     return _s3().generate_presigned_url("get_object", ExpiresIn=LINK_S, Params={
         "Bucket": _bucket(), "Key": key, "ResponseContentType": content_type,
         "ResponseContentDisposition": f'attachment; filename="{safe}"' if download_as else "inline"})
+
+
+def origin() -> str | None:
+    """Where browsers find the files, for the pages' security policy."""
+    if not configured():
+        return None
+    url = urlsplit(link("x", "video/mp4"))
+    return f"{url.scheme}://{url.netloc}"
 
 
 def put(key: str, path: Path, content_type: str) -> None:

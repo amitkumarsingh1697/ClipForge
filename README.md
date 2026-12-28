@@ -505,9 +505,9 @@ Things only you can do on the channel: write the **About** section and **channel
 
 [`pitch-deck/`](pitch-deck/) holds a 24-slide client pitch deck for selling ClipForge clipping (PowerPoint with Morph transitions and builds, a PDF edition, a design guide, a presenter script, an asset inventory and technical notes), plus the scripts that generate it in `pitch-deck/source/`. Install the fonts in `pitch-deck/fonts/` before presenting, and fill in the contact line on slide 23. All numbers in it are illustrative.
 
-## Agency platform (planned)
+## Agency platform (in progress)
 
-ClipForge is being extended into a multi-client platform for agencies. None of it is in the app yet. Start with [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) for what exists and what is next, and [docs/PRODUCT_AUDIT.md](docs/PRODUCT_AUDIT.md) for how today's app works. The single-user app described here stays supported.
+ClipForge is being extended into a multi-client platform for agencies. It is a separate, hosted edition with its own web app in [`web/`](web), and it is not online yet. [Try it on your computer](docs/ENVIRONMENT_CONFIGURATION.md#try-it-on-your-computer). Start with [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) for what exists and what is next, and [docs/PRODUCT_AUDIT.md](docs/PRODUCT_AUDIT.md) for how today's app works. The single-user app described here stays supported.
 
 ## What is never committed
 

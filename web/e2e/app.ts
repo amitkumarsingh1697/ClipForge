@@ -1,0 +1,92 @@
+import { AxeBuilder } from '@axe-core/playwright'
+import { expect, test as base, type Browser, type Page } from '@playwright/test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { OUTBOX } from '../playwright.config'
+
+export const PASSWORD = 'correct horse battery'
+
+/** Every page in every test must be free of script errors and of anything the security policy refuses. */
+function watch(page: Page, problems: string[]) {
+  page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`))
+  page.on('console', (m) => {
+    // The browser itself reports every refused request; those the tests cause on purpose are checked on the page
+    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`${page.url()}: ${m.text()}`)
+  })
+}
+
+export const test = base.extend<{ newPerson: () => Promise<Page> }>({
+  page: async ({ page }, run) => {
+    const problems: string[] = []
+    watch(page, problems)
+    await run(page)
+    expect(problems).toEqual([])
+  },
+  /** Another person with their own browser. */
+  newPerson: async ({ browser }, run) => {
+    const problems: string[] = []
+    const opened: Awaited<ReturnType<Browser['newContext']>>[] = []
+    await run(async () => {
+      const context = await browser.newContext()
+      opened.push(context)
+      const page = await context.newPage()
+      watch(page, problems)
+      return page
+    })
+    for (const c of opened) await c.close()
+    expect(problems).toEqual([])
+  },
+})
+export { expect }
+
+/** The link in the newest email to this address. */
+export async function linkFor(address: string, subject: RegExp): Promise<string> {
+  let found = ''
+  await expect(() => {
+    const mails = readdirSync(OUTBOX)
+      .map((f) => ({ path: `${OUTBOX}/${f}`, at: statSync(`${OUTBOX}/${f}`).mtimeMs }))
+      .sort((a, b) => b.at - a.at)
+      // Undo quoted-printable: long lines end in "=", and "=" itself is written "=3D"
+      .map((f) => readFileSync(f.path, 'utf8').replace(/=\r?\n/g, '').replaceAll('=3D', '='))
+    const mail = mails.find((m) => m.includes(`To: ${address}`) && subject.test(m))
+    found = mail?.match(/https?:\/\/\S+/)?.[0] ?? ''
+    expect(found).not.toBe('')
+  }).toPass({ timeout: 10_000 })
+  return found
+}
+
+export async function register(page: Page, name: string, email: string) {
+  await page.getByLabel('Your name').fill(name)
+  await page.getByLabel('Work email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
+  await page.goto(await linkFor(email, /Confirm your email/))
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Confirm and sign in' }).click()
+}
+
+let n = 0
+/** A new agency with its owner, and the address of its workspace. */
+export async function newAgency(page: Page, name = 'Bright Reels'): Promise<string> {
+  await page.goto('/register')
+  await register(page, 'Asha Rao', `owner${++n}.${Date.now()}@example.com`)
+  await page.getByLabel('Agency name').fill(name)
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await expect(page.getByRole('heading', { name: 'Hello, Asha Rao' })).toBeVisible()
+  return new URL(page.url()).pathname
+}
+
+/** Automated accessibility rules (WCAG 2.2 AA). They find about a third of all problems, so they are a floor. */
+export async function accessible(page: Page, name: string) {
+  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+  expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).join(', ')}`)).toEqual([])
+  const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(sideways, `${name} scrolls sideways`).toBeLessThanOrEqual(0)
+}
+
+/** Pictures to look at: SHOTS=/some/folder npm run e2e */
+export async function shot(page: Page, name: string) {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+}
