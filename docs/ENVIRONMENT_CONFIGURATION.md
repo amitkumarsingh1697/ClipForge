@@ -1,0 +1,64 @@
+# Environment configuration
+
+Settings of the local edition are in the [README](../README.md#10-settings-env). This page covers the hosted edition, which is being built. **The local edition needs none of this.**
+
+## Database
+
+PostgreSQL 16 or newer, with two logins:
+
+| Setting | Login | Used by |
+|---|---|---|
+| `MIGRATION_DATABASE_URL` | Owns the tables. Needs `CREATEROLE` for the first migration, or a `clipforge_app` role made beforehand | `alembic upgrade head`, before new code starts |
+| `DATABASE_URL` | A member of `clipforge_app` and nothing else | The app |
+
+The app refuses to start with a superuser, a role with `BYPASSRLS`, or the owner of the tables. PostgreSQL does not apply row-level security to those, so tenant isolation would be off without any sign.
+
+```bash
+pip install -r requirements-saas.txt
+createdb clipforge
+export MIGRATION_DATABASE_URL=postgresql+psycopg://owner:…@localhost/clipforge
+alembic upgrade head
+psql clipforge -c "CREATE ROLE clipforge_api LOGIN PASSWORD '…' IN ROLE clipforge_app"
+export DATABASE_URL=postgresql+psycopg://clipforge_api:…@localhost/clipforge
+```
+
+## The API
+
+```bash
+export PUBLIC_URL=https://app.example.com      # http://localhost:8080 while developing
+export MAIL_URL='smtp+starttls://user:password@smtp.example.com:587'
+export MAIL_FROM='ClipForge <no-reply@example.com>'
+uvicorn app.hosted:create_app --factory --port 8080
+```
+
+| Setting | Meaning |
+|---|---|
+| `PUBLIC_URL` | The address people open. Requests for another host, or changes sent from another site, are refused. The API does not start without it |
+| `MAIL_URL` | `smtps://…:465` or `smtp+starttls://…:587`, from any email provider. Write special characters in the password as `%40` and so on. `file:///tmp/outbox` writes the emails to a folder while developing |
+| `MAIL_FROM` | The sender. Its domain needs the provider's SPF and DKIM records, or the emails land in spam |
+| `PASSWORD_BREACH_CHECK` | On by default. Sends the first 5 characters of a new password's SHA-1 to `api.pwnedpasswords.com`, never the password. If that service is down, the check is skipped |
+| `FORWARDED_ALLOW_IPS` | The proxy's address, read by uvicorn. Without it, every visitor seems to come from the proxy and they share one sign-in limit |
+
+Without `MAIL_URL`, nobody can register, and the API says so. **Still needed before real use:** an account at an email provider and a domain.
+
+### How accounts work
+
+- The session is a random value in a `__Host-` cookie. The database holds only its hash. It ends after 7 days without use, or after 30 days.
+- Changing requests also need the `X-CSRF-Token` that signing in and `GET /me` return.
+- Confirming an email needs the emailed link **and** the password, so nobody can prepare an account on someone else's address.
+- Attempts are counted in PostgreSQL, not in Redis as first planned. The traffic is small, and the API then needs one service less.
+
+## Adding a table
+
+1. Write the model in its module. If the row belongs to a workspace, inherit `TenantOwned` and import it in `app/modules/all_models.py`.
+2. Write the migration by hand in SQL. Give it `UNIQUE (org_id, id)`, reference parents by `(org_id, parent_id)`, and call `enable_tenant_rls('table')`.
+3. Run the tests. They fail if the model and the migration differ, or if the table is not protected.
+
+## Tests
+
+```bash
+export TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost/postgres   # may create databases and roles
+pytest tests/test_tenancy.py
+```
+
+Each run makes its own database and removes it. Without the setting these tests are skipped on your computer. In CI they always run.

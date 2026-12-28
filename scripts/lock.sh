@@ -7,3 +7,4 @@ lock() { uv pip compile "$1" --universal --python-version 3.12 --generate-hashes
            --custom-compile-command scripts/lock.sh "${@:3}" --output-file "$2"; }
 lock requirements-dev.txt requirements-dev.lock "$@"
 lock requirements.txt requirements.lock --constraint requirements-dev.lock
+lock requirements-saas.txt requirements-saas.lock --constraint requirements-dev.lock

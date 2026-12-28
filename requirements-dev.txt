@@ -1,3 +1,4 @@
 # Tests and checks. Not needed to run ClipForge.
--r requirements.txt
+-r requirements-saas.txt
 pytest>=8
+import-linter>=2

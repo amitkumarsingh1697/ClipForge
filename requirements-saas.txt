@@ -1,0 +1,7 @@
+# The hosted, multi-agency edition. The local edition (python -m app.cli serve) needs none of this.
+-r requirements.txt
+sqlalchemy>=2.0.36,<2.1
+alembic>=1.14
+psycopg[binary]>=3.2
+argon2-cffi>=23.1
+email-validator>=2.2

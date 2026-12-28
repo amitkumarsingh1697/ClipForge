@@ -1,6 +1,6 @@
 # Database design
 
-The full design is runnable SQL: [`schema/design_v1.sql`](schema/design_v1.sql), 37 tables. It loads on PostgreSQL 16, and [`schema/check_isolation.sql`](schema/check_isolation.sql) passes against it. It is a design, not a migration: the app does not use it yet. Alembic migrations are written from it, one roadmap item at a time, and once they exist the migrations are the truth.
+The full design is runnable SQL: [`schema/design_v1.sql`](schema/design_v1.sql), 37 tables. It loads on PostgreSQL 16, and [`schema/check_isolation.sql`](schema/check_isolation.sql) passes against it. It is a design, not a migration: the app does not use it yet. Alembic migrations are written from it, one roadmap item at a time. **For tables that have a migration in `migrations/versions/`, the migration is the truth**, and `tests/test_tenancy.py` repeats the isolation check on the migrated database.
 
 ```bash
 createdb clipforge_design

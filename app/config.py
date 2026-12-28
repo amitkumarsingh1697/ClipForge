@@ -33,6 +33,18 @@ class Settings(BaseSettings):
     allowed_hosts: str = ""
     max_upload_mb: int = 2048
 
+    # --- hosted edition only (the local edition uses SQLite and needs neither) ---
+    database_url: str = ""            # postgresql+psycopg://… as a member of clipforge_app: cannot bypass isolation
+    migration_database_url: str = ""  # the owner of the tables; used only by `alembic upgrade head`
+    public_url: str = ""              # the address people open, e.g. https://app.example.com
+    # How account emails leave: smtps://user:password@host:465, smtp+starttls://user:password@host:587, or
+    # file:///some/folder to write them to disk while developing
+    mail_url: str = ""
+    mail_from: str = ""               # ClipForge <no-reply@example.com>
+    # Refuse passwords known from leaks. Sends the first 5 characters of the password's SHA-1 to
+    # api.pwnedpasswords.com, never the password or the email.
+    password_breach_check: bool = True
+
     # --- queue -------------------------------------------------------------
     redis_url: str = "redis://redis:6379/0"
     celery_eager: bool = False  # run tasks inline (CLI / tests), no Redis needed
