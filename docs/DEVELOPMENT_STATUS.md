@@ -1,0 +1,97 @@
+# Development status
+
+**Read this first when picking up work.** Last updated 28 December 2026, at the end of stage 1.
+
+**Now:** stage 1 (audit and plan) is written and in review. No product code has changed.
+**Next:** H-1, H-2 and F-1. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
+
+## How to pick up a piece
+
+1. Take the first item that is Planned and whose "Needs" are Tested. Details and acceptance: [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
+2. Read the design it touches: [architecture](SYSTEM_ARCHITECTURE.md), [tenancy](MULTI_TENANCY_DESIGN.md), [database](DATABASE_DESIGN.md), [API](API_DESIGN.md), [design system](DESIGN_SYSTEM.md), [security](SECURITY_REVIEW.md).
+3. Set it to In progress here, in the same pull request as the work.
+4. Before calling it Tested: the acceptance line holds, the baseline tests pass, and `python -m app.cli serve` still starts with no Postgres, Redis or S3.
+5. If the design turns out wrong, change the design document in the same pull request.
+
+## What the statuses mean
+
+| Status | Meaning |
+|---|---|
+| Planned | Not started |
+| In progress | Being built |
+| Implemented | Code merged, acceptance not yet shown |
+| Tested | Acceptance shown by automated tests, or by a written manual check |
+| Blocked | Waiting for a decision or another item, named in the notes |
+| Requires external configuration | Built and tested against doubles, waiting for an outside account or approval |
+
+Written code alone is never "Tested".
+
+## Stage 1: Audit and plan
+
+| Item | Status | Notes |
+|---|---|---|
+| Product audit, security review | Tested | Risks and bugs marked "reproduced" were run. The rest say "by reading" |
+| Baseline test report | Tested | 100 of 100 pass |
+| Database design | Tested | Loads on PostgreSQL 16, isolation check passes. Not used by the app |
+| Architecture, tenancy, API, design system, roadmap | Implemented | Designs, awaiting review |
+
+## Stage 2: Foundation
+
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| H-1 | Harden today's app | none | Planned |  |
+| H-2 | Fix B-01, B-02, B-04, B-05, B-06, B-07, B-09, B-10 | none | Planned | B-10 is due before 21 January 2027 |
+| F-1 | CI on Python 3.12, lock file, ruff, dependency and secret scans, structured logs, public error codes | none | Planned |  |
+| F-2 | PostgreSQL, Alembic, tenant session, row-level security | F-1 | Planned |  |
+| F-3 | Accounts | F-2 | Planned |  |
+| F-4 | Engine seam | F-1, F-2, H-2 | Planned |  |
+| F-5 | Roles, permissions, audit log | F-3 | Planned |  |
+| F-6 | Credential encryption, AI provider list | F-2 | Planned |  |
+| F-7 | Object storage, multipart upload, outbound guard, retention | F-2 | Planned |  |
+| F-8 | Reliable jobs, scheduler, isolated workers | F-4, F-7 | Planned |  |
+| F-9 | Workspaces, team, invitations, clients, client assignments, email sending | F-5 | Planned |  |
+| F-10 | Brand kits, projects, sources, clips and versions API | F-4, F-7, F-9 | Planned |  |
+| F-11 | Staging | F-8, D-2 | Blocked | Waiting for D-2, the choice of host |
+| F-12 | Plans, limits and usage counting, without payment | F-9 | Planned |  |
+
+## Stage 3: Interface foundation
+
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| U-1 | New web app | F-3 | Planned |  |
+| U-2 | Sign-in, onboarding, workspace switcher, team and settings | U-1, F-9 | Planned |  |
+| U-3 | Clients and brand kits, with a real rendered preview | U-2, F-10 | Planned |  |
+| U-4 | Upload, video library, project page, live job progress | U-3, F-8 | Planned |  |
+| U-5 | Dashboard, search, command palette, notifications area | U-4 | Planned |  |
+| U-6 | The one 3D scene, with fallbacks | U-2 | Planned |  |
+
+## Stage 4: Agency workflows
+
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| W-1 | Campaigns, assignments, due dates, project board | U-4 | Planned |  |
+| W-2 | Google Drive import | U-4, F-6 | Planned |  |
+| W-3 | Clip editor, first version | U-4 | Planned |  |
+| W-4 | Internal review | W-3 | Planned |  |
+| W-5 | Client portal | W-4 | Planned |  |
+| W-6 | Connect accounts per client | F-6 | Planned | Real accounts will need Google, Meta and TikTok approval |
+| W-7 | Scheduling, calendar, publishing with retry and "needs check" | W-5, W-6, F-8 | Planned |  |
+| W-8 | Notifications in the app and by email | W-4 | Planned |  |
+| W-9 | Branded report from real platform numbers, link and PDF | W-7 | Planned |  |
+| W-10 | Five-client test and demo | all above | Planned |  |
+
+## Stages 5 to 8
+
+All Planned. They are broken down in the roadmap and start after the five-client demo (W-10).
+
+## The existing app
+
+Works today for one owner and stays supported as the local edition. Its known bugs are B-01 to B-11 in [PRODUCT_AUDIT.md](PRODUCT_AUDIT.md). Until H-1 is merged, set a long `API_TOKEN` and do not expose it through a tunnel.
+
+## Decisions
+
+| ID | Decision | State |
+|---|---|---|
+| D-1 | Hosted edition takes uploads and Google Drive first, no YouTube links or live clipping | Decided by Amit, 28 December 2026 |
+| D-2 | Hosting provider and region | Open |
+| D-3 | Business entity and domain name | Open |
