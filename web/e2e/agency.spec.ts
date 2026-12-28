@@ -1,0 +1,75 @@
+import { accessible, expect, newAgency, onPhone, shot, test } from './app'
+import { addBrand, addClient, hire, main } from './steps'
+
+test('a campaign with projects, and an editor who sees only their own work in due order', async ({ page, newPerson }) => {
+  test.setTimeout(120_000)
+  const home = await newAgency(page, 'Slate and Co')
+  for (const name of ['Acme', 'Zen']) {
+    await addClient(page, home, name)
+    await addBrand(page, name)
+  }
+  const ravi = await newPerson()
+  await hire(page, home, ravi, 'Ravi Menon', 'Editor', ['Acme'])
+
+  await page.goto(home)
+  await main(page).getByRole('link', { name: 'Campaigns' }).click()
+  await expect(page.getByRole('heading', { name: 'No campaigns yet' })).toBeVisible()
+  await accessible(page, 'no campaigns')
+  await page.getByRole('button', { name: 'New campaign' }).first().click()
+  await page.getByLabel('Client', { exact: true }).last().selectOption({ label: 'Acme' })
+  await page.getByLabel('Campaign name').fill('Spring launch')
+  await page.getByLabel('Starts').fill('2027-03-01')
+  await page.getByLabel('Ends').fill('2027-02-01')
+  await page.getByLabel('YouTube').check()
+  await page.getByLabel('Topics').fill('Tips, Stories')
+  await page.getByLabel('Clips to deliver').fill('20')
+  await page.getByLabel('Budget').fill('50000')
+  await accessible(page, 'new campaign')
+  await shot(page, 'campaign-new')
+  await page.getByRole('button', { name: 'Create campaign' }).click()
+  await expect(page.getByText('The end is before the start.')).toBeVisible()
+  await page.getByLabel('Ends').fill('2027-03-31')
+  await page.getByRole('button', { name: 'Create campaign' }).click()
+  await expect(page.getByRole('heading', { name: 'Spring launch', level: 1 })).toBeVisible()
+  await expect(page.getByText('₹50,000')).toBeVisible()
+
+  for (const [name, due, lead] of [['Later', '2027-03-09', 'Ravi Menon'], ['Sooner', '2027-03-02', 'Ravi Menon'], ['Not his', '2027-03-01', 'Nobody yet']]) {
+    await page.goto(`${home}/campaigns`)
+    await page.getByRole('link', { name: /Spring launch/ }).click()
+    await page.getByRole('button', { name: 'New project' }).click()
+    await page.getByLabel('Project name').fill(name!)
+    await page.getByLabel('Due').fill(due!)
+    await expect(page.getByLabel('Campaign', { exact: true })).toHaveValue(/.+/)
+    await page.getByLabel('Led by').selectOption({ label: lead! })
+    await page.getByRole('button', { name: 'Create project' }).click()
+    await expect(page.getByRole('heading', { name: name!, level: 1 })).toBeVisible()
+  }
+  await expect(page.getByText(/due 1 Mar 2027/)).toBeVisible()
+  await page.getByRole('link', { name: 'Spring launch' }).click()
+  await expect(page.getByRole('list').getByRole('link', { name: /Sooner|Later|Not his/ })).toHaveText([/Not his/, /Sooner/, /Later/])
+  await accessible(page, 'campaign')
+  await onPhone(page, 'campaign')
+  await shot(page, 'campaign')
+
+  await main(ravi).getByRole('link', { name: 'My work' }).click()
+  await expect(ravi.getByRole('main').getByRole('listitem')).toHaveText([/Sooner.*Due 2 Mar 2027/, /Later.*Due 9 Mar 2027/])
+  await accessible(ravi, 'my work')
+  await onPhone(ravi, 'my work')
+  await shot(ravi, 'my-work')
+
+  // The board: by hand with the mouse, and with the menu
+  await main(ravi).getByRole('link', { name: 'Content Studio' }).click()
+  await ravi.getByRole('button', { name: 'Board' }).click()
+  const column = (name: string) => ravi.getByRole('region', { name, exact: true })
+  await expect(column('In production').getByRole('listitem')).toHaveCount(3)
+  await column('In production').getByRole('listitem').filter({ hasText: 'Sooner' }).dragTo(column('Brief'))
+  await expect(column('Brief').getByRole('link', { name: /Sooner/ })).toBeVisible()
+  await ravi.getByRole('button', { name: 'Move Later' }).click()
+  await ravi.getByRole('menuitem', { name: 'Collecting videos' }).click()
+  await expect(column('Collecting videos').getByRole('link', { name: /Later/ })).toBeVisible()
+  await column('In production').getByRole('listitem').dragTo(column('Published')) // follows from publishing, not by hand
+  await expect(column('In production').getByRole('listitem')).toHaveCount(1)
+  await accessible(ravi, 'board')
+  await onPhone(ravi, 'board')
+  await shot(ravi, 'board')
+})

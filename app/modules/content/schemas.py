@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.modules.brands.schemas import CaptionStyle, Format
+from app.modules.clients.routes import Person
 from app.modules.workspaces.schemas import Input, Name, Output
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^[^\x00]*$")]
@@ -15,6 +16,9 @@ Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80, p
 # The other stages are reached through reviews and publishing, not by hand
 ManualStage = Literal["brief", "intake", "production", "archived"]
 Stage = Literal["brief", "intake", "production", "internal_review", "client_review", "scheduled", "published", "archived"]
+
+
+ReviewStatus = Literal["draft", "internal_review", "client_review", "changes_requested", "approved", "rejected"]
 
 
 class Effects(Input):
@@ -44,7 +48,8 @@ class NewProject(Input):
     name: Name
     stage: ManualStage = "production"
     due_at: datetime | None = None
-    owner_id: uuid.UUID | None = None  # a member
+    owner_id: uuid.UUID | None = None  # a member who works on this client
+    campaign_id: uuid.UUID | None = None  # of the same client
     options: Options = Options()
 
 
@@ -53,6 +58,7 @@ class ProjectPatch(Input):
     stage: ManualStage | None = None
     due_at: datetime | None = None
     owner_id: uuid.UUID | None = None
+    campaign_id: uuid.UUID | None = None
     options: Options | None = None
 
 
@@ -63,7 +69,8 @@ class ProjectOut(BaseModel):
     name: str
     stage: Stage
     due_at: datetime | None
-    owner_id: uuid.UUID | None
+    owner: Person | None
+    campaign_id: uuid.UUID | None
     options: Options
     videos: int
     clips: int
@@ -135,7 +142,9 @@ class ClipOut(Output):
     end_s: float
     score: float | None
     render_status: Literal["queued", "rendering", "ready", "failed"]
-    review_status: str
+    review_status: ReviewStatus
+    assignee: Person | None
+    due_at: datetime | None
     version: int  # of the finished video; 0 while there is none
     duration_s: float  # of the finished video, or of the chosen part while there is none
     cover_url: str | None  # works for ten minutes
@@ -149,6 +158,23 @@ class ClipOut(Output):
 class ClipPage(BaseModel):
     items: list[ClipOut]
     next_cursor: str | None
+
+
+class Assignment(Input):
+    """Only what is sent changes."""
+    member_id: uuid.UUID | None = None  # a member who works on this client
+    due_at: datetime | None = None
+
+
+class Task(BaseModel):
+    """A project this person leads, or a clip given to them."""
+    due_at: datetime | None  # a clip without its own date is due with its project
+    project: ProjectOut | None = None
+    clip: ClipOut | None = None
+
+
+class WorkList(BaseModel):
+    items: list[Task]  # unfinished, the most urgent first, those without a date last
 
 
 class NewVersion(Effects):

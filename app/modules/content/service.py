@@ -20,13 +20,17 @@ from app.modules.audit.service import record
 from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
+from app.modules.campaigns.models import Campaign
 from app.modules.clients import service as clients
 from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
 from app.modules.production import jobs
 from app.modules.uploads import service as uploads
-from app.modules.workspaces.models import Membership, Organization
+from app.modules.workspaces.models import Organization
 
 After = tuple[datetime, uuid.UUID] | None
+SOMEDAY = datetime(9999, 1, 1, tzinfo=UTC)  # sorts work without a date behind everything else
+PROJECT_OVER = "published", "archived"
+CLIP_OVER = "approved", "rejected"
 CLIP_S = 5, 300  # shortest and longest clip
 SPEC_FIELDS = ("format", "captions", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
                "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text")
@@ -66,9 +70,24 @@ def _page(q: Select, model: type, limit: int, after: After, find: str | None = N
 
 
 # ---------------------------------------------------------------- projects
-def projects(ctx: Context, limit: int, after: After, **filters: Any) -> list[ContentProject]:
+def due_key(row: ContentProject) -> datetime:
+    return row.due_at or SOMEDAY
+
+
+def projects(ctx: Context, limit: int, after: After, mine: bool = False, by_due: bool = False, **filters: Any
+             ) -> list[ContentProject]:
+    """The newest first, or the most urgent first."""
+    q = _visible(ctx, ContentProject)
+    if mine:
+        q = q.where(ContentProject.owner_membership_id == ctx.membership_id)
+    q = _page(q, ContentProject, limit, None if by_due else after, **filters)
+    if by_due:
+        due = func.coalesce(ContentProject.due_at, SOMEDAY)
+        q = q.order_by(None).order_by(due, ContentProject.id)
+        if after:
+            q = q.where((due > after[0]) | (due == after[0]) & (ContentProject.id > after[1]))
     with ctx.session() as s:
-        return list(s.scalars(_page(_visible(ctx, ContentProject), ContentProject, limit, after, **filters)))
+        return list(s.scalars(q))
 
 
 def project(ctx: Context, project_id: uuid.UUID) -> ContentProject:
@@ -92,16 +111,24 @@ def latest_jobs(ctx: Context, subject_ids: list[uuid.UUID]) -> dict[uuid.UUID, j
         return jobs.latest(s, subject_ids)
 
 
-def _check_owner(s: TenantSession, member_id: uuid.UUID | None) -> None:
-    if member_id and s.scalar(select(Membership.id).where(Membership.id == member_id)) is None:
-        raise ApiError(404, "not_found", "This member was not found.")
+def _check_links(s: TenantSession, row: ContentProject, values: dict) -> None:
+    """The person must work on this client, and the campaign must be this client's. What stays the same is not checked
+    again: someone may have left the client since."""
+    if values.get("owner_membership_id") != row.owner_membership_id:
+        clients.check_staff(s, row.client_id, values.get("owner_membership_id"))
+    campaign = values.get("campaign_id")
+    if campaign and campaign != row.campaign_id and s.scalar(select(Campaign.id).where(
+            Campaign.id == campaign, Campaign.client_id == row.client_id)) is None:
+        raise ApiError(404, "not_found", "This client has no such campaign.")
 
 
 def create_project(ctx: Context, brand_id: uuid.UUID, values: dict) -> ContentProject:
     with ctx.session() as s:
         brand = brands.load(s, ctx, brand_id)
-        _check_owner(s, values["owner_membership_id"])
-        row = ContentProject(client_id=brand.client_id, brand_id=brand.id, **values)
+        row = ContentProject(client_id=brand.client_id, brand_id=brand.id)
+        _check_links(s, row, values)
+        for k, v in values.items():
+            setattr(row, k, v)
         s.add(row)
         s.flush()
         record(s, ctx, "project.created", "project", row.id, client_id=row.client_id, name=row.name)
@@ -111,7 +138,7 @@ def create_project(ctx: Context, brand_id: uuid.UUID, values: dict) -> ContentPr
 def change_project(ctx: Context, project_id: uuid.UUID, values: dict) -> ContentProject:
     with ctx.session() as s:
         row = _load(s, ctx, ContentProject, project_id, "project", lock=True)
-        _check_owner(s, values.get("owner_membership_id"))
+        _check_links(s, row, values)
         for k, v in values.items():
             setattr(row, k, v)
         record(s, ctx, "project.changed", "project", row.id, client_id=row.client_id, fields=sorted(values))
@@ -189,9 +216,40 @@ def _clips(ctx: Context) -> Select:
             .add_columns(ClipVersion))
 
 
-def clip_list(ctx: Context, limit: int, after: After, **filters: Any) -> list[tuple[Clip, ClipVersion | None]]:
+def clip_list(ctx: Context, limit: int, after: After, mine: bool = False, **filters: Any
+              ) -> list[tuple[Clip, ClipVersion | None]]:
+    q = _page(_clips(ctx), Clip, limit, after, **filters)
+    if mine:
+        q = q.where(Clip.editor_membership_id == ctx.membership_id)
     with ctx.session() as s:
-        return [tuple(r) for r in s.execute(_page(_clips(ctx), Clip, limit, after, **filters))]
+        return [tuple(r) for r in s.execute(q)]
+
+
+def assign(ctx: Context, clip_id: uuid.UUID, values: dict) -> None:
+    """Who does this clip, and until when."""
+    with ctx.session() as s:
+        row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
+        if values.get("editor_membership_id") != row.editor_membership_id:
+            clients.check_staff(s, row.client_id, values.get("editor_membership_id"))
+        for k, v in values.items():
+            setattr(row, k, v)
+        record(s, ctx, "clip.assigned", "clip", row.id, client_id=row.client_id, title=row.title,
+               member=str(row.editor_membership_id or ""))
+
+
+def my_work(ctx: Context, limit: int) -> tuple[list[ContentProject], list[tuple[Clip, ClipVersion | None, datetime | None]]]:
+    """Unfinished projects this member leads, and unfinished clips given to them, each the most urgent first. A clip
+    without its own date is due with its project."""
+    with ctx.session() as s:
+        projects = s.scalars(_visible(ctx, ContentProject).where(
+            ContentProject.owner_membership_id == ctx.membership_id, ContentProject.stage.not_in(PROJECT_OVER))
+            .order_by(func.coalesce(ContentProject.due_at, SOMEDAY), ContentProject.id).limit(limit)).all()
+        due = func.coalesce(Clip.due_at, ContentProject.due_at)
+        clips = s.execute(_clips(ctx).join(ContentProject, ContentProject.id == Clip.project_id).add_columns(due).where(
+            Clip.editor_membership_id == ctx.membership_id, Clip.review_status.not_in(CLIP_OVER),
+            ContentProject.stage != "archived")
+            .order_by(func.coalesce(due, SOMEDAY), Clip.id).limit(limit)).all()
+    return list(projects), [tuple(r) for r in clips]
 
 
 def clip(ctx: Context, clip_id: uuid.UUID) -> tuple[Clip, ClipVersion | None]:

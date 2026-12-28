@@ -62,6 +62,7 @@ export function ClientLayout() {
   const client = useQuery(clientQuery(id, clientId))
   const tabs: (Tab | false)[] = [
     { label: 'Projects', to: '/w/$slug/clients/$clientId', exact: true },
+    can('sources.create', 'review.internal') && { label: 'Campaigns', to: '/w/$slug/clients/$clientId/campaigns' },
     { label: 'Brands', to: '/w/$slug/clients/$clientId/brands' },
     can('clients.manage') && { label: 'Team', to: '/w/$slug/clients/$clientId/team' },
     can('clients.manage') && { label: 'Settings', to: '/w/$slug/clients/$clientId/settings' },

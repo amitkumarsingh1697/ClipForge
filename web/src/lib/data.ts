@@ -46,6 +46,14 @@ export const teamQuery = (id: string, client_id: string) =>
       (await get(api.GET('/api/v1/orgs/{org_id}/clients/{client_id}/team', { params: { path: { org_id: id, client_id } } }))).member_ids,
   })
 
+/** Who can be given work for this client. */
+export const peopleQuery = (id: string, client_id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'client', client_id, 'people'],
+    queryFn: async () =>
+      (await get(api.GET('/api/v1/orgs/{org_id}/clients/{client_id}/people', { params: { path: { org_id: id, client_id } } }))).items,
+  })
+
 export const rolesQuery = (id: string) =>
   queryOptions({
     queryKey: ['org', id, 'roles'],

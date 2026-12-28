@@ -370,6 +370,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Campaigns
+         * @description Archived campaigns appear only when asked for.
+         */
+        get: operations["list_campaigns_api_v1_orgs__org_id__campaigns_get"];
+        put?: never;
+        /** Create Campaign */
+        post: operations["create_campaign_api_v1_orgs__org_id__campaigns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/campaigns/{campaign_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Campaign */
+        get: operations["get_campaign_api_v1_orgs__org_id__campaigns__campaign_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Campaign */
+        patch: operations["change_campaign_api_v1_orgs__org_id__campaigns__campaign_id__patch"];
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clients": {
         parameters: {
             query?: never;
@@ -427,6 +466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clients/{client_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List People
+         * @description Who can be given work for this client: the agency's own people who can open it.
+         */
+        get: operations["list_people_api_v1_orgs__org_id__clients__client_id__people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clients/{client_id}/team": {
         parameters: {
             query?: never;
@@ -454,7 +513,7 @@ export interface paths {
         };
         /**
          * List Clips
-         * @description `made_on` is a day in the workspace's time zone.
+         * @description `made_on` is a day in the workspace's time zone. `mine`: only those given to this person.
          */
         get: operations["list_clips_api_v1_orgs__org_id__clips_get"];
         put?: never;
@@ -478,6 +537,23 @@ export interface paths {
         post?: never;
         /** Delete Clip */
         delete: operations["delete_clip_api_v1_orgs__org_id__clips__clip_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign Clip */
+        put: operations["assign_clip_api_v1_orgs__org_id__clips__clip_id__assignee_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -666,7 +742,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Projects */
+        /**
+         * List Projects
+         * @description `mine`: only those this person leads.
+         */
         get: operations["list_projects_api_v1_orgs__org_id__projects_get"];
         put?: never;
         /** Create Project */
@@ -861,6 +940,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Work
+         * @description What this person has to do, across all clients.
+         */
+        get: operations["my_work_api_v1_orgs__org_id__work_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -869,6 +968,16 @@ export interface components {
         AcceptInvitation: {
             /** Token */
             token: string;
+        };
+        /**
+         * Assignment
+         * @description Only what is sent changes.
+         */
+        Assignment: {
+            /** Due At */
+            due_at?: string | null;
+            /** Member Id */
+            member_id?: string | null;
         };
         /** BrandList */
         BrandList: {
@@ -910,6 +1019,114 @@ export interface components {
             /** Name */
             name?: string | null;
             voice?: components["schemas"]["Voice"] | null;
+        };
+        /** Brief */
+        Brief: {
+            /** Audience */
+            audience?: string | null;
+            /** Goal */
+            goal?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Pillars
+             * @default []
+             */
+            pillars: string[];
+            /** Target Clips */
+            target_clips?: number | null;
+            /** Target Views */
+            target_views?: number | null;
+        };
+        /** CampaignOut */
+        CampaignOut: {
+            /**
+             * Brand Id
+             * Format: uuid
+             */
+            brand_id: string;
+            brief: components["schemas"]["Brief"];
+            /** Budget Minor */
+            budget_minor: number | null;
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /** Clips Ready */
+            clips_ready: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["Person"] | null;
+            /** Platforms */
+            platforms: ("youtube" | "instagram" | "facebook" | "tiktok")[];
+            /** Projects */
+            projects: number;
+            /** Projects Done */
+            projects_done: number;
+            /** Starts On */
+            starts_on: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "active" | "paused" | "completed" | "archived";
+            /** Version */
+            version: number;
+        };
+        /** CampaignPage */
+        CampaignPage: {
+            /** Items */
+            items: components["schemas"]["CampaignOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * CampaignPatch
+         * @description Only what is sent changes.
+         */
+        CampaignPatch: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * @default {
+             *       "pillars": []
+             *     }
+             */
+            brief: components["schemas"]["Brief"];
+            /** Budget Minor */
+            budget_minor?: number | null;
+            /** Currency */
+            currency?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Platforms
+             * @default []
+             */
+            platforms: ("youtube" | "instagram" | "facebook" | "tiktok")[];
+            /** Starts On */
+            starts_on?: string | null;
+            /** Status */
+            status?: ("draft" | "active" | "paused" | "completed" | "archived") | null;
         };
         /** ChangePassword */
         ChangePassword: {
@@ -982,6 +1199,7 @@ export interface components {
         };
         /** ClipOut */
         ClipOut: {
+            assignee: components["schemas"]["Person"] | null;
             /**
              * Client Id
              * Format: uuid
@@ -994,6 +1212,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Due At */
+            due_at: string | null;
             /** Duration S */
             duration_s: number;
             /** End S */
@@ -1023,8 +1243,11 @@ export interface components {
              * @enum {string}
              */
             render_status: "queued" | "rendering" | "ready" | "failed";
-            /** Review Status */
-            review_status: string;
+            /**
+             * Review Status
+             * @enum {string}
+             */
+            review_status: "draft" | "internal_review" | "client_review" | "changes_requested" | "approved" | "rejected";
             /** Score */
             score: number | null;
             /**
@@ -1050,6 +1273,18 @@ export interface components {
             items: components["schemas"]["ClipOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** Colleague */
+        Colleague: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
         };
         /**
          * Colors
@@ -1384,6 +1619,43 @@ export interface components {
              */
             voice: components["schemas"]["Voice"];
         };
+        /** NewCampaign */
+        NewCampaign: {
+            /**
+             * Brand Id
+             * Format: uuid
+             */
+            brand_id: string;
+            /**
+             * @default {
+             *       "pillars": []
+             *     }
+             */
+            brief: components["schemas"]["Brief"];
+            /** Budget Minor */
+            budget_minor?: number | null;
+            /** Currency */
+            currency?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Platforms
+             * @default []
+             */
+            platforms: ("youtube" | "instagram" | "facebook" | "tiktok")[];
+            /** Starts On */
+            starts_on?: string | null;
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "draft" | "active" | "paused" | "completed" | "archived";
+        };
         /** NewClient */
         NewClient: {
             /** Company */
@@ -1433,6 +1705,8 @@ export interface components {
              * Format: uuid
              */
             brand_id: string;
+            /** Campaign Id */
+            campaign_id?: string | null;
             /** Due At */
             due_at?: string | null;
             /** Name */
@@ -1598,6 +1872,21 @@ export interface components {
             /** Numbers */
             numbers: number[];
         };
+        /** People */
+        People: {
+            /** Items */
+            items: components["schemas"]["Colleague"][];
+        };
+        /** Person */
+        Person: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * Preview
          * @description `none`: nobody asked for a picture of the current kit yet. `url` can still show the one before.
@@ -1618,6 +1907,8 @@ export interface components {
              * Format: uuid
              */
             brand_id: string;
+            /** Campaign Id */
+            campaign_id: string | null;
             /**
              * Client Id
              * Format: uuid
@@ -1642,8 +1933,7 @@ export interface components {
             /** Name */
             name: string;
             options: components["schemas"]["Options"];
-            /** Owner Id */
-            owner_id: string | null;
+            owner: components["schemas"]["Person"] | null;
             /**
              * Stage
              * @enum {string}
@@ -1661,6 +1951,8 @@ export interface components {
         };
         /** ProjectPatch */
         ProjectPatch: {
+            /** Campaign Id */
+            campaign_id?: string | null;
             /** Due At */
             due_at?: string | null;
             /** Name */
@@ -1854,6 +2146,16 @@ export interface components {
              * @enum {string}
              */
             state: "pending" | "active" | "done" | "skipped" | "failed" | "warn";
+        };
+        /**
+         * Task
+         * @description A project this person leads, or a clip given to them.
+         */
+        Task: {
+            clip?: components["schemas"]["ClipOut"] | null;
+            /** Due At */
+            due_at: string | null;
+            project?: components["schemas"]["ProjectOut"] | null;
         };
         /** Team */
         Team: {
@@ -2056,6 +2358,11 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        };
+        /** WorkList */
+        WorkList: {
+            /** Items */
+            items: components["schemas"]["Task"][];
         };
         /** WorkspaceItem */
         WorkspaceItem: {
@@ -2967,6 +3274,146 @@ export interface operations {
             };
         };
     };
+    list_campaigns_api_v1_orgs__org_id__campaigns_get: {
+        parameters: {
+            query?: {
+                client_id?: string | null;
+                status?: ("draft" | "active" | "paused" | "completed" | "archived") | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_campaign_api_v1_orgs__org_id__campaigns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCampaign"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_campaign_api_v1_orgs__org_id__campaigns__campaign_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_campaign_api_v1_orgs__org_id__campaigns__campaign_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_clients_api_v1_orgs__org_id__clients_get: {
         parameters: {
             query?: {
@@ -3173,6 +3620,38 @@ export interface operations {
             };
         };
     };
+    list_people_api_v1_orgs__org_id__clients__client_id__people_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["People"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_team_api_v1_orgs__org_id__clients__client_id__team_get: {
         parameters: {
             query?: never;
@@ -3251,6 +3730,8 @@ export interface operations {
                 cursor?: string | null;
                 limit?: number;
                 render_status?: ("queued" | "rendering" | "ready" | "failed") | null;
+                review_status?: ("draft" | "internal_review" | "client_review" | "changes_requested" | "approved" | "rejected") | null;
+                mine?: boolean;
                 made_on?: string | null;
             };
             header?: never;
@@ -3331,6 +3812,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_clip_api_v1_orgs__org_id__clips__clip_id__assignee_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Assignment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -3773,6 +4290,9 @@ export interface operations {
                 client_id?: string | null;
                 stage?: ("brief" | "intake" | "production" | "internal_review" | "client_review" | "scheduled" | "published" | "archived") | null;
                 q?: string | null;
+                campaign_id?: string | null;
+                mine?: boolean;
+                sort?: "newest" | "due";
                 cursor?: string | null;
                 limit?: number;
             };
@@ -4327,6 +4847,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_work_api_v1_orgs__org_id__work_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkList"];
                 };
             };
             /** @description Validation Error */

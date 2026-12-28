@@ -1,4 +1,4 @@
-import { Building2, Clapperboard, Film, LayoutDashboard, Settings, Users, type LucideIcon } from 'lucide-react'
+import { Building2, Clapperboard, Film, LayoutDashboard, ListChecks, Megaphone, Settings, Users, type LucideIcon } from 'lucide-react'
 import type { LinkProps } from '@tanstack/react-router'
 import { useWorkspace, type Permission } from '@/lib/session'
 
@@ -9,9 +9,11 @@ export type NavItem = { label: string; to: LinkProps['to']; icon: LucideIcon; ne
  */
 export const NAV: NavItem[] = [
   { label: 'Dashboard', to: '/w/$slug', icon: LayoutDashboard, exact: true, phone: true },
+  { label: 'My work', to: '/w/$slug/work', icon: ListChecks, needs: ['sources.create', 'review.internal'] },
   { label: 'Clients', to: '/w/$slug/clients', icon: Building2, phone: true },
   { label: 'Content Studio', to: '/w/$slug/projects', icon: Clapperboard, needs: ['sources.create', 'review.internal'] },
   { label: 'Video Library', to: '/w/$slug/library', icon: Film, needs: ['sources.create', 'review.internal'], phone: true },
+  { label: 'Campaigns', to: '/w/$slug/campaigns', icon: Megaphone, needs: ['sources.create', 'review.internal'] },
   { label: 'Team', to: '/w/$slug/team', icon: Users, needs: ['members.manage', 'clients.manage'] },
   { label: 'Settings', to: '/w/$slug/settings', icon: Settings, needs: ['org.manage', 'billing.manage', 'audit.view'] },
 ]

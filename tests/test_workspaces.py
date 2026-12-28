@@ -86,19 +86,20 @@ def queue_job(boss, client_id):
 
 
 def one_of_each(boss, client_id):
-    """A brand, a project, a video and a clip of this client. Returns their ids by the names used in paths."""
+    """A brand, a campaign, a project, a video and a clip of this client. Returns their ids by the names used in paths."""
     from app.core.tenancy import tenant_session
     from app.modules.all_models import Clip, SourceVideo
 
     brand = boss.ok("POST", f"/clients/{client_id}/brands", name="Main")["id"]
-    project = boss.ok("POST", "/projects", brand_id=brand, name="Launch")["id"]
+    campaign = boss.ok("POST", "/campaigns", brand_id=brand, name="Spring")["id"]
+    project = boss.ok("POST", "/projects", brand_id=brand, name="Launch", campaign_id=campaign)["id"]
     source, clip = uuid.uuid4(), uuid.uuid4()
     with tenant_session(boss.org_uuid) as s:
         s.add(SourceVideo(id=source, client_id=uuid.UUID(client_id), project_id=uuid.UUID(project), origin="upload"))
         s.flush()
         s.add(Clip(id=clip, client_id=uuid.UUID(client_id), project_id=uuid.UUID(project), source_id=source,
                    format="vertical", start_s=0, end_s=30))
-    return {"brand_id": brand, "project_id": project, "source_id": str(source), "clip_id": str(clip)}
+    return {"brand_id": brand, "campaign_id": campaign, "project_id": project, "source_id": str(source), "clip_id": str(clip)}
 
 
 def names(p):
@@ -160,6 +161,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "provider": "claude", "invitation_id": a.get("/invitations")["items"][0]["id"]}
     bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
               "/brands": {"name": "x"}, "/projects": {"brand_id": theirs["brand_id"], "name": "x"},
+              "/campaigns": {"brand_id": theirs["brand_id"], "name": "x"}, "/{campaign_id}": {"base_version": 1},
               "/{brand_id}": {"base_version": 1, "name": "x"}, "/versions": {"base_version": 0, "title": "x"},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
@@ -178,7 +180,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
             sent = {"content": b"x", "headers": {"Content-Type": "image/png"}} if inner.endswith("/logo") else {"json": body}
             r = b.c.request(method, url, **(sent if method in ("POST", "PATCH", "PUT") else {}))
             assert code(r) == (404, "not_found"), (method, url, r.text)
-    for path in ("projects", "sources", "clips", "jobs", "audit-events"):
+    for path in ("campaigns", "projects", "sources", "clips", "jobs", "audit-events"):
         assert b.c.get(f"/api/v1/orgs/{b.org}/{path}?client_id={c}").json()["items"] == []
     # Nothing changed, and B can't pull A's people or roles into its own workspace
     assert names(a) == ["Acme"] and len(a.get("/members")["items"]) == 2

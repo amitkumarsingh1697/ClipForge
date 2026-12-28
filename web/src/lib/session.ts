@@ -58,7 +58,7 @@ export function useMe(): User {
 }
 
 export type Permission =
-  | 'org.manage' | 'members.manage' | 'clients.create' | 'clients.manage' | 'brands.manage' | 'sources.create'
+  | 'org.manage' | 'members.manage' | 'clients.create' | 'clients.manage' | 'brands.manage' | 'sources.create' | 'campaigns.manage'
   | 'clips.edit' | 'review.internal' | 'audit.view' | 'billing.manage'
 
 /** The workspace in the address. `can` only tidies the screen: the server decides. */

@@ -22,6 +22,7 @@ source_modules =
     app.modules.clients
     app.modules.billing
     app.modules.brands
+    app.modules.campaigns
     app.modules.content
     app.modules.audit
     app.modules.credentials

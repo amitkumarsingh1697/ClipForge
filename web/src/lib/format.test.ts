@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ago, duration, initials, size } from './format'
+import { ago, dayOf, days, duration, endOfDay, initials, moment, size } from './format'
 
 test('durations', () => {
   expect([0, 9.6, 75, 3700].map(duration)).toEqual(['0:00', '0:10', '1:15', '1:01:40'])
@@ -15,4 +15,17 @@ test('how long ago', () => {
 })
 test('initials of any name', () => {
   expect(['Asha Rao', 'cher', '', 'अमित सिंह', '😀 x'].map(initials)).toEqual(['AR', 'C', '?', 'अस', '😀X'])
+})
+test('a day belongs to the time zone of the workspace, not of the browser', () => {
+  expect(endOfDay('2027-01-05', 'Asia/Kolkata')).toBe('2027-01-05T12:30:00.000Z')
+  expect(endOfDay('', 'Asia/Kolkata')).toBeNull()
+  expect(dayOf('2027-01-05T20:00:00Z', 'Asia/Kolkata')).toBe('2027-01-06')
+  // Clocks go forward in New York on 14 March 2027 and back on 7 November
+  expect(moment('2027-03-13', '18:00', 'America/New_York')).toBe('2027-03-13T23:00:00.000Z')
+  expect(moment('2027-03-14', '18:00', 'America/New_York')).toBe('2027-03-14T22:00:00.000Z')
+  expect(moment('2027-03-14', '00:30', 'America/New_York')).toBe('2027-03-14T05:30:00.000Z')
+  expect(moment('2027-11-07', '18:00', 'America/New_York')).toBe('2027-11-07T23:00:00.000Z')
+})
+test('from one day to another', () => {
+  expect([days('2027-03-01', '2027-03-31'), days('2027-03-01', null), days(null, '2027-03-31'), days(null, null)]).toEqual(['1 Mar 2027 to 31 Mar 2027', 'From 1 Mar 2027', 'Until 31 Mar 2027', null])
 })

@@ -19,6 +19,33 @@ export function date(iso: string, timeZone?: string): string {
   return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone }).format(new Date(iso))
 }
 
+/** The day of a moment in this time zone, as a date field wants it: 2027-03-01 */
+export const dayOf = (iso: string | null | undefined, timeZone: string) =>
+  iso ? new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : ''
+
+/** The moment when the clocks of this time zone show this day and time. */
+export function moment(day: string, time: string, timeZone: string): string {
+  const wanted = Date.parse(`${day}T${time}:00Z`)
+  const shown = (at: number) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(at).map((x) => [x.type, x.value]))
+    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`)
+  }
+  const first = wanted - (shown(wanted) - wanted)
+  return new Date(first - (shown(first) - wanted)).toISOString() // the second step is for the days when clocks change
+}
+
+/** Work that is due on a day is due at 18:00. */
+export const endOfDay = (day: string, timeZone: string) => (day ? moment(day, '18:00', timeZone) : null)
+
+/** Whole days, which belong to no time zone. */
+export function days(from: string | null, to: string | null): string | null {
+  const [a, b] = [from, to].map((d) => d && date(`${d}T12:00:00Z`, 'UTC'))
+  return a && b ? `${a} to ${b}` : a ? `From ${a}` : b ? `Until ${b}` : null
+}
+
+export const money = (minor: number, currency: string) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: minor % 100 ? 2 : 0 }).format(minor / 100)
+
 /** 75 -> 1:15, 3700 -> 1:01:40 */
 export function duration(seconds: number): string {
   const s = Math.round(seconds)
