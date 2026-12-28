@@ -350,6 +350,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/brands/{brand_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Preview
+         * @description A worker draws the current kit. Ask for the brand again until the preview is ready.
+         */
+        post: operations["request_preview_api_v1_orgs__org_id__brands__brand_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clients": {
         parameters: {
             query?: never;
@@ -854,6 +874,7 @@ export interface components {
             logo_url: string | null;
             /** Name */
             name: string;
+            preview: components["schemas"]["Preview"];
             /**
              * Updated At
              * Format: date-time
@@ -946,11 +967,15 @@ export interface components {
              * Format: uuid
              */
             client_id: string;
+            /** Cover Url */
+            cover_url: string | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Duration S */
+            duration_s: number;
             /** End S */
             end_s: number;
             /** Error */
@@ -965,6 +990,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            job: components["schemas"]["Work"] | null;
             /** Progress */
             progress: components["schemas"]["Step"][];
             /**
@@ -1512,6 +1538,19 @@ export interface components {
             /** Numbers */
             numbers: number[];
         };
+        /**
+         * Preview
+         * @description `none`: nobody asked for a picture of the current kit yet. `url` can still show the one before.
+         */
+        Preview: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "working" | "ready" | "failed";
+            /** Url */
+            url: string | null;
+        };
         /** ProjectOut */
         ProjectOut: {
             /**
@@ -1524,6 +1563,10 @@ export interface components {
              * Format: uuid
              */
             client_id: string;
+            /** Clips */
+            clips: number;
+            /** Clips Ready */
+            clips_ready: number;
             /**
              * Created At
              * Format: date-time
@@ -1546,6 +1589,8 @@ export interface components {
              * @enum {string}
              */
             stage: "brief" | "intake" | "production" | "internal_review" | "client_review" | "scheduled" | "published" | "archived";
+            /** Videos */
+            videos: number;
         };
         /** ProjectPage */
         ProjectPage: {
@@ -1696,6 +1741,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            job: components["schemas"]["Work"] | null;
             /** Progress */
             progress: components["schemas"]["Step"][];
             /**
@@ -1920,6 +1966,26 @@ export interface components {
              * @default
              */
             tone: string;
+        };
+        /**
+         * Work
+         * @description The newest job for it. With the id it can be stopped (POST /jobs/{id}/cancel) or tried again (/retry).
+         */
+        Work: {
+            /** Attempt */
+            attempt: number;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
         };
         /** WorkspaceItem */
         WorkspaceItem: {
@@ -2799,6 +2865,38 @@ export interface operations {
             };
         };
     };
+    request_preview_api_v1_orgs__org_id__brands__brand_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_clients_api_v1_orgs__org_id__clients_get: {
         parameters: {
             query?: {
@@ -3079,6 +3177,7 @@ export interface operations {
                 client_id?: string | null;
                 project_id?: string | null;
                 source_id?: string | null;
+                q?: string | null;
                 cursor?: string | null;
                 limit?: number;
                 render_status?: ("queued" | "rendering" | "ready" | "failed") | null;
@@ -3571,6 +3670,7 @@ export interface operations {
             query?: {
                 client_id?: string | null;
                 stage?: ("brief" | "intake" | "production" | "internal_review" | "client_review" | "scheduled" | "published" | "archived") | null;
+                q?: string | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -3812,6 +3912,7 @@ export interface operations {
             query?: {
                 client_id?: string | null;
                 project_id?: string | null;
+                q?: string | null;
                 cursor?: string | null;
                 limit?: number;
             };

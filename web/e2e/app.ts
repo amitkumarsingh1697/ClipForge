@@ -90,3 +90,12 @@ export async function accessible(page: Page, name: string) {
 export async function shot(page: Page, name: string) {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
 }
+
+/** The same page on a phone, and back. */
+export async function onPhone(page: Page, name: string) {
+  const before = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await accessible(page, `${name} on a phone`)
+  await shot(page, `${name}-phone`)
+  await page.setViewportSize(before)
+}

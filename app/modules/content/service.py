@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import PurePath
 from typing import Any
 
-from sqlalchemy import Select, select, update
+from sqlalchemy import Select, func, select, update
 
 from app import pipeline
 from app.config import get_settings
@@ -44,8 +44,10 @@ def _load(s: TenantSession, ctx: Context, model: type, row_id: uuid.UUID, name: 
     return row
 
 
-def _page(q: Select, model: type, limit: int, after: After, **filters: Any) -> Select:
+def _page(q: Select, model: type, limit: int, after: After, find: str | None = None, **filters: Any) -> Select:
     """The newest first."""
+    if find:
+        q = q.where(getattr(model, "name" if model is ContentProject else "title").icontains(find, autoescape=True))
     for column, value in filters.items():
         if value is not None:
             q = q.where(getattr(model, column) == value)
@@ -64,6 +66,22 @@ def projects(ctx: Context, limit: int, after: After, **filters: Any) -> list[Con
 def project(ctx: Context, project_id: uuid.UUID) -> ContentProject:
     with ctx.session() as s:
         return _load(s, ctx, ContentProject, project_id, "project")
+
+
+def counts(ctx: Context, project_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[int, int, int]]:
+    """(videos, clips, finished clips) of each project."""
+    with ctx.session() as s:
+        videos = dict(s.execute(select(SourceVideo.project_id, func.count()).where(
+            SourceVideo.project_id.in_(project_ids)).group_by(SourceVideo.project_id)).all())
+        clips = {p: (n, ready) for p, n, ready in s.execute(
+            select(Clip.project_id, func.count(), func.count().filter(Clip.render_status == "ready"))
+            .where(Clip.project_id.in_(project_ids)).group_by(Clip.project_id))}
+    return {p: (videos.get(p, 0), *clips.get(p, (0, 0))) for p in project_ids}
+
+
+def latest_jobs(ctx: Context, subject_ids: list[uuid.UUID]) -> dict[uuid.UUID, jobs.Job]:
+    with ctx.session() as s:
+        return jobs.latest(s, subject_ids)
 
 
 def _check_owner(s: TenantSession, member_id: uuid.UUID | None) -> None:
@@ -160,15 +178,15 @@ def expire_sources() -> int:
 # ---------------------------------------------------------------- clips
 def _clips(ctx: Context) -> Select:
     return (_visible(ctx, Clip).outerjoin(ClipVersion, ClipVersion.id == Clip.current_version_id)
-            .add_columns(ClipVersion.version))
+            .add_columns(ClipVersion))
 
 
-def clip_list(ctx: Context, limit: int, after: After, **filters: Any) -> list[tuple[Clip, int | None]]:
+def clip_list(ctx: Context, limit: int, after: After, **filters: Any) -> list[tuple[Clip, ClipVersion | None]]:
     with ctx.session() as s:
         return [tuple(r) for r in s.execute(_page(_clips(ctx), Clip, limit, after, **filters))]
 
 
-def clip(ctx: Context, clip_id: uuid.UUID) -> tuple[Clip, int | None]:
+def clip(ctx: Context, clip_id: uuid.UUID) -> tuple[Clip, ClipVersion | None]:
     with ctx.session() as s:
         row = s.execute(_clips(ctx).where(Clip.id == clip_id)).one_or_none()
     if row is None:
@@ -235,7 +253,7 @@ def _trim(row: Clip, source: SourceVideo, changes: dict, notes: dict) -> None:
     row.start_s, row.end_s = start, end
 
 
-def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> tuple[Clip, int | None]:
+def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> None:
     with ctx.session() as s:
         row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
         current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
@@ -247,10 +265,9 @@ def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> 
         if "title" in changes:
             row.title = changes["title"]
         only_texts = set(changes) <= {"title", "caption"} and row.render_status == "ready" and current is not None
-        number = None
         if only_texts:
             row.engine_meta = row.engine_meta | notes
-            number = _new_texts(s, ctx, row, current)
+            _new_texts(s, ctx, row, current)
         else:
             source = s.get(SourceVideo, row.source_id)
             if source.object_key is None:
@@ -266,7 +283,6 @@ def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> 
         row.updated_at = datetime.now(UTC)
         record(s, ctx, "clip.edited", "clip", row.id, client_id=row.client_id, base_version=base_version,
                fields=sorted(changes))
-        return row, number or (current.version if current else None)
 
 
 def content_hash(spec: dict, copy: dict, video_sha256: bytes) -> bytes:
@@ -275,7 +291,7 @@ def content_hash(spec: dict, copy: dict, video_sha256: bytes) -> bytes:
     return hashlib.sha256(text + b"\0" + video_sha256).digest()
 
 
-def _new_texts(s: TenantSession, ctx: Context, row: Clip, current: ClipVersion) -> int:
+def _new_texts(s: TenantSession, ctx: Context, row: Clip, current: ClipVersion) -> None:
     """The same video with other texts."""
     brand = s.scalar(select(Brand).join(ContentProject, ContentProject.brand_id == Brand.id)
                      .where(ContentProject.id == row.project_id))
@@ -289,7 +305,6 @@ def _new_texts(s: TenantSession, ctx: Context, row: Clip, current: ClipVersion) 
     s.add(new)
     s.flush()
     row.current_version_id = new.id
-    return new.version
 
 
 # ---------------------------------------------------------------- for the worker

@@ -112,7 +112,7 @@ def write_ass(words: list[Word], dst: Path, width: int = 1080, height: int = 192
               hook_scale: float = 1.0, watermark: str | None = None,
               labels: list[tuple[float, float, str]] | None = None, hook_look: str = "box",
               hook_highlight: str | None = None,
-              hook_colors: tuple[str, str] = ("#000000", "#FFFFFF")) -> Path | None:
+              hook_colors: tuple[str, str] = ("#000000", "#FFFFFF"), logo: bool = False) -> Path | None:
     """Short-form captions + optional hook title. Returns None if there is nothing to draw.
 
     Styles (what viral clip tools use):
@@ -134,6 +134,9 @@ def write_ass(words: list[Word], dst: Path, width: int = 1080, height: int = 192
     base = int(min(width, height) * (0.065 if style == "minimal" else 0.09))
     margin_v = int(height * (0.28 if vertical else 0.10))
     hook_size = int(min(width, height) * 0.08 * hook_scale)
+    hook_top = int(height * (0.12 if vertical else 0.06))
+    if logo and not vertical:  # the logo is in the top left corner (video_editor.render_clip); in 9:16 there is room
+        hook_top = int(height * 0.04) + min(width, height) // 9 + 40
     hl, kw = _bgr(highlight), _bgr(keyword_color)
     hook_text, hook_box = (_bgr(c) for c in hook_colors)
     keywords = {k.lower().strip(".,!?") for k in (keywords or set())}
@@ -149,8 +152,8 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Cap,{font},{base},&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,7,3,2,60,60,{margin_v},1
 Style: Min,{font},{base},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,3,14,0,2,80,80,{margin_v},1
 Style: Mark,{font},{int(min(width, height) * 0.036)},&H50FFFFFF,&H50FFFFFF,&H90000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,9,40,40,{int(height * 0.04)},1
-Style: Tag,{font},{int(min(width, height) * 0.06)},&H00000000,&H00000000,&H0000E6FF,&H0000E6FF,-1,0,0,0,100,100,0,0,3,16,0,8,70,70,{int(height * (0.12 if vertical else 0.06))},1
-Style: Hook,{font},{hook_size},{hook_text},{hook_text},{hook_box},{hook_box},-1,0,0,0,100,100,0,0,3,22,0,8,70,70,{int(height * (0.12 if vertical else 0.06))},1
+Style: Tag,{font},{int(min(width, height) * 0.06)},&H00000000,&H00000000,&H0000E6FF,&H0000E6FF,-1,0,0,0,100,100,0,0,3,16,0,8,70,70,{hook_top},1
+Style: Hook,{font},{hook_size},{hook_text},{hook_text},{hook_box},{hook_box},-1,0,0,0,100,100,0,0,3,22,0,8,70,70,{hook_top},1
 Style: Thumb,{font},{int(hook_size * 1.15)},&H00FFFFFF,&H00FFFFFF,&H00000000,&HA0000000,-1,0,0,0,100,100,0,0,1,{max(6, int(hook_size * 0.12))},{max(3, int(hook_size * 0.06))},8,60,60,{int(height * (0.10 if vertical else 0.06))},1
 
 [Events]

@@ -1,0 +1,165 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useState, type FormEvent } from 'react'
+import { api, get, type Schemas } from '@/api/client'
+import { brandsQuery, CAPTIONS, contentChanged, FORMATS, MANUAL_STAGES, projectQuery, STAGES, type Format, type Options, type Project } from '@/lib/content'
+import { clientsQuery } from '@/lib/data'
+import { queryClient } from '@/lib/query'
+import { useWorkspace } from '@/lib/session'
+import { Button } from '@/ui/Button'
+import { Dialog } from '@/ui/Dialog'
+import { Checkbox, fieldError, FormError, Select, TextField } from '@/ui/Field'
+import { toast } from '@/ui/toast'
+
+type Switch = 'captions' | 'hook' | 'cover_intro' | 'tease' | 'replay' | 'jump_cuts' | 'zoom' | 'beat' | 'progress_bar'
+const SWITCHES: Record<Switch, string> = {
+  captions: 'Captions',
+  hook: 'Hook text at the start',
+  cover_intro: 'Cover as the first frames',
+  tease: 'Start with a glimpse of the best moment',
+  replay: 'End with a slow replay',
+  jump_cuts: 'Cut out silent gaps',
+  zoom: 'Zoom in on strong moments',
+  beat: 'Background beat',
+  progress_bar: 'Progress bar',
+}
+
+/** Only what was changed is sent. Everything else stays the engine's or the brand's choice. */
+function readOptions(form: FormData): Options {
+  const text = (name: string) => String(form.get(name) ?? '')
+  const out: Options = {}
+  if (text('clips')) out.clips = Number(text('clips'))
+  if (text('clip_seconds')) out.clip_seconds = Number(text('clip_seconds'))
+  if (text('caption_style')) out.caption_style = text('caption_style') as Options['caption_style']
+  const formats = form.getAll('format') as Format[]
+  if (formats.length) out.formats = formats
+  for (const key of Object.keys(SWITCHES) as Switch[]) if (text(key)) out[key] = text(key) === 'on'
+  return out
+}
+
+function OptionFields({ options }: { options: Options }) {
+  return (
+    <div className="grid gap-5">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <TextField label="Clips per video" name="clips" type="number" min={1} max={10} defaultValue={options.clips ?? ''} placeholder="Automatic" hint="1 to 10" />
+        <TextField label="Seconds per clip" name="clip_seconds" type="number" min={15} max={300} defaultValue={options.clip_seconds ?? ''} placeholder="Automatic" hint="15 to 300" />
+      </div>
+      <details className="group rounded-control border border-line">
+        <summary className="px-4 py-2.5 font-medium">Shapes and effects</summary>
+        <div className="grid gap-5 border-t border-line p-4">
+          <fieldset>
+            <legend className="mb-2.5 font-medium">Shapes</legend>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {(Object.keys(FORMATS) as Format[]).map((f) => (
+                <Checkbox key={f} name="format" value={f} defaultChecked={options.formats?.includes(f)} label={FORMATS[f]} />
+              ))}
+            </div>
+            <p className="mt-2 text-sm text-text-3">Choose none to use the shapes of the brand.</p>
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label="Look of the captions" name="caption_style" defaultValue={options.caption_style ?? ''}>
+              <option value="">As in the brand</option>
+              {Object.entries(CAPTIONS).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </Select>
+            {(Object.keys(SWITCHES) as Switch[]).map((key) => (
+              <Select key={key} label={SWITCHES[key]} name={key} defaultValue={options[key] == null ? '' : options[key] ? 'on' : 'off'}>
+                <option value="">Automatic</option>
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </Select>
+            ))}
+          </div>
+        </div>
+      </details>
+    </div>
+  )
+}
+
+const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-CA') : '')
+
+/** Creates a project, or changes `project`. */
+export function ProjectForm({ project, clientId, onClose }: { project?: Project; clientId?: string; onClose: () => void }) {
+  const { id, slug } = useWorkspace()
+  const navigate = useNavigate()
+  const clients = useQuery(clientsQuery(id)).data ?? []
+  const [chosen, setChosen] = useState(clientId ?? project?.client_id ?? '')
+  const client = chosen || clients[0]?.id || ''
+  const brands = useQuery({ ...brandsQuery(id, client), enabled: !!client && !project })
+  const save = useMutation({
+    mutationFn: (form: FormData) => {
+      const due = String(form.get('due') ?? '')
+      const same = {
+        name: String(form.get('name')),
+        stage: (form.get('stage') ?? 'production') as Schemas['NewProject']['stage'],
+        due_at: due ? new Date(`${due}T18:00`).toISOString() : null,
+        options: readOptions(form),
+      }
+      if (!project) return get(api.POST('/api/v1/orgs/{org_id}/projects', { params: { path: { org_id: id } }, body: { ...same, brand_id: String(form.get('brand')) } }))
+      const { stage, ...rest } = same
+      return get(api.PATCH('/api/v1/orgs/{org_id}/projects/{project_id}', {
+        params: { path: { org_id: id, project_id: project.id } }, body: form.has('stage') ? { ...rest, stage } : rest,
+      }))
+    },
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(projectQuery(id, saved.id).queryKey, saved)
+      void contentChanged(id)
+      if (project) toast.ok('Project saved.')
+      else await navigate({ to: '/w/$slug/projects/$projectId', params: { slug, projectId: saved.id } })
+      onClose()
+    },
+  })
+  const noBrand = !project && !!client && brands.data?.length === 0
+  return (
+    <Dialog wide title={project ? 'Edit project' : 'New project'} onClose={onClose}>
+      <form
+        className="grid gap-5"
+        onSubmit={(e: FormEvent<HTMLFormElement>) => {
+          e.preventDefault()
+          save.mutate(new FormData(e.currentTarget))
+        }}
+      >
+        {!project && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Select label="Client" value={client} onChange={(e) => setChosen(e.target.value)} required>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+            <Select label="Brand" name="brand" key={client} required disabled={!brands.data?.length}>
+              {brands.data?.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {noBrand && (
+          <p className="rounded-control border border-warning/40 bg-warning/6 px-4 py-3">
+            This client has no brand yet.{' '}
+            <Link to="/w/$slug/clients/$clientId/brands" params={{ slug, clientId: client }} onClick={onClose} className="font-medium text-accent-text underline">
+              Create one first
+            </Link>
+          </p>
+        )}
+        <TextField label="Project name" name="name" defaultValue={project?.name} required maxLength={80} error={fieldError(save.error, 'name')} />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField label="Due" name="due" type="date" defaultValue={day(project?.due_at)} optional />
+          {(!project || (MANUAL_STAGES as readonly string[]).includes(project.stage)) && (
+            <Select label="Stage" name="stage" defaultValue={project?.stage ?? 'production'}>
+              {MANUAL_STAGES.map((s) => (
+                <option key={s} value={s}>{STAGES[s]}</option>
+              ))}
+            </Select>
+          )}
+        </div>
+        <OptionFields options={project?.options ?? {}} />
+        {project && <p className="text-sm text-text-3">These choices count for videos that you add from now on.</p>}
+        <FormError error={save.error} shown={['name']} />
+        <Button type="submit" look="primary" busy={save.isPending} disabled={!project && !brands.data?.length}>
+          {project ? 'Save project' : 'Create project'}
+        </Button>
+      </form>
+    </Dialog>
+  )
+}

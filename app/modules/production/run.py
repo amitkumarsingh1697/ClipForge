@@ -51,23 +51,38 @@ class Refused(Exception):
         self.code, self.message = code, message
 
 
+def _fetch_logo(brand: Brand, prefs: dict, folder: Path) -> None:
+    if brand.logo_key:
+        prefs["brand"]["logo"] = folder / "logo.png"
+        storage.fetch(brand.logo_key, prefs["brand"]["logo"])
+
+
 def _preferences(org_id: uuid.UUID, brand: Brand, folder: Path) -> dict:
     """The brand's look and voice, and the workspace's AI provider with its key, in the engine's names."""
     out = brands.preferences(brand)
-    if brand.logo_key:
-        out["brand"]["logo"] = folder / "logo.png"
-        storage.fetch(brand.logo_key, out["brand"]["logo"])
+    _fetch_logo(brand, out, folder)
     with tenant_session(org_id) as s:
         return out | ai.preferences(s)
 
 
-def _context(lease: jobs.Lease, row: SourceVideo | Clip, brand: Brand, folder: Path, next_steps: list
-             ) -> context.EngineContext:
+def _settings(folder: Path):
     settings = get_settings().model_copy(update={
         "data_dir": folder, "db_path": None, "telegram_bot_token": "", "telegram_owner_chat_id": 0,
         "instagram_access_token": "", "instagram_user_id": "", "youtube_client_secrets": None, "most_replayed": False})
     settings.ensure_dirs()
-    return context.EngineContext(settings, HostedJobStore(row.org_id, row.client_id, row.project_id, lease),
+    return settings
+
+
+def _look(brand: Brand, folder: Path) -> context.EngineContext:
+    """For drawing only: no job to report to, and no AI."""
+    prefs = brands.preferences(brand)
+    _fetch_logo(brand, prefs, folder)
+    return context.EngineContext(_settings(folder), None, prefs, None)
+
+
+def _context(lease: jobs.Lease, row: SourceVideo | Clip, brand: Brand, folder: Path, next_steps: list
+             ) -> context.EngineContext:
+    return context.EngineContext(_settings(folder), HostedJobStore(row.org_id, row.client_id, row.project_id, lease),
                                  _preferences(row.org_id, brand, folder), lambda task, job_id: next_steps.append((task, job_id)))
 
 
@@ -166,6 +181,26 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
             storage.delete(key(n, name))
 
 
+# ---------------------------------------------------------------- a picture of a brand kit
+def preview(lease: jobs.Lease, brand_id: uuid.UUID, folder: Path) -> None:
+    with tenant_session(lease.org_id) as s:
+        brand = s.get(Brand, brand_id)
+        if brand is None:
+            raise Refused("not_found", "This was deleted in the meantime.")
+        if brand.preview_version == brand.kit_version:
+            jobs.succeed(s, lease)
+            return
+    ctx = _look(brand, folder)
+    with context.use(ctx):
+        out = pipeline.brand_preview(folder / "preview.jpg", (brand.kit.get("formats") or ["vertical"])[0],
+                                     brand.kit.get("caption_style"))
+    key = storage.new_key(lease.org_id, brand.client_id, "preview", ".jpg")
+    storage.put(key, out, "image/jpeg")
+    with tenant_session(lease.org_id) as s:
+        jobs.succeed(s, lease)
+        s.execute(update(Brand).where(Brand.id == brand_id).values(preview_key=key, preview_version=brand.kit_version))
+
+
 # ---------------------------------------------------------------- the process
 def _die_with_the_worker() -> None:
     """If the worker is killed, stop too, with everything started from here."""
@@ -190,7 +225,7 @@ def main(org_id: str, job_id: str, token: str) -> int:
         with tenant_session(lease.org_id) as s:
             lease.check(s)
             job = s.get(Job, lease.job_id)
-        {"ingest": ingest, "render": render}[job.kind](lease, job.subject_id, folder)
+        {"ingest": ingest, "render": render, "preview": preview}[job.kind](lease, job.subject_id, folder)
         return FINISHED
     except Refused as e:
         jobs.fail(lease, e.code, e.message)

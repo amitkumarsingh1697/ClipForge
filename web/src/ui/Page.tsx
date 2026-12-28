@@ -30,6 +30,15 @@ export function Page({ title, about, actions, above, children, wide }: {
   )
 }
 
+/** A path back: where this page belongs. */
+export function Trail({ children }: { children: ReactNode }) {
+  return (
+    <nav aria-label="Breadcrumb" className="mb-3 flex min-h-8 flex-wrap items-center gap-x-1.5 text-text-2 [&_a:hover]:text-text [&_a:hover]:underline">
+      {children}
+    </nav>
+  )
+}
+
 export function Panel({ title, action, children, className, flush }: {
   title?: ReactNode
   action?: ReactNode

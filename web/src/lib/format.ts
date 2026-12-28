@@ -9,6 +9,8 @@ export function ago(iso: string, now = Date.now()): string {
   return 'just now'
 }
 
+export const isPast = (iso: string) => new Date(iso).getTime() < Date.now()
+
 export function dateTime(iso: string, timeZone?: string): string {
   return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))
 }

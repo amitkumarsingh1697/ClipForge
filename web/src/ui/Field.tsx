@@ -11,7 +11,7 @@ type Common = { label: string; hint?: ReactNode; error?: string; optional?: bool
 
 function Frame({ id, label, hint, error, optional, children }: Common & { id: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid content-start gap-1.5">
       <label htmlFor={id} className="font-medium">
         {label} {optional && <span className="font-normal text-text-3">(optional)</span>}
       </label>

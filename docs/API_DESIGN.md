@@ -21,9 +21,9 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 | Workspaces | `GET, POST /orgs` · `GET, PATCH` workspace · `GET /audit-events` · `GET /usage` | 2 |
 | Team | `GET, PATCH, DELETE /members` · `GET, POST, DELETE /invitations` · `POST /invitations/accept` · `GET, POST, PATCH /roles` | 2 |
 | Clients | `GET, POST /clients` · `GET, PATCH /clients/{id}` · `GET, PUT /clients/{id}/team` · `GET /clients/{id}/overview` | 2 |
-| Brands | `GET, POST /clients/{id}/brands` · `GET, PATCH /brands/{id}` · `PUT, DELETE /brands/{id}/logo` (PNG) | 2 |
+| Brands | `GET, POST /clients/{id}/brands` · `GET, PATCH /brands/{id}` · `PUT, DELETE /brands/{id}/logo` (PNG) · `POST /brands/{id}/preview` (a worker renders the look; ask for the brand again until `preview.status` is `ready`) | 2 |
 | Uploads | `POST /uploads` (multipart start) · `GET /uploads/{id}` (which parts arrived) · `POST /uploads/{id}/parts` · `POST /uploads/{id}/complete` · `DELETE /uploads/{id}` | 2 |
-| Projects, sources | `GET, POST /projects` · `GET, PATCH /projects/{id}` · `GET, POST /sources` (from a finished upload) · `GET, DELETE /sources/{id}` · trying again: `POST /jobs/{id}/retry` | 2 |
+| Projects, sources | `GET, POST /projects` · `GET, PATCH /projects/{id}` · `GET, POST /sources` (from a finished upload) · `GET, DELETE /sources/{id}` · trying again: `POST /jobs/{id}/retry`. Lists of projects, sources and clips take `q` (part of the name); sources and clips carry `progress` and their newest `job` | 2 |
 | Clips | `GET /clips` · `GET, DELETE /clips/{id}` · `POST /clips/{id}/versions` · `GET /clips/{id}/versions` · `GET /clips/{id}/media` (signed URL) | 2 |
 | AI | `GET /ai/providers` · `PUT, DELETE /ai/providers/{id}/key` · `GET /ai/providers/{id}/models` · `GET, PUT /ai/choice` | 2 |
 | Jobs | `GET /jobs` · `POST /jobs/{id}/cancel` · `POST /jobs/{id}/retry` · `GET /events` | 2 |

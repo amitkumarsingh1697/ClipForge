@@ -15,6 +15,8 @@ from app.core.tenancy import TenantSession
 from app.modules.audit.service import record
 from app.modules.brands.models import Brand
 from app.modules.clients import service as clients
+from app.modules.production import jobs
+from app.modules.production.models import Job
 
 MAX_LOGO = 2 * storage.MB
 NAME_TAKEN = ApiError(409, "name_taken", "This client already has a brand with this name.", fields={"name": "taken"})
@@ -107,6 +109,29 @@ def _save_logo(ctx: Context, brand_id: uuid.UUID, key: str | None) -> Brand:
         brand.logo_key = key  # the database notes the old file in unused_files
         record(s, ctx, "brand.logo_changed" if key else "brand.logo_removed", "brand", brand.id,
                client_id=brand.client_id)
+        return brand
+
+
+# ---------------------------------------------------------------- what it looks like
+def preview_jobs(ctx: Context, found: list[Brand]) -> dict[uuid.UUID, Job]:
+    waiting = [b.id for b in found if b.preview_version != b.kit_version]
+    if not waiting:
+        return {}
+    with ctx.session() as s:
+        return jobs.latest(s, waiting)
+
+
+def request_preview(ctx: Context, brand_id: uuid.UUID) -> Brand:
+    """Have the current kit drawn. Asking again while that is under way changes nothing."""
+    with ctx.session() as s:
+        brand = load(s, ctx, brand_id, lock=True)
+        # A job that is already running may have read the kit before the last change, so the next version gets its own
+        if brand.preview_version != brand.kit_version:
+            key = f"preview:{brand.id}:{brand.kit_version}"
+            last = jobs.latest(s, [brand.id]).get(brand.id)
+            if last and last.idempotency_key == key and last.status in ("failed", "cancelled"):
+                key += f":{uuid.uuid4()}"
+            jobs.enqueue(s, "preview", brand.client_id, brand.id, key=key)
         return brand
 
 

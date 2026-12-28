@@ -25,6 +25,27 @@ export const clientsQuery = (id: string) =>
     },
   })
 
+/** Also finds an archived client, which the list leaves out. */
+export const clientQuery = (id: string, client_id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'client', client_id],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/clients/{client_id}', { params: { path: { org_id: id, client_id } } })),
+  })
+
+export const archivedQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'clients', 'archived'],
+    queryFn: async () =>
+      (await get(api.GET('/api/v1/orgs/{org_id}/clients', { params: { path: { org_id: id }, query: { limit: 100, status: 'archived' } } }))).items,
+  })
+
+export const teamQuery = (id: string, client_id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'client', client_id, 'team'],
+    queryFn: async () =>
+      (await get(api.GET('/api/v1/orgs/{org_id}/clients/{client_id}/team', { params: { path: { org_id: id, client_id } } }))).member_ids,
+  })
+
 export const rolesQuery = (id: string) =>
   queryOptions({
     queryKey: ['org', id, 'roles'],

@@ -4,7 +4,7 @@ import { Button, IconButton } from './Button'
 import { cx } from './cx'
 import { FormError } from './Field'
 
-type Props = { title: string; onClose: () => void; children: ReactNode; side?: boolean; wide?: boolean }
+type Props = { title: string; onClose: () => void; children: ReactNode; side?: boolean; wide?: boolean | 'xl' }
 
 /**
  * The browser's own modal dialog: focus stays inside, Escape closes it, and focus goes back to where it was.
@@ -40,7 +40,7 @@ export function Dialog({ title, onClose, children, side, wide }: Props) {
         'overflow-hidden border border-line bg-surface-1 text-text shadow-float',
         side
           ? 'animate-drawer m-0 ml-auto h-dvh max-h-none w-full max-w-xl border-y-0 border-r-0'
-          : cx('animate-dialog m-auto w-[calc(100%-2rem)] rounded-panel', wide ? 'max-w-2xl' : 'max-w-md'),
+          : cx('animate-dialog m-auto w-[calc(100%-2rem)] rounded-panel', wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-2xl' : 'max-w-md'),
       )}
     >
       <div className={cx('flex flex-col', side ? 'h-full' : 'max-h-[85dvh]')}>

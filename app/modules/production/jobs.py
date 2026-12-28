@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -77,6 +78,13 @@ def unfinished(s: TenantSession, *subjects) -> bool:
                                                 for x in subjects)))))
 
 
+def latest(s: TenantSession, subject_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Job]:
+    """The newest job of each of these."""
+    q = (select(Job).where(Job.subject_id.in_(list(subject_ids))).distinct(Job.subject_id)
+         .order_by(Job.subject_id, Job.created_at.desc()))
+    return {j.subject_id: j for j in s.scalars(q)}
+
+
 def days_ago(days: int):
     return func.now() - timedelta(days=days)
 
@@ -94,6 +102,8 @@ def remove_unused_files() -> int:
 
 
 def _mark_subject(s: TenantSession, job: Job, status: str, error: str | None) -> None:
+    if job.kind == "preview":  # a brand has no status: the job itself says how it went
+        return
     values = {"engine_status": status, "error": error, "updated_at": func.clock_timestamp()}
     if job.kind == "ingest":
         model, values["status"] = SourceVideo, {"queued": "pending"}.get(status, status)
@@ -183,7 +193,7 @@ def _load(s: TenantSession, ctx: Context, job_id: uuid.UUID) -> Job:
 
 
 def listing(ctx: Context, limit: int, client_id: uuid.UUID | None, status: str | None) -> list[Job]:
-    q = select(Job).where(Job.client_id.in_(clients.visible_ids(ctx))).order_by(Job.created_at.desc(), Job.id)
+    q = select(Job).where(Job.kind != "preview", Job.client_id.in_(clients.visible_ids(ctx))).order_by(Job.created_at.desc(), Job.id)
     if client_id:
         q = q.where(Job.client_id == client_id)
     if status:

@@ -683,7 +683,8 @@ def render_clip(job_id: str) -> Path | None:
                                     keywords=set(md.get("keywords") or []),
                                     watermark=(rs.get("watermark") or "").strip() or None, labels=labels,
                                     highlight=brand["highlight"], keyword_color=brand["keyword"],
-                                    hook_colors=(brand["hook_text"], brand["hook_background"]))
+                                    hook_colors=(brand["hook_text"], brand["hook_background"]),
+                                    logo=bool(brand["logo"]))
         plan_bits = []
         if payoff is not None:
             plan_bits.append(f"payoff at {payoff:.1f} s ({payoff_src})")
@@ -760,6 +761,42 @@ def render_clip(job_id: str) -> Path | None:
     except Exception as e:
         _notify(f"❌ Clip {job_id} failed to render: {_fail(job_id, 'render', e)}")
         return None
+
+
+PREVIEW_WORDS = "This is how your captions look".split()
+
+
+def brand_preview(dst: Path, fmt: str = "vertical", style: str | None = None) -> Path:
+    """A picture of the brand's look, taken out of a real 3-second render, so it can't differ from the clips."""
+    import cv2
+    import numpy as np
+
+    s, rs = get_settings(), runtime_settings.load()
+    brand = runtime_settings.brand(rs)
+    out_w, out_h = video_editor.format_size(fmt)
+    style = style or s.caption_style
+    if not video_editor.can_burn_captions():
+        raise RuntimeError("ffmpeg was built without libass")
+    # A quiet studio background: any other picture would compete with the brand's colours
+    y, x = np.mgrid[0:out_h, 0:out_w]
+    light = np.exp(-(((x / out_w - 0.5) / 0.55) ** 2 + ((y / out_h - 0.38) / 0.42) ** 2))
+    still, base = s.temp_dir / f"{dst.stem}_bg.png", s.temp_dir / f"{dst.stem}_bg.mp4"
+    cv2.imwrite(str(still), (np.array([62, 52, 48]) + light[..., None] * np.array([92, 80, 76])).astype("uint8"))
+    video_editor.run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-i", still, "-t", "3", "-r", "30", "-c:v", "libx264",
+                      "-preset", "ultrafast", "-pix_fmt", "yuv420p", base])
+    words = [transcriber.Word(0.45 * i, 0.45 * i + 0.42, w) for i, w in enumerate(PREVIEW_WORDS)]
+    ass = transcriber.write_ass(words, s.temp_dir / f"{dst.stem}.ass", out_w, out_h, s.caption_words_per_line,
+                                s.caption_font, style=style, hook="Your hook goes here", hook_seconds=3,
+                                keywords={"captions"}, watermark=(rs.get("watermark") or "").strip() or None,
+                                highlight=brand["highlight"], keyword_color=brand["keyword"],
+                                hook_colors=(brand["hook_text"], brand["hook_background"]),
+                                logo=bool(brand["logo"]))
+    clip = video_editor.render_clip(base, s.temp_dir / f"{dst.stem}.mp4", 0, 3, ass_file=ass, out_w=out_w, out_h=out_h,
+                                    crop_x=0, progress_bar=s.progress_bar, bar_color=brand["highlight"].lstrip("#"),
+                                    logo=brand["logo"])
+    # In the second group of words, while a word in the highlight colour is next to the green keyword
+    video_editor.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.55", "-i", clip, "-frames:v", "1", "-q:v", "3", dst])
+    return dst
 
 
 def _merge_spans(spans: list) -> list:

@@ -75,7 +75,7 @@ def stored(storage):
 
 
 def pixel(video, x, y, at=5):
-    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", str(video), "-frames:v", "1", "-vf",
+    out = subprocess.run(["ffmpeg", "-v", "error", *(["-ss", str(at)] if at else []), "-i", str(video), "-frames:v", "1", "-vf",
                           f"crop=8:8:{x}:{y},scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True, check=True).stdout
     return tuple(out)
@@ -277,3 +277,62 @@ def test_the_worker_gets_the_chosen_model_and_the_brands_voice(boss, monkeypatch
     assert "Tone: calm" in asked[0] and "Never use these words: cheap" in asked[0]
     boss.ok("DELETE", "/ai/providers/claude/key")
     assert boss.get("/ai/choice") == {"provider": None, "model": None}
+
+
+def test_a_brands_preview_is_a_real_render(boss, hire, storage, tmp_path):
+    b = brand(boss, kit={"formats": ["square"], "colors": {"highlight": "#FF0000", "hook_background": "#0000FF"}})
+    path = f"/brands/{b['id']}"
+    assert b["preview"] == {"status": "none", "url": None}
+    logo(boss, b["id"], png((0, 200, 0)))
+    for _ in range(2):  # asking twice is one job
+        assert boss.ok("POST", f"{path}/preview")["preview"]["status"] == "working"
+    assert boss.get("/jobs")["items"] == []  # people see their videos there
+    assert work() == 1
+    shown = boss.get(path)["preview"]
+    assert shown["status"] == "ready"
+    picture = tmp_path / "preview.jpg"
+    picture.write_bytes(httpx.get(shown["url"]).content)
+    assert near(pixel(picture, 10, 1080 - 12, at=0), (255, 0, 0))  # progress bar
+    assert near(pixel(picture, 100, int(1080 * 0.04) + 40, at=0), (0, 200, 0))  # logo
+    blue = subprocess.run(["ffmpeg", "-v", "error", "-i", str(picture), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                          capture_output=True, check=True).stdout
+    hook = [i // 3 // 1080 for i in range(0, len(blue), 300) if near(blue[i:i + 3], (0, 0, 255))]
+    assert len(hook) > 100 and min(hook) > int(1080 * 0.04) + 108  # the box of the hook, below the logo
+
+    # A change makes it old, the next one replaces it, and the file of the old one goes
+    before = stored(storage)
+    changed = boss.ok("PATCH", path, base_version=2, kit={"caption_style": "minimal"})
+    assert changed["preview"]["status"] == "none" and changed["preview"]["url"]
+    boss.ok("POST", f"{path}/preview")
+    assert work() == 1
+    jobs.remove_unused_files()
+    assert len(stored(storage)) == len(before)
+    assert boss.ok("POST", f"{path}/preview")["preview"]["status"] == "ready" and work() == 0
+    assert hire(boss, "eva", "editor")("POST", f"{path}/preview").status_code == 404  # not their client
+
+
+def test_a_preview_that_failed_can_be_asked_for_again(boss, monkeypatch):
+    b = brand(boss)
+    path = f"/brands/{b['id']}"
+    boss.ok("POST", f"{path}/preview")
+    lease = jobs.claim("test")
+    jobs.fail(lease, "failed", "No luck.")
+    assert boss.get(path)["preview"]["status"] == "failed"
+    assert boss.ok("POST", f"{path}/preview")["preview"]["status"] == "working"
+    assert work() == 1 and boss.get(path)["preview"]["status"] == "ready"
+
+
+def test_lists_say_what_is_in_them(boss, storage, sample_video):
+    b = brand(boss, kit={"formats": ["square"]})
+    p = project(boss, b["id"], options=FAST)
+    src = boss.ok("POST", "/sources", project_id=p, title="Talk 100%", upload_id=uploaded(boss, sample_video.read_bytes()))
+    assert src["job"]["status"] == "queued"
+    counts = lambda: [boss.get("/projects")["items"][0][k] for k in ("videos", "clips", "clips_ready")]  # noqa: E731
+    assert counts() == [1, 0, 0]
+    assert work() == 2 and counts() == [1, 1, 1]
+    [c] = boss.get("/clips")["items"]
+    assert c["job"]["status"] == "succeeded" and c["duration_s"] > 10
+    assert httpx.get(c["cover_url"]).content[:2] == b"\xff\xd8"
+    found = lambda where, q: len(boss.get(f"/{where}?q={q}")["items"])  # noqa: E731
+    assert [found("sources", q) for q in ("talk", "100%25", "%25%25", "_")] == [1, 1, 0, 0]
+    assert found("clips", c["title"][:4]) == 1 and found("projects", "laun") == 1 and found("projects", "zzz") == 0

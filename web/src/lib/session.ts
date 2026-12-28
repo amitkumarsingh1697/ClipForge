@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { api, ApiFailure, get, setCsrf, type Schemas } from '@/api/client'
 import { queryClient } from './query'
+import { stopUploads } from './uploads'
 
 export type User = Schemas['UserOut']
 export type Workspace = Schemas['WorkspaceOut']
@@ -46,6 +47,7 @@ export function signedIn(answer: Schemas['SignedIn']) {
 }
 
 export function signedOut() {
+  stopUploads()
   setCsrf('')
   queryClient.clear()
   queryClient.setQueryData(meQuery.queryKey, null)
