@@ -30,23 +30,28 @@ def alembic_config(url: str) -> Config:
 
 @pytest.fixture(scope="session")
 def database():
-    """owner: who ran the migrations. app: the restricted login the application uses."""
+    """migrator: owns the tables and is no superuser, like on a managed database. app: the restricted login the
+    application uses. owner: a superuser, so that tests can look at and prepare every workspace's rows."""
     name = f"cf_{uuid.uuid4().hex[:12]}"
     admin = create_engine(URL, isolation_level="AUTOCOMMIT")
     base = make_url(URL)
     owner_url = base.set(database=name).render_as_string(hide_password=False)
+    migrator = f"{name}_owner"
+    migrator_url = base.set(database=name, username=migrator, password="app").render_as_string(hide_password=False)
     app_url = base.set(database=name, username=name, password="app").render_as_string(hide_password=False)
     with admin.connect() as c:
-        c.execute(text(f"CREATE DATABASE {name}"))
+        c.execute(text(f"CREATE ROLE {migrator} LOGIN CREATEROLE PASSWORD 'app'"))
+        c.execute(text(f"CREATE DATABASE {name} OWNER {migrator}"))
     try:
-        command.upgrade(alembic_config(owner_url), "head")
+        command.upgrade(alembic_config(migrator_url), "head")
         with admin.connect() as c:
             c.execute(text(f"CREATE ROLE {name} LOGIN PASSWORD 'app' IN ROLE clipforge_app"))
-        yield SimpleNamespace(owner=owner_url, app=app_url)
+        yield SimpleNamespace(owner=owner_url, migrator=migrator_url, app=app_url)
     finally:
         with admin.connect() as c:
             c.execute(text(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
             c.execute(text(f"DROP ROLE IF EXISTS {name}"))
+            c.execute(text(f"DROP ROLE IF EXISTS {migrator}"))
         admin.dispose()
 
 
@@ -62,7 +67,7 @@ def db(database, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", database.app)
     get_settings.cache_clear()
     get_engine.cache_clear()
-    yield SimpleNamespace(owner=owner, app=get_engine())
+    yield SimpleNamespace(owner=owner, migrator=database.migrator, app=get_engine())
     get_engine().dispose()
     get_engine.cache_clear()
     owner.dispose()
