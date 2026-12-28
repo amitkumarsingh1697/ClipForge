@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app import pipeline
 from app.config import get_settings
-from app.services import ingest, learning, moments, music, video_editor
+from app.services import ingest, learning, moments, music, telegram_bot, video_editor
 from app.services import social_publisher as sp
 from app.utils import auth_helpers, runtime_settings
 from app.utils.job_store import JobStore, get_store
@@ -220,3 +220,18 @@ def test_meta_calls_use_the_current_version(tmp_path):
         return httpx.Response(200, json={"video_id": "V1", "success": True, "status": {"video_status": "ready"}})
     sp.upload_facebook(video, "d", client=http(handler), poll_s=0)
     assert paths and all("/v26.0/" in p for p in paths)
+
+
+# ---------------------------------------------------------------- the bot stayed off after a short network drop at startup
+def test_the_bot_survives_a_network_drop_at_startup(monkeypatch):
+    calls = []
+
+    def api(method, **_):
+        calls.append(method)
+        if len(calls) == 1:
+            raise httpx.ConnectError("connection reset")
+        return []
+    monkeypatch.setattr(telegram_bot, "_api", api)
+    monkeypatch.setattr(telegram_bot.time, "sleep", lambda s: None)
+    telegram_bot.poll_forever(None, None, None, stop=lambda: len(calls) >= 4)
+    assert calls == ["deleteWebhook", "deleteWebhook", "getUpdates", "getUpdates"]

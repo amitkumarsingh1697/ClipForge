@@ -73,6 +73,18 @@ def client(boss, name, **more):
     return boss.ok("POST", "/clients", name=name, **more)["id"]
 
 
+def queue_job(boss, client_id):
+    """A job as an uploaded video leaves it. Returns its id."""
+    from app.core.tenancy import tenant_session
+    from app.modules.production import jobs
+    from app.modules.production.models import Job
+
+    subject = uuid.uuid4()
+    with tenant_session(boss.org_uuid) as s:
+        jobs.enqueue(s, "ingest", uuid.UUID(client_id), subject)
+        return str(s.query(Job.id).filter(Job.subject_id == subject).scalar())
+
+
 def names(p):
     return [c["name"] for c in p.get("/clients")["items"]]
 
@@ -128,7 +140,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     ed = hire(a, "ed", "editor", [c])
     a.ok("POST", "/invitations", email="new@example.com", role_id=a.roles["editor"])
     upload = a.ok("POST", "/uploads", client_id=c, name="v.mp4", bytes=1000)["id"]
-    theirs = {"upload_id": upload, "client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
+    theirs = {"upload_id": upload, "job_id": queue_job(a, c), "client_id": c, "member_id": ed.member, "role_id": a.roles["editor"],
               "provider": "claude", "invitation_id": a.get("/invitations")["items"][0]["id"]}
     bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"}, "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
@@ -367,3 +379,24 @@ def test_a_refused_change_is_not_logged(agency):
     boss("DELETE", f"/members/{boss.get()['me']['membership_id']}")
     boss("PATCH", f"/clients/{uuid.uuid4()}", name="x")
     assert len(boss.get("/audit-events")["items"]) == before
+
+
+# ---------------------------------------------------------------- jobs
+def test_people_see_and_stop_only_the_jobs_of_their_clients(agency, hire):
+    boss = agency()
+    acme, zen = client(boss, "Acme"), client(boss, "Zen")
+    ed, viewer = hire(boss, "ed", "editor", [acme]), hire(boss, "vic", "viewer", [acme])
+    mine, other = queue_job(boss, acme), queue_job(boss, zen)
+    assert [j["id"] for j in boss.get("/jobs")["items"]] == [other, mine]
+    assert [j["id"] for j in boss.get(f"/jobs?client_id={acme}")["items"]] == [mine]
+    assert [j["id"] for j in ed.get("/jobs")["items"]] == [mine]
+    assert ed.get(f"/jobs?client_id={zen}")["items"] == []
+    assert code(viewer("GET", "/jobs")) == (403, "forbidden")
+    assert code(ed("POST", f"/jobs/{other}/cancel")) == (404, "not_found")
+
+    assert code(ed("POST", f"/jobs/{mine}/retry")) == (409, "wrong_state")
+    assert ed.ok("POST", f"/jobs/{mine}/cancel")["status"] == "cancelled"
+    assert code(ed("POST", f"/jobs/{mine}/cancel")) == (409, "wrong_state")
+    assert ed.ok("POST", f"/jobs/{mine}/retry")["status"] == "queued"
+    actions = [e["action"] for e in boss.get("/audit-events")["items"]]
+    assert actions[:2] == ["job.retried", "job.cancelled"]

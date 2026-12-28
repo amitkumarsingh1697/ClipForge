@@ -81,3 +81,13 @@ def workspaces_from(function: str, *args) -> list[uuid.UUID]:
     params = {f"p{i}": a for i, a in enumerate(args)}
     with Session(get_engine()) as s:
         return list(s.scalars(text(f"SELECT {function}({', '.join(f':{p}' for p in params)})"), params))
+
+
+def claim_from(function: str, *args) -> tuple | None:
+    """Calls a database function that hands out one piece of work from any workspace. None when there is none."""
+    if not re.fullmatch(r"system_claim_[a-z_]+", function):
+        raise ValueError(function)
+    params = {f"p{i}": a for i, a in enumerate(args)}
+    with Session(get_engine()) as s, s.begin():
+        row = s.execute(text(f"SELECT * FROM {function}({', '.join(f':{p}' for p in params)})"), params).one()
+    return None if row[0] is None else tuple(row)

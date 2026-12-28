@@ -3,7 +3,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint, text
+from sqlalchemy import BigInteger, CheckConstraint, Double, ForeignKey, ForeignKeyConstraint, Index, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import BYTEA
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.models import Base, HasId, TenantOwned, now_column
@@ -30,4 +31,100 @@ class ContentProject(HasId, TenantOwned, Base):
     owner_membership_id: Mapped[uuid.UUID | None]
     due_at: Mapped[datetime | None]
     options: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    created_at: Mapped[datetime] = now_column()
+
+
+class SourceVideo(HasId, TenantOwned, Base):
+    __tablename__ = "source_videos"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
+        UniqueConstraint("org_id", "project_id", "id"),
+        CheckConstraint("origin IN ('upload', 'url', 'live', 'drive')"),
+        CheckConstraint("status IN ('pending', 'processing', 'ready', 'failed', 'expired')"),
+        ForeignKeyConstraint(["org_id", "client_id", "project_id"],
+                             ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
+                             ondelete="CASCADE"),
+        Index("source_videos_client_idx", "org_id", "client_id", text("created_at DESC")))
+
+    client_id: Mapped[uuid.UUID]
+    project_id: Mapped[uuid.UUID]
+    origin: Mapped[str]
+    origin_name: Mapped[str | None]
+    title: Mapped[str | None]
+    object_key: Mapped[str | None]
+    bytes: Mapped[int | None] = mapped_column(BigInteger)
+    duration_s: Mapped[float | None] = mapped_column(Double)
+    width: Mapped[int | None]
+    height: Mapped[int | None]
+    status: Mapped[str] = mapped_column(server_default=text("'pending'"))
+    error: Mapped[str | None]
+    engine_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
+    engine_files: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    engine_meta: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = now_column()
+    updated_at: Mapped[datetime] = now_column()
+
+
+class Clip(HasId, TenantOwned, Base):
+    __tablename__ = "clips"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
+        CheckConstraint("format IN ('vertical', 'portrait', 'square', 'landscape')"),
+        CheckConstraint("render_status IN ('queued', 'rendering', 'ready', 'failed')"),
+        CheckConstraint("review_status IN ('draft', 'internal_review', 'client_review', 'changes_requested', "
+                        "'approved', 'rejected')"),
+        ForeignKeyConstraint(["org_id", "client_id", "project_id"],
+                             ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
+                             ondelete="CASCADE"),
+        ForeignKeyConstraint(["org_id", "project_id", "source_id"],
+                             ["source_videos.org_id", "source_videos.project_id", "source_videos.id"],
+                             ondelete="CASCADE"),
+        Index("clips_client_idx", "org_id", "client_id", "review_status", text("created_at DESC")),
+        ForeignKeyConstraint(["org_id", "id", "current_version_id"],
+                             ["clip_versions.org_id", "clip_versions.clip_id", "clip_versions.id"],
+                             name="clips_current_version_fkey", ondelete="SET NULL (current_version_id)", use_alter=True,
+                             deferrable=True, initially="DEFERRED"),
+        Index("clips_source_idx", "org_id", "source_id"), Index("clips_project_idx", "org_id", "project_id"))
+
+    client_id: Mapped[uuid.UUID]
+    project_id: Mapped[uuid.UUID]
+    source_id: Mapped[uuid.UUID]
+    title: Mapped[str | None]
+    format: Mapped[str]
+    start_s: Mapped[float] = mapped_column(Double)
+    end_s: Mapped[float] = mapped_column(Double)
+    score: Mapped[float | None] = mapped_column(Double)
+    render_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
+    review_status: Mapped[str] = mapped_column(server_default=text("'draft'"))
+    current_version_id: Mapped[uuid.UUID | None]
+    error: Mapped[str | None]
+    engine_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
+    engine_files: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    engine_meta: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    created_at: Mapped[datetime] = now_column()
+    updated_at: Mapped[datetime] = now_column()
+
+
+class ClipVersion(HasId, TenantOwned, Base):
+    """A finished render. Never changed: the runtime role has no UPDATE on this table."""
+    __tablename__ = "clip_versions"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "clip_id", "id"),
+        UniqueConstraint("org_id", "clip_id", "version"),
+        ForeignKeyConstraint(["org_id", "clip_id"], ["clips.org_id", "clips.id"], ondelete="CASCADE"))
+
+    clip_id: Mapped[uuid.UUID]
+    version: Mapped[int]
+    edit_spec: Mapped[dict]
+    copy: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    brand_kit_version: Mapped[int | None]
+    content_hash: Mapped[bytes] = mapped_column(BYTEA)
+    video_key: Mapped[str]
+    cover_key: Mapped[str | None]
+    bytes: Mapped[int] = mapped_column(BigInteger)
+    duration_s: Mapped[float] = mapped_column(Double)
+    width: Mapped[int]
+    height: Mapped[int]
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = now_column()

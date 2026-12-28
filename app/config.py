@@ -11,6 +11,8 @@ from pathlib import Path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.engine.context import current_settings
+
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +52,11 @@ class Settings(BaseSettings):
     storage_access_key: str = ""
     storage_secret_key: str = ""
     hosted_max_upload_gb: int = 10
+    hosted_max_video_hours: int = 6
+    # The worker's own disk: scratch folders, and source videos that several clips are cut from
+    work_dir: Path = Path("/tmp/clipforge")
+    source_cache_gb: int = 20
+    job_timeout_min: int = 120
     # Refuse passwords known from leaks. Sends the first 5 characters of the password's SHA-1 to
     # api.pwnedpasswords.com, never the password or the email.
     password_breach_check: bool = True
@@ -182,7 +189,14 @@ class Settings(BaseSettings):
 
 
 @lru_cache
-def get_settings() -> Settings:
+def _from_environment() -> Settings:
     s = Settings()
     s.ensure_dirs()
     return s
+
+
+def get_settings() -> Settings:
+    return current_settings() or _from_environment()
+
+
+get_settings.cache_clear = _from_environment.cache_clear

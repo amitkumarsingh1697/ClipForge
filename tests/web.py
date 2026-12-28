@@ -12,6 +12,7 @@ from moto.server import ThreadedMotoServer
 from sqlalchemy import text
 
 from app.config import get_settings
+from app.engine import context
 
 
 SITE = "https://app.clipforge.test"
@@ -29,6 +30,7 @@ def api(db, outbox, monkeypatch):
                  "PASSWORD_BREACH_CHECK": "0",
                  "CREDENTIAL_KEYS": f"k1:{base64.b64encode(b'1' * 32).decode()}"}.items():
         monkeypatch.setenv(k, v)
+    monkeypatch.setattr(context, "_required", False)  # create_app sets it; put it back for the other tests
     get_settings.cache_clear()
     from app.hosted import create_app
 

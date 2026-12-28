@@ -306,19 +306,18 @@ def handle_update(update: dict, on_approve: Callable[[str], str], on_reject: Cal
 def poll_forever(on_approve, on_reject, on_link, stop: Callable[[], bool] = lambda: False,
                  on_edit=None, on_check=None) -> None:
     """Long-poll getUpdates. Use this instead of a webhook when the server has no HTTPS domain."""
-    try:
-        _api("deleteWebhook", data={"drop_pending_updates": "false"})
-    except TelegramError as e:
-        log.warning("deleteWebhook: %s", e)
-    offset = 0
+    offset, webhook_off = 0, False
     with httpx.Client(timeout=70) as client:
         while not stop():
             try:
+                if not webhook_off:  # Telegram answers getUpdates only without a webhook
+                    _api("deleteWebhook", client=client, data={"drop_pending_updates": "false"})
+                    webhook_off = True
                 updates = _api("getUpdates", client=client, timeout=70, data={
                     "offset": offset, "timeout": 50,
                     "allowed_updates": json.dumps(["callback_query", "message"])})
             except (httpx.HTTPError, TelegramError) as e:
-                log.warning("getUpdates failed: %s; retrying", e)
+                log.warning("Telegram can't be reached: %s; retrying", e)
                 time.sleep(5)
                 continue
             for u in updates:

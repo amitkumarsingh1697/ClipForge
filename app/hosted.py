@@ -18,10 +18,13 @@ from app.core.db import get_engine
 from app.core.errors import ApiError
 from app.core.http_security import ApiSecurity
 from app.core.storage import configured
+from app.engine.context import require_context
+from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.ai_gateway.routes import router as ai
 from app.modules.audit.routes import router as audit
 from app.modules.clients.routes import router as clients
 from app.modules.identity.routes import router as identity
+from app.modules.production.routes import router as jobs
 from app.modules.uploads.routes import router as uploads
 from app.modules.workspaces.routes import router as workspaces
 from app.utils.errors import HTTP_CODES
@@ -54,6 +57,7 @@ def health() -> dict[str, str]:
 
 
 def create_app() -> FastAPI:
+    require_context()  # the engine can't fall back to the local edition's shared files in this process
     s = get_settings()
     master_keys()  # a malformed key stops the start, not somebody's request
     setup_logging(s.log_format)
@@ -64,7 +68,7 @@ def create_app() -> FastAPI:
         log.warning("STORAGE_* is not set: nobody can upload a video")
     app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
     api = APIRouter(prefix="/api/v1")
-    for router in (identity, workspaces, clients, uploads, ai, audit):
+    for router in (identity, workspaces, clients, uploads, jobs, ai, audit):
         api.include_router(router)
     app.include_router(api)
     app.add_api_route("/health", health)

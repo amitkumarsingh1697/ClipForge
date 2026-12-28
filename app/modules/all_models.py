@@ -4,11 +4,12 @@ from app.core.rate_limit import RateLimit
 from app.modules.audit.models import AuditEvent
 from app.modules.brands.models import Brand
 from app.modules.clients.models import Client, ClientAssignment
-from app.modules.content.models import ContentProject
+from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
 from app.modules.credentials.models import Credential
 from app.modules.identity.models import User, UserSession, UserToken
+from app.modules.production.models import Job
 from app.modules.uploads.models import Upload
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
 
-__all__ = ["AuditEvent", "Base", "Brand", "Client", "ClientAssignment", "ContentProject", "Credential", "Invitation", "Membership",
-           "Organization", "RateLimit", "Role", "Upload", "User", "UserSession", "UserToken"]
+__all__ = ["AuditEvent", "Base", "Brand", "Client", "ClientAssignment", "Clip", "ClipVersion", "ContentProject", "Credential", "Invitation", "Job", "Membership",
+           "Organization", "RateLimit", "Role", "SourceVideo", "Upload", "User", "UserSession", "UserToken"]
