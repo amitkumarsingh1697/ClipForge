@@ -18,6 +18,7 @@ from app.core.tenancy import tenant_session
 from app.modules.all_models import Job
 from app.modules.production import files, jobs, run
 from app.modules.production.store import HostedJobStore
+from scripts.set_plan import set_plan
 
 FAST = {"clips": 2, "clip_seconds": 15, "captions": False, "hook": False, "formats": ["vertical"], "tease": False,
         "replay": False, "jump_cuts": False, "zoom": False, "beat": False}
@@ -176,6 +177,8 @@ def test_a_job_is_given_out_once_and_fairly(farm, db):
     for _ in range(4):
         farm.add("acme")
     farm.add("core")  # another agency, last in line
+    for name in ("acme", "core"):  # the plans' own limit on parallel jobs is in test_plans.py
+        set_plan(db.owner.url.render_as_string(hide_password=False), farm.ids(name)[0], "enterprise")
     first = jobs.claim("w")
     second = jobs.claim("w")
     assert first.org_id == farm.ids("acme")[0] and second.org_id == farm.ids("core")[0]
