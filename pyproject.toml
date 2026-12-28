@@ -1,0 +1,19 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["pitch-deck"]
+
+[tool.ruff.lint]
+# Mistakes, not style: pyflakes, syntax, likely bugs, exceptions that hide their cause, injection through a shell.
+select = ["E4", "E7", "E9", "F", "B", "S102", "S307", "S602", "S605"]
+ignore = [
+    "B008",  # FastAPI declares parameters with calls in defaults
+    "B905",  # zip() without strict
+    "E741",  # `l` as a name
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402", "E731", "F811"]  # fixtures imported from another test file
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

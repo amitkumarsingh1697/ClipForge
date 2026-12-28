@@ -108,6 +108,9 @@ class Settings(BaseSettings):
     # --- TikTok (Content Posting API) ---------------------------------------------
     tiktok_privacy: str = "SELF_ONLY"  # unaudited TikTok apps may only post privately
 
+    # --- logs: text for a person, json for a server that collects them ---------
+    log_format: str = "text"
+
     # --- misc -----------------------------------------------------------------
     default_hashtags: str = "#shorts"
     host: str = "127.0.0.1"

@@ -97,7 +97,7 @@ def find_crop_x(video: Path, start: float, duration: float, info: MediaInfo,
             energy += np.abs(frames[1] - frames[0]).sum(axis=0)
         if frames and detector is not None and k % 2 == 0:
             g = frames[0].astype(np.uint8)
-            for (fx, fy, fw, fh) in detector.detectMultiScale(g, scaleFactor=1.15, minNeighbors=5,
+            for (fx, _, fw, fh) in detector.detectMultiScale(g, scaleFactor=1.15, minNeighbors=5,
                                                                minSize=(max(12, small_w // 25),) * 2):
                 faces[fx:fx + fw] += fw * fh
     cap.release()
@@ -233,7 +233,7 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
         cmd += ["-stream_loop", "-1", "-i", Path(music).resolve()]
     parts = []
     if n == 1 and spans[0][2] == 1.0:
-        v_in, a_in = "[0:v]", "[0:a:0]"
+        a_in = "[0:a:0]"
         graph = f"[0:v]fps=30,{vf}[v0]"
     else:
         for i, (_a, _b, sp) in enumerate(spans):

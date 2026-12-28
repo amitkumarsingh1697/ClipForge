@@ -1,5 +1,6 @@
 """One test per bug from docs/PRODUCT_AUDIT.md fixed in H-2. Each failed before its fix."""
 import json
+import sqlite3
 import threading
 import time
 from types import SimpleNamespace
@@ -150,7 +151,7 @@ def test_parallel_metadata_updates_are_all_kept(tmp_path):
 def test_a_failed_update_changes_nothing(tmp_path):
     store = JobStore(tmp_path / "jobs.sqlite3")
     jid = store.create("clip", meta={"a": 1})
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.OperationalError):
         store.update(jid, meta={"a": 2}, no_such_column=1)
     store.update(jid, meta={"b": 1})
     assert store.get(jid)["meta"] == {"a": 1, "b": 1}
@@ -197,11 +198,11 @@ def test_beat_volume_default_and_limits(monkeypatch):
 
 
 # ---------------------------------------------------------------- B-10 Graph API v21.0 stops on 21 January 2027
-@pytest.mark.parametrize("env,used", [(None, "v26.0"), ("v21.0", "v26.0"), ("20.0", "v26.0"), ("v25.0", "v25.0"),
-                                      ("v27.0", "v27.0")])
-def test_retired_graph_api_is_never_used(monkeypatch, env, used):
-    if env:
-        monkeypatch.setenv("GRAPH_API_VERSION", env)
+@pytest.mark.parametrize("pinned,used", [(None, "v26.0"), ("v21.0", "v26.0"), ("20.0", "v26.0"), ("v25.0", "v25.0"),
+                                         ("v27.0", "v27.0")])
+def test_retired_graph_api_is_never_used(monkeypatch, pinned, used):  # not "env": that would replace the fixture
+    if pinned:
+        monkeypatch.setenv("GRAPH_API_VERSION", pinned)
     else:
         monkeypatch.delenv("GRAPH_API_VERSION", raising=False)
     get_settings.cache_clear()

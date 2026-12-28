@@ -2,8 +2,8 @@
 
 **Read this first when picking up work.** Last updated 28 December 2026, during stage 2.
 
-**Now:** stage 2 (foundation). H-1 and H-2 are done.
-**Next:** F-1. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
+**Now:** stage 2 (foundation). H-1, H-2 and F-1 are done.
+**Next:** F-2. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
 
 ## How to pick up a piece
 
@@ -41,7 +41,7 @@ Written code alone is never "Tested".
 |---|---|---|---|---|
 | H-1 | Harden today's app | none | Tested | `tests/test_security.py`: 43 checks fail on the old code. Checked in Chromium. New settings: `ALLOWED_HOSTS`, `CLIPFORGE_BIND` |
 | H-2 | Fix B-01, B-02, B-04, B-05, B-06, B-07, B-09, B-10 | none | Tested | `tests/test_bugfixes.py`. Graph API is v26.0. Still to do by Amit: one real Instagram and one real Facebook post, and reconnecting YouTube once for "Make public" |
-| F-1 | CI on Python 3.12, lock file, ruff, dependency and secret scans, structured logs, public error codes | none | Planned |  |
+| F-1 | CI on Python 3.12, lock file, ruff, dependency and secret scans, structured logs, public error codes | none | Tested | `.github/workflows/ci.yml`, `tests/test_errors_and_logs.py`. Errors carry `error: {code, message, request_id}` next to the old `detail` |
 | F-2 | PostgreSQL, Alembic, tenant session, row-level security | F-1 | Planned |  |
 | F-3 | Accounts | F-2 | Planned |  |
 | F-4 | Engine seam | F-1, F-2, H-2 | Planned |  |

@@ -13,30 +13,49 @@ from __future__ import annotations
 
 import html
 import hmac
-import logging
-import shutil
 import uuid
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, HttpUrl
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import pipeline
-from app.utils.logs import quiet_http_logs
+from app.utils.errors import HTTP_CODES, report, stored_error
+from app.utils.logs import setup_logging
+from app.utils.request_context import RequestContext, error_body
 from app.utils.web_security import WebSecurity
 from app.config import get_settings
 from app.services import ingest, telegram_bot
 from app.utils.job_store import get_store
 from app.utils.private_files import write_private
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-quiet_http_logs()
+setup_logging(get_settings().log_format)
 # No public /docs or /openapi.json: they would describe every endpoint to anyone who can reach the port.
 app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(WebSecurity)
+app.add_middleware(RequestContext)
+app.add_middleware(WebSecurity)  # added last, so it runs first
 ALLOWED_EXT = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
 UI_FILE = Path(__file__).parent / "static" / "index.html"
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(_request: Request, e: StarletteHTTPException) -> JSONResponse:
+    code = HTTP_CODES.get(e.status_code, "error")
+    return JSONResponse(error_body(code, e.detail), status_code=e.status_code, headers=e.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, e: RequestValidationError) -> JSONResponse:
+    # What was sent is left out: it can be a password or a key.
+    problems = [{"type": p["type"], "loc": p["loc"], "msg": p["msg"]} for p in e.errors()]
+    fields = {".".join(str(x) for x in p["loc"][1:]): p["msg"] for p in problems}
+    return JSONResponse(error_body("invalid", jsonable_encoder(problems), fields=fields), status_code=422)
+
+
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
@@ -79,7 +98,7 @@ class UrlIn(BaseModel):
                                           self.zoom, self.cover_intro, self.campaign, self.tease, self.replay,
                                           self.beat)
         except ValueError as e:
-            raise HTTPException(422, str(e))
+            raise HTTPException(422, str(e)) from e
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -142,7 +161,7 @@ def put_runtime_settings(body: SettingsIn):
     try:
         return runtime_settings.public(runtime_settings.save(changes))
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 @app.get("/api/llm/models", dependencies=[Depends(require_token)])
@@ -153,7 +172,7 @@ def llm_models(provider: str, base_url: str):
     try:
         return {"models": llm.list_models(provider, base_url, runtime_settings.api_key(runtime_settings.load(), provider, base_url))}
     except llm.LLMError as e:
-        raise HTTPException(502, str(e))
+        raise HTTPException(502, str(e)) from e
 
 
 @app.post("/api/llm/test", dependencies=[Depends(require_token)])
@@ -164,13 +183,18 @@ def llm_test():
         md = llm.clip_metadata("no way, did you see that jump? that was insane", "Test video", "vertical")
         return {"ok": True, "sample": md}
     except llm.LLMError as e:
-        raise HTTPException(502, str(e))
+        raise HTTPException(502, str(e)) from e
+
+
+def _with_clips(job: dict) -> dict:
+    clips = [{**c, "error": stored_error(c["error"])} for c in get_store().children(job["id"])]
+    return {**job, "error": stored_error(job["error"]), "clips": clips}
 
 
 @app.get("/api/jobs", dependencies=[Depends(require_token)])
 def api_jobs(limit: int = Query(30, ge=1, le=200)):
     store = get_store()
-    return [{**j, "clips": store.children(j["id"])} for j in store.list_sources(limit)]
+    return [_with_clips(j) for j in store.list_sources(limit)]
 
 
 @app.get("/media/{job_id}.jpg", dependencies=[Depends(require_token)])
@@ -210,7 +234,7 @@ async def upload(file: UploadFile = File(...), formats: str | None = Form(None),
         opts = pipeline.clean_options(formats, clips, clip_seconds, captions, caption_style, hook, progress_bar,
                                       jump_cuts, zoom, cover_intro, campaign, tease, replay, beat)
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOWED_EXT:
         raise HTTPException(415, f"unsupported file type {ext!r}")
@@ -256,7 +280,7 @@ def job_status(job_id: str):
     job = store.get(job_id)
     if not job:
         raise HTTPException(404)
-    return {**job, "clips": store.children(job_id)}
+    return _with_clips(job)
 
 
 class ApproveIn(BaseModel):
@@ -273,7 +297,7 @@ def approve(job_id: str, body: ApproveIn | None = None):
         return {"result": pipeline.approve(job_id, body.publish_at or None, body.platforms or None,
                                            force=body.force)}
     except ValueError as e:
-        raise HTTPException(422, f"Couldn't approve: {e}")
+        raise HTTPException(422, f"Couldn't approve: {e}") from e
 
 
 class EditIn(BaseModel):
@@ -290,7 +314,7 @@ def edit_job(job_id: str, body: EditIn):
     try:
         return {"result": pipeline.edit_clip(job_id, **body.model_dump())}
     except ValueError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
 
 
 @app.post("/jobs/{job_id}/cover", dependencies=[Depends(require_token)])
@@ -303,7 +327,7 @@ async def upload_cover(job_id: str, file: UploadFile = File(...)):
     try:
         return {"result": pipeline.edit_clip(job_id, cover_image=data)}
     except ValueError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
 
 
 class CheckIn(BaseModel):
@@ -317,7 +341,7 @@ def rights_check(body: CheckIn):
     try:
         return rights.check_url(str(body.url))
     except Exception as e:
-        raise HTTPException(502, f"Couldn't check that link: {str(e)[:300]}")
+        raise HTTPException(502, f"Couldn't check that link: {report(e, 'rights check').message}") from e
 
 
 class CampaignIn(BaseModel):
@@ -356,7 +380,7 @@ def save_campaign(body: CampaignIn):
     try:
         return campaigns.upsert(body.model_dump())
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 @app.delete("/api/campaigns/{cid}", dependencies=[Depends(require_token)])
@@ -384,7 +408,7 @@ def compilation(body: CompilationIn):
     try:
         return {"job_id": pipeline.make_compilation(body.clip_ids, body.title or None, background=True)}
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 @app.get("/jobs/{job_id}/similar", dependencies=[Depends(require_token)])
@@ -399,7 +423,7 @@ def youtube_make_public(job_id: str | None = None):
     try:
         res = pipeline.make_youtube_public([job_id] if job_id else None)
     except Exception as e:
-        raise HTTPException(502, str(e)[:300])
+        raise HTTPException(502, report(e, "make public").message) from e
     return {"results": res, "public": sum(r["ok"] for r in res), "total": len(res)}
 
 
@@ -451,7 +475,7 @@ def rerender(job_id: str, body: RerenderIn | None = None):
                                              zoom=body.zoom, cover_intro=body.cover_intro, tease=body.tease,
                                              replay=body.replay, beat=body.beat)
         except ValueError as e:
-            raise HTTPException(422, str(e))
+            raise HTTPException(422, str(e)) from e
         if body.new_ai_text:
             changes.update(llm_refresh=True, title_locked=False, hook_custom=None, caption_custom=None)
     store.update(job_id, status="queued", error=None, meta=changes)
@@ -511,7 +535,7 @@ async def youtube_client(file: UploadFile = File(...)):
         data = json.loads(raw)
         assert "installed" in data or "web" in data
     except Exception:
-        raise HTTPException(422, "That isn't a Google OAuth client JSON (expected an 'installed' or 'web' client)")
+        raise HTTPException(422, "That isn't a Google OAuth client JSON (expected an 'installed' or 'web' client)") from None
     path = get_settings().secrets_dir / "client_secret.json"
     write_private(path, raw)
     return {"ok": True, "type": "desktop" if "installed" in data else "web", "saved": youtube_client_secrets_path().exists()}
@@ -526,7 +550,7 @@ def auth_youtube(request: Request):
     try:
         return RedirectResponse(auth_helpers.youtube_auth_url(redirect))
     except RuntimeError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
 
 
 @app.get("/auth/youtube/callback", name="auth_youtube_callback", response_class=HTMLResponse)
@@ -538,7 +562,7 @@ def auth_youtube_callback(request: Request, state: str = "", error: str = ""):
     try:
         auth_helpers.youtube_finish(state, str(request.url))
     except Exception as e:
-        return HTMLResponse(f"<p>YouTube sign-in failed: {html.escape(str(e)[:300])}</p>", status_code=400)
+        return HTMLResponse(f"<p>YouTube sign-in failed: {html.escape(report(e, 'YouTube sign-in').message)}</p>", status_code=400)
     return "<p>✅ YouTube connected. You can close this tab and go back to ClipForge.</p>"
 
 
@@ -563,7 +587,7 @@ def instagram_setup(body: InstagramIn):
             raise HTTPException(422, f"Instagram rejected these details: {r.text[:300]}")
         info = r.json()
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"Couldn't reach Instagram: {e}")
+        raise HTTPException(502, f"Couldn't reach Instagram: {e}") from e
     save_instagram(body.user_id, body.access_token, body.app_id, body.app_secret)
     return {"ok": True, "username": info.get("username")}
 
@@ -584,7 +608,7 @@ def facebook_setup(body: FacebookIn):
         r = httpx.get(f"https://graph.facebook.com/{s.graph_api_version}/{body.page_id.strip()}",
                       params={"fields": "name", "access_token": body.page_token.strip()}, timeout=20)
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"Couldn't reach Facebook: {e}")
+        raise HTTPException(502, f"Couldn't reach Facebook: {e}") from e
     if r.status_code != 200:
         raise HTTPException(422, f"Facebook rejected these details: {r.text[:300]}")
     save_facebook(body.page_id, body.page_token)
@@ -608,7 +632,7 @@ def tiktok_setup(body: TikTokIn):
         r = httpx.get("https://open.tiktokapis.com/v2/user/info/", params={"fields": "display_name"},
                       headers={"Authorization": f"Bearer {body.access_token.strip()}"}, timeout=20)
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"Couldn't reach TikTok: {e}")
+        raise HTTPException(502, f"Couldn't reach TikTok: {e}") from e
     if r.status_code != 200:
         raise HTTPException(422, f"TikTok rejected this token: {r.text[:300]}")
     save_tiktok(body.client_key, body.client_secret, body.access_token, body.refresh_token)
