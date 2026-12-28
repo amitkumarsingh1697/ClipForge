@@ -37,7 +37,7 @@ CLI ──────────┘        │
  Client portal ─>└───────┬─────────────────────────────────────────┘
                          │                  signed URLs
    PostgreSQL <──────────┼───────────────> object storage <──── browser uploads directly
-   Redis (wake-ups, rate limits)                  ▲
+   Redis (wake-ups)                               ▲
                          │                        │
    scheduler ────────────┤                        │
    worker-media  (ingest, transcribe, render) ────┤── egress proxy ──> video sources

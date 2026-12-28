@@ -58,7 +58,7 @@ def db(database, monkeypatch):
 
     owner = create_engine(database.owner)
     with owner.begin() as c:
-        c.execute(text("TRUNCATE users, organizations CASCADE"))
+        c.execute(text("TRUNCATE users, organizations, rate_limits CASCADE"))
     monkeypatch.setenv("DATABASE_URL", database.app)
     get_settings.cache_clear()
     get_engine.cache_clear()

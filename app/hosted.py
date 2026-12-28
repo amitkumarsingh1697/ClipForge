@@ -1,0 +1,65 @@
+"""The hosted edition's API. Start it with:  uvicorn app.hosted:create_app --factory
+
+The local edition is app/main.py and does not use this file.
+"""
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy import text
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse
+
+from app.config import get_settings
+from app.core.db import get_engine
+from app.core.errors import ApiError
+from app.core.http_security import ApiSecurity
+from app.modules.identity.routes import router as identity
+from app.utils.errors import HTTP_CODES
+from app.utils.logs import setup_logging
+from app.utils.request_context import RequestContext, error_body
+
+log = logging.getLogger(__name__)
+
+
+async def _api_error(_: Request, e: ApiError) -> JSONResponse:
+    extra = {"fields": e.fields} if e.fields else {}
+    return JSONResponse(error_body(e.code, e.message, **extra), status_code=e.status, headers=e.headers)
+
+
+async def _http_error(_: Request, e: HTTPException) -> JSONResponse:
+    return JSONResponse(error_body(HTTP_CODES.get(e.status_code, "error"), e.detail), status_code=e.status_code,
+                        headers=e.headers)
+
+
+async def _invalid(_: Request, e: RequestValidationError) -> JSONResponse:
+    # What was sent is left out: it can be a password
+    fields = {".".join(str(x) for x in p["loc"][1:]) or "body": p["msg"] for p in e.errors()}
+    return JSONResponse(error_body("invalid", "Some of the values are not valid.", fields=fields), status_code=422)
+
+
+def health() -> dict[str, str]:
+    with get_engine().connect() as c:
+        c.execute(text("SELECT 1"))
+    return {"status": "ok"}
+
+
+def create_app() -> FastAPI:
+    s = get_settings()
+    setup_logging(s.log_format)
+    get_engine()  # refuses to start without a database or with a login that could bypass tenant isolation
+    if not (s.mail_url and s.mail_from):
+        log.warning("MAIL_URL and MAIL_FROM are not set: nobody can register or reset a password")
+    app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
+    api = APIRouter(prefix="/api/v1")
+    api.include_router(identity)
+    app.include_router(api)
+    app.add_api_route("/health", health)
+    app.add_exception_handler(ApiError, _api_error)
+    app.add_exception_handler(HTTPException, _http_error)
+    app.add_exception_handler(RequestValidationError, _invalid)
+    app.add_middleware(ApiSecurity)
+    app.add_middleware(RequestContext)
+    return app

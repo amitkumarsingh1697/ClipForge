@@ -22,6 +22,32 @@ psql clipforge -c "CREATE ROLE clipforge_api LOGIN PASSWORD '…' IN ROLE clipfo
 export DATABASE_URL=postgresql+psycopg://clipforge_api:…@localhost/clipforge
 ```
 
+## The API
+
+```bash
+export PUBLIC_URL=https://app.example.com      # http://localhost:8080 while developing
+export MAIL_URL='smtp+starttls://user:password@smtp.example.com:587'
+export MAIL_FROM='ClipForge <no-reply@example.com>'
+uvicorn app.hosted:create_app --factory --port 8080
+```
+
+| Setting | Meaning |
+|---|---|
+| `PUBLIC_URL` | The address people open. Requests for another host, or changes sent from another site, are refused. The API does not start without it |
+| `MAIL_URL` | `smtps://…:465` or `smtp+starttls://…:587`, from any email provider. Write special characters in the password as `%40` and so on. `file:///tmp/outbox` writes the emails to a folder while developing |
+| `MAIL_FROM` | The sender. Its domain needs the provider's SPF and DKIM records, or the emails land in spam |
+| `PASSWORD_BREACH_CHECK` | On by default. Sends the first 5 characters of a new password's SHA-1 to `api.pwnedpasswords.com`, never the password. If that service is down, the check is skipped |
+| `FORWARDED_ALLOW_IPS` | The proxy's address, read by uvicorn. Without it, every visitor seems to come from the proxy and they share one sign-in limit |
+
+Without `MAIL_URL`, nobody can register, and the API says so. **Still needed before real use:** an account at an email provider and a domain.
+
+### How accounts work
+
+- The session is a random value in a `__Host-` cookie. The database holds only its hash. It ends after 7 days without use, or after 30 days.
+- Changing requests also need the `X-CSRF-Token` that signing in and `GET /me` return.
+- Confirming an email needs the emailed link **and** the password, so nobody can prepare an account on someone else's address.
+- Attempts are counted in PostgreSQL, not in Redis as first planned. The traffic is small, and the API then needs one service less.
+
 ## Adding a table
 
 1. Write the model in its module. If the row belongs to a workspace, inherit `TenantOwned` and import it in `app/modules/all_models.py`.
