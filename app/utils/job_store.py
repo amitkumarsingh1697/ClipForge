@@ -110,14 +110,22 @@ class JobStore:
             return cur.rowcount
 
     def update(self, job_id: str, **fields: Any) -> None:
-        if "meta" in fields:
-            current = (self.get(job_id) or {}).get("meta", {})
-            current.update(fields["meta"])
-            fields["meta"] = json.dumps(current)
-        fields["updated_at"] = time.time()
-        sets = ",".join(f"{k}=?" for k in fields)
+        """Set columns; `meta` is merged into what is stored. BEGIN IMMEDIATE takes the write lock before reading,
+        so two writers (threads or processes) can't overwrite each other's keys."""
         with self._conn() as c:
-            c.execute(f"UPDATE jobs SET {sets} WHERE id=?", [*fields.values(), job_id])
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                if "meta" in fields:
+                    row = c.execute("SELECT meta FROM jobs WHERE id=?", (job_id,)).fetchone()
+                    current = json.loads(row["meta"] or "{}") if row else {}
+                    fields["meta"] = json.dumps({**current, **fields["meta"]})
+                fields["updated_at"] = time.time()
+                sets = ",".join(f"{k}=?" for k in fields)
+                c.execute(f"UPDATE jobs SET {sets} WHERE id=?", [*fields.values(), job_id])
+                c.execute("COMMIT")
+            except BaseException:
+                c.execute("ROLLBACK")
+                raise
 
     def transition(self, job_id: str, from_status: str | tuple[str, ...], to_status: str, **fields: Any) -> bool:
         """Atomically move a job between statuses. Returns False if it was not in from_status."""

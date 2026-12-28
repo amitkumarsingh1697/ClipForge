@@ -717,7 +717,7 @@ def render_clip(job_id: str) -> Path | None:
         video_editor.render_clip(raw, out, start, end, ass_file=ass, out_w=out_w, out_h=out_h, crop_x=crop_x,
                                  progress_bar=meta.get("progress_bar", s.progress_bar), keep=spans,
                                  zoom_times=zooms, intro_image=intro, music=track,
-                                 music_volume=float(rs.get("beat_volume") or s.beat_volume),
+                                 music_volume=runtime_settings.beat_volume(rs),
                                  on_progress=lambda pct: P("render", pct=pct))
         P("render", "done", detail=f"{out.stat().st_size / 1e6:.1f} MB")
         if ass:
@@ -1093,6 +1093,12 @@ def publish_clip(job_id: str) -> dict:
     def stepper(platform: str):
         return progress.Stepper(job_id, field=F, prefix=f"{platform}.")
 
+    def save_id(platform: str):
+        """Called as soon as a platform has the post, so a crash or a retry after that can't post it twice."""
+        def save(post_id: str | None) -> None:
+            store.update(job_id, meta={f"{platform}_id": post_id})
+        return save
+
     def failed(platform: str, e: Exception) -> None:
         errors.append(f"{progress.PLATFORM_LABEL[platform]}: {e}")
         progress.fail_active(job_id, str(e), field=F)
@@ -1104,7 +1110,7 @@ def publish_clip(job_id: str) -> dict:
             is_short = meta.get("format", "vertical") != "landscape" and float(meta.get("duration") or 0) <= 180
             vid = sp.upload_youtube(video, pkg.get("title") or job["title"] or "Clip", pkg["youtube_description"],
                                     tags=pkg["youtube_tags"], shorts=is_short, thumbnail=cover, on_step=P,
-                                    category_id=pkg.get("youtube_category"))
+                                    category_id=pkg.get("youtube_category"), on_id=save_id("youtube"))
             results["youtube_id"], results["youtube_short"] = vid, is_short
             store.update(job_id, meta={"youtube_id": vid, "youtube_short": is_short})
             P("visibility", detail="Asking YouTube who can see it…")
@@ -1131,7 +1137,8 @@ def publish_clip(job_id: str) -> dict:
         P = stepper("instagram")
         try:
             results["instagram_id"] = sp.upload_instagram(video, pkg["instagram"],
-                                                          thumb_offset_ms=meta.get("cover_offset_ms"), on_step=P)
+                                                          thumb_offset_ms=meta.get("cover_offset_ms"), on_step=P,
+                                                          on_id=save_id("instagram"))
             results["instagram_permalink"] = sp.instagram_permalink(results["instagram_id"])
             P("link", "done", detail=results["instagram_permalink"] or "Posted (link not available yet)")
         except Exception as e:
@@ -1144,14 +1151,15 @@ def publish_clip(job_id: str) -> dict:
                                   prefix="facebook.")
         else:
             try:
-                results["facebook_id"] = sp.upload_facebook(video, pkg["facebook"], on_step=P)
+                results["facebook_id"] = sp.upload_facebook(video, pkg["facebook"], on_step=P,
+                                                            on_id=save_id("facebook"))
             except Exception as e:
                 failed("facebook", e)
     if "tiktok" in todo:
         P = stepper("tiktok")
         try:
             results["tiktok_id"] = sp.upload_tiktok(video, pkg["tiktok"], cover_ms=meta.get("cover_offset_ms") or 0,
-                                                    on_step=P)
+                                                    on_step=P, on_id=save_id("tiktok"))
         except Exception as e:
             failed("tiktok", e)
     store.update(job_id, meta={**results, "publish_warnings": warnings})
@@ -1322,13 +1330,17 @@ def record_live(job_id: str, realtime_input: bool = False) -> list[str]:
                 _dispatch("ingest_source_task", job_id)
                 return []
         urls, headers = ingest.resolve_streams(src)
-        buf = moments.RollingBuffer(urls, headers, out_dir, segment_s=min(int(s.live_segment_s), 20),  # old .env: 120 keep_s=s.live_buffer_s,
+        # A moment is saved a little after it happened, so the buffer must hold at least one clip plus that delay.
+        keep_s = max(s.live_buffer_s, int(clip_s) + 60)
+        kept = f"{keep_s // 60} min" if keep_s >= 120 else f"{keep_s} s"
+        buf = moments.RollingBuffer(urls, headers, out_dir, segment_s=min(int(s.live_segment_s), 20),  # old .env: 120
+                                    keep_s=keep_s,
                                     max_s=s.live_max_hours * 3600, realtime_input=realtime_input)
         if s.live_chat and opts.get("live_chat", True):
             chat = moments.chat_for(str(src), info, out_dir / "chat")
             if chat:
                 chat.start()
-        P("connect", "done", detail=f"Connected. Keeping only the last {s.live_buffer_s // 60} min"
+        P("connect", "done", detail=f"Connected. Keeping only the last {kept}"
                                     + (f", watching {chat.name}" if chat else ", no chat for this site: using audio"))
         det = moments.SpikeDetector(ratio=s.live_chat_ratio)
         pending: list[tuple[float, float, str, float]] = []  # (from, to, reason, score) waiting for the post-roll
@@ -1440,7 +1452,7 @@ def record_live(job_id: str, realtime_input: bool = False) -> list[str]:
                        if chat_usable() and chat.messages else
                        ("audio/action levels" + (f" ({chat.name} unavailable)" if chat else "")))
                 P("watch", detail=f"{(now - t_start) / 60:.0f} min watched · {sig} · {len(clip_ids)} clip(s) · "
-                                  f"only the last {s.live_buffer_s // 60} min on disk")
+                                  f"only the last {kept} on disk")
             if not buf.running:
                 if buf.count == 0:
                     raise RuntimeError("the stream recorder stopped before any video arrived: "

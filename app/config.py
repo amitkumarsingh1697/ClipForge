@@ -3,10 +3,19 @@
 All values come from the environment (or a .env file). Nothing here is a secret
 default: anything left empty disables the feature that needs it.
 """
+import logging
+import re
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+log = logging.getLogger(__name__)
+
+GRAPH_API_VERSION = "v26.0"
+RETIRED_GRAPH_API = 21  # v21.0 stops on 2027-01-21; see developers.facebook.com/docs/graph-api/changelog/versions
 
 
 class Settings(BaseSettings):
@@ -94,7 +103,7 @@ class Settings(BaseSettings):
     instagram_access_token: str = ""  # long-lived token (60 days, auto-refreshed)
     instagram_app_id: str = ""  # needed only for automatic token refresh
     instagram_app_secret: str = ""
-    graph_api_version: str = "v21.0"
+    graph_api_version: str = GRAPH_API_VERSION
 
     # --- TikTok (Content Posting API) ---------------------------------------------
     tiktok_privacy: str = "SELF_ONLY"  # unaudited TikTok apps may only post privately
@@ -103,6 +112,17 @@ class Settings(BaseSettings):
     default_hashtags: str = "#shorts"
     host: str = "127.0.0.1"
     port: int = 8000
+
+    @field_validator("graph_api_version")
+    @classmethod
+    def _supported_graph_version(cls, v: str) -> str:
+        """.env files copied from the old example pin v21.0, which would break Instagram and Facebook posting."""
+        m = re.fullmatch(r"v?(\d+)(?:\.\d+)?", v.strip())
+        if m and int(m.group(1)) <= RETIRED_GRAPH_API:
+            log.warning("GRAPH_API_VERSION=%s is retired by Meta; using %s. Remove the line from .env.", v,
+                        GRAPH_API_VERSION)
+            return GRAPH_API_VERSION
+        return v.strip()
 
     @property
     def mode(self) -> str:

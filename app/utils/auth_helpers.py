@@ -27,9 +27,11 @@ from app.config import get_settings
 from app.utils.private_files import write_private
 
 log = logging.getLogger(__name__)
-# upload + read-only (read-only lets ClipForge show views and estimated campaign earnings)
+# upload, read-only (views and estimated campaign earnings), and manage: "Make public on YouTube" calls videos.update,
+# which neither of the first two allows. Accounts connected before this keep working without it.
+YOUTUBE_MANAGE_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
-                  "https://www.googleapis.com/auth/youtube.readonly"]
+                  "https://www.googleapis.com/auth/youtube.readonly", YOUTUBE_MANAGE_SCOPE]
 
 
 def youtube_token_path() -> Path:
@@ -82,13 +84,14 @@ def instagram_token(client: httpx.Client | None = None) -> str:
         state = {"access_token": token, "issued_at": time.time()}
         write_private(path, json.dumps(state))
         return token
-    if time.time() - issued > 30 * 86400 and s.instagram_app_id and s.instagram_app_secret:
+    app_id, app_secret = _instagram_app()
+    if time.time() - issued > 30 * 86400 and app_id and app_secret:
         c = client or httpx.Client(timeout=30)
         try:
             # Facebook-login (graph.facebook.com) long-lived token refresh.
             r = c.get(f"https://graph.facebook.com/{s.graph_api_version}/oauth/access_token", params={
                 "grant_type": "fb_exchange_token", "fb_exchange_token": token,
-                "client_id": s.instagram_app_id, "client_secret": s.instagram_app_secret})
+                "client_id": app_id, "client_secret": app_secret})
             if r.status_code == 200 and r.json().get("access_token"):
                 token = r.json()["access_token"]
                 state.update(access_token=token, issued_at=time.time())
@@ -105,6 +108,16 @@ def instagram_token(client: httpx.Client | None = None) -> str:
 # ---------------------------------------------------------------- set up from the web UI
 def _ig_account_path() -> Path:
     return get_settings().secrets_dir / "instagram_account.json"
+
+
+def _instagram_app() -> tuple[str, str]:
+    """(app id, app secret) for refreshing the token: the ones typed in the web app, else from .env."""
+    p = _ig_account_path()
+    acc = json.loads(p.read_text()) if p.exists() else {}
+    if acc.get("app_id") and acc.get("app_secret"):
+        return acc["app_id"], acc["app_secret"]
+    s = get_settings()
+    return s.instagram_app_id, s.instagram_app_secret
 
 
 def instagram_user_id() -> str:

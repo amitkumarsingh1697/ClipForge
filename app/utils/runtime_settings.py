@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "llm_rank": False,                         # let the LLM help pick which moments become clips (slower)
     "whisper_model": None,                     # None = WHISPER_MODEL from .env
     "watermark": "",                           # your handle drawn on every clip, e.g. @peakmoments
+    "beat_volume": None,                       # 0-1, None = BEAT_VOLUME from .env
     "default_hashtags": "",                    # added when the LLM gives none
 }
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
@@ -70,8 +71,16 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
                 data["llm_key_urls"][provider] = _address(data, provider)
         if data["whisper_model"] not in WHISPER_MODELS:
             raise ValueError(f"whisper_model must be one of {', '.join(WHISPER_MODELS)}")
+        vol = data["beat_volume"]
+        if vol is not None and not 0 <= float(vol) <= 1:
+            raise ValueError("beat_volume must be between 0 and 1")
         write_private(_path(), json.dumps(data, indent=2))
         return data
+
+
+def beat_volume(data: dict[str, Any]) -> float:
+    vol = data.get("beat_volume")  # 0 is a real choice: silent
+    return float(get_settings().beat_volume if vol is None else vol)
 
 
 def _official(provider: str) -> str:
@@ -125,6 +134,7 @@ def public(data: dict[str, Any]) -> dict[str, Any]:
     from app.services.llm import PROVIDERS
 
     out = {k: v for k, v in data.items() if k not in ("llm_keys", "llm_key_urls")}
+    out["beat_volume"] = beat_volume(data)
     out["llm_api_key"] = bool(api_key(data))
     out["llm_keys_set"] = sorted(k for k, v in (data.get("llm_keys") or {}).items() if v)
     out["whisper_models"] = WHISPER_MODELS

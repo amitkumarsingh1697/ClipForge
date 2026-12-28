@@ -123,6 +123,7 @@ class SettingsIn(BaseModel):
     llm_rank: bool | None = None
     whisper_model: str | None = None
     watermark: str | None = None
+    beat_volume: float | None = None
     default_hashtags: str | None = None
 
 
@@ -557,14 +558,14 @@ def instagram_setup(body: InstagramIn):
     s = get_settings()
     try:
         r = httpx.get(f"https://graph.facebook.com/{s.graph_api_version}/{body.user_id}",
-                      params={"fields": "username,account_type", "access_token": body.access_token}, timeout=20)
+                      params={"fields": "username", "access_token": body.access_token}, timeout=20)
         if r.status_code != 200:
             raise HTTPException(422, f"Instagram rejected these details: {r.text[:300]}")
         info = r.json()
     except httpx.HTTPError as e:
         raise HTTPException(502, f"Couldn't reach Instagram: {e}")
     save_instagram(body.user_id, body.access_token, body.app_id, body.app_secret)
-    return {"ok": True, "username": info.get("username"), "account_type": info.get("account_type")}
+    return {"ok": True, "username": info.get("username")}
 
 
 class FacebookIn(BaseModel):
