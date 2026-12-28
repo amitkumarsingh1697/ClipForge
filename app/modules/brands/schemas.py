@@ -53,6 +53,12 @@ class BrandPatch(Input):
     voice: Voice | None = None
 
 
+class Preview(BaseModel):
+    """`none`: nobody asked for a picture of the current kit yet. `url` can still show the one before."""
+    status: Literal["none", "working", "ready", "failed"]
+    url: str | None
+
+
 class BrandOut(BaseModel):
     id: uuid.UUID
     client_id: uuid.UUID
@@ -61,6 +67,7 @@ class BrandOut(BaseModel):
     voice: Voice
     kit_version: int
     logo_url: str | None
+    preview: Preview
     updated_at: datetime
 
 

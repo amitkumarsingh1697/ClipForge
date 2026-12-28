@@ -20,6 +20,7 @@ See = Annotated[Context, Depends(require("sources.create", "review.internal"))]
 Make = Annotated[Context, Depends(require("sources.create"))]
 Edit = Annotated[Context, Depends(require("clips.edit"))]
 Limit = Annotated[int, Query(ge=1, le=100)]
+Find = Annotated[str | None, Query(max_length=100)]  # part of the name
 
 
 def _next(rows: list, limit: int) -> str | None:
@@ -31,28 +32,35 @@ def _progress(meta: dict) -> list:
 
 
 # ---------------------------------------------------------------- projects
-def _project(p) -> ProjectOut:
-    return ProjectOut(id=p.id, client_id=p.client_id, brand_id=p.brand_id, name=p.name, stage=p.stage, due_at=p.due_at,
+def _projects(ctx: Context, found: list) -> list[ProjectOut]:
+    counts = service.counts(ctx, [p.id for p in found])
+    return [_project(p, *counts[p.id]) for p in found]
+
+
+def _project(p, videos: int, clips: int, clips_ready: int) -> ProjectOut:
+    return ProjectOut(videos=videos, clips=clips, clips_ready=clips_ready,
+                      id=p.id, client_id=p.client_id, brand_id=p.brand_id, name=p.name, stage=p.stage, due_at=p.due_at,
                       owner_id=p.owner_membership_id, options=Options(**p.options), created_at=p.created_at)
 
 
 @router.get("/projects")
-def list_projects(ctx: See, client_id: uuid.UUID | None = None, stage: Stage | None = None, cursor: str | None = None,
-                  limit: Limit = 50) -> ProjectPage:
-    rows = service.projects(ctx, limit + 1, after(cursor, datetime), client_id=client_id, stage=stage)
-    return ProjectPage(items=[_project(p) for p in rows[:limit]], next_cursor=_next(rows, limit))
+def list_projects(ctx: See, client_id: uuid.UUID | None = None, stage: Stage | None = None, q: Find = None,
+                  cursor: str | None = None, limit: Limit = 50) -> ProjectPage:
+    rows = service.projects(ctx, limit + 1, after(cursor, datetime), client_id=client_id, stage=stage, find=q)
+    return ProjectPage(items=_projects(ctx, rows[:limit]), next_cursor=_next(rows, limit))
 
 
 @router.post("/projects", status_code=201)
 def create_project(body: NewProject, ctx: Make) -> ProjectOut:
-    return _project(service.create_project(ctx, body.brand_id, {
+    made = service.create_project(ctx, body.brand_id, {
         "name": body.name, "stage": body.stage, "due_at": body.due_at, "owner_membership_id": body.owner_id,
-        "options": body.options.model_dump(exclude_none=True)}))
+        "options": body.options.model_dump(exclude_none=True)})
+    return _projects(ctx, [made])[0]
 
 
 @router.get("/projects/{project_id}")
 def get_project(project_id: uuid.UUID, ctx: See) -> ProjectOut:
-    return _project(service.project(ctx, project_id))
+    return _projects(ctx, [service.project(ctx, project_id)])[0]
 
 
 @router.patch("/projects/{project_id}")
@@ -65,31 +73,34 @@ def change_project(project_id: uuid.UUID, body: ProjectPatch, ctx: Make) -> Proj
         values["owner_membership_id"] = values.pop("owner_id")
     if "options" in values:
         values["options"] = body.options.model_dump(exclude_none=True)
-    return _project(service.change_project(ctx, project_id, values))
+    return _projects(ctx, [service.change_project(ctx, project_id, values)])[0]
 
 
 # ---------------------------------------------------------------- source videos
-def _source(v) -> SourceOut:
-    v.progress = _progress(v.engine_meta)
-    return SourceOut.model_validate(v)
+def _sources(ctx: Context, found: list) -> list[SourceOut]:
+    jobs = service.latest_jobs(ctx, [v.id for v in found])
+    for v in found:
+        v.progress, v.job = _progress(v.engine_meta), jobs.get(v.id)
+    return [SourceOut.model_validate(v) for v in found]
 
 
 @router.get("/sources")
 def list_sources(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UUID | None = None,
-                 cursor: str | None = None, limit: Limit = 50) -> SourcePage:
-    rows = service.sources(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id)
-    return SourcePage(items=[_source(v) for v in rows[:limit]], next_cursor=_next(rows, limit))
+                 q: Find = None, cursor: str | None = None, limit: Limit = 50) -> SourcePage:
+    rows = service.sources(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
+                           find=q)
+    return SourcePage(items=_sources(ctx, rows[:limit]), next_cursor=_next(rows, limit))
 
 
 @router.post("/sources", status_code=201)
 def add_source(body: NewSource, ctx: Make) -> SourceOut:
-    return _source(service.add_source(ctx, body.project_id, body.upload_id, body.title,
-                                      body.options.model_dump(exclude_none=True)))
+    made = service.add_source(ctx, body.project_id, body.upload_id, body.title, body.options.model_dump(exclude_none=True))
+    return _sources(ctx, [made])[0]
 
 
 @router.get("/sources/{source_id}")
 def get_source(source_id: uuid.UUID, ctx: See) -> SourceOut:
-    return _source(service.source(ctx, source_id))
+    return _sources(ctx, [service.source(ctx, source_id)])[0]
 
 
 @router.delete("/sources/{source_id}", status_code=204)
@@ -99,24 +110,28 @@ def delete_source(source_id: uuid.UUID, ctx: Make) -> None:
 
 
 # ---------------------------------------------------------------- clips
-def _clip(row: tuple) -> ClipOut:
-    clip, version = row
-    clip.version, clip.progress = version or 0, _progress(clip.engine_meta)
-    return ClipOut.model_validate(clip)
+def _clips(ctx: Context, found: list[tuple]) -> list[ClipOut]:
+    jobs = service.latest_jobs(ctx, [clip.id for clip, _ in found])
+    for clip, v in found:
+        clip.version, clip.progress, clip.job = v.version if v else 0, _progress(clip.engine_meta), jobs.get(clip.id)
+        clip.duration_s = v.duration_s if v else clip.end_s - clip.start_s
+        clip.cover_url = storage.link(v.cover_key, "image/jpeg") if v and v.cover_key else None
+    return [ClipOut.model_validate(clip) for clip, _ in found]
 
 
 @router.get("/clips")
 def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UUID | None = None,
-               source_id: uuid.UUID | None = None, cursor: str | None = None, limit: Limit = 50,
+               source_id: uuid.UUID | None = None, q: Find = None, cursor: str | None = None,
+               limit: Limit = 50,
                render_status: Literal["queued", "rendering", "ready", "failed"] | None = None) -> ClipPage:
     rows = service.clip_list(ctx, limit + 1, after(cursor, datetime), client_id=client_id, project_id=project_id,
-                             source_id=source_id, render_status=render_status)
-    return ClipPage(items=[_clip(r) for r in rows[:limit]], next_cursor=_next([r[0] for r in rows], limit))
+                             source_id=source_id, render_status=render_status, find=q)
+    return ClipPage(items=_clips(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
 
 
 @router.get("/clips/{clip_id}")
 def get_clip(clip_id: uuid.UUID, ctx: See) -> ClipOut:
-    return _clip(service.clip(ctx, clip_id))
+    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
 
 
 @router.delete("/clips/{clip_id}", status_code=204)
@@ -135,7 +150,8 @@ def list_versions(clip_id: uuid.UUID, ctx: See) -> VersionList:
 
 @router.post("/clips/{clip_id}/versions")
 def edit_clip(clip_id: uuid.UUID, body: NewVersion, ctx: Edit) -> ClipOut:
-    return _clip(service.edit(ctx, clip_id, body.base_version, body.changes()))
+    service.edit(ctx, clip_id, body.base_version, body.changes())
+    return _clips(ctx, [service.clip(ctx, clip_id)])[0]
 
 
 @router.get("/clips/{clip_id}/media")

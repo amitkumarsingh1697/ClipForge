@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
+import { STAGES } from './lib/content'
 import { meQuery, workspaceQuery, workspacesQuery } from './lib/session'
 import { queryClient } from './lib/query'
 import { Shell } from './shell/Shell'
@@ -121,6 +122,74 @@ const home = createRoute({
   component: lazyRouteComponent(() => import('./pages/Home'), 'Home'),
 })
 
+const id = (v: unknown) => (typeof v === 'string' && /^[\da-f-]{36}$/i.test(v) ? v : undefined)
+const text = (v: unknown) => (v === undefined || v === '' ? undefined : String(v).slice(0, 100)) // the router reads "2027" as a number
+const cursor = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
+const one = <T extends string>(v: unknown, of: readonly T[]) => of.find((x) => x === v)
+
+const clients = createRoute({
+  getParentRoute: () => workspace,
+  path: '/clients',
+  validateSearch: (s: Record<string, unknown>): { q?: string; show?: 'archived' } => ({ q: text(s.q), show: one(s.show, ['archived']) }),
+  component: lazyRouteComponent(() => import('./pages/clients/Clients'), 'Clients'),
+})
+const client = createRoute({
+  getParentRoute: () => workspace,
+  path: '/clients/$clientId',
+  component: lazyRouteComponent(() => import('./pages/clients/Client'), 'ClientLayout'),
+})
+const clientProjects = createRoute({
+  getParentRoute: () => client,
+  path: '/',
+  component: lazyRouteComponent(() => import('./pages/content/Projects'), 'ClientProjects'),
+})
+const brands = createRoute({
+  getParentRoute: () => client,
+  path: '/brands',
+  component: lazyRouteComponent(() => import('./pages/clients/Brands'), 'Brands'),
+})
+const clientTeam = createRoute({
+  getParentRoute: () => client,
+  path: '/team',
+  component: lazyRouteComponent(() => import('./pages/clients/Client'), 'ClientTeam'),
+})
+const clientSettings = createRoute({
+  getParentRoute: () => client,
+  path: '/settings',
+  component: lazyRouteComponent(() => import('./pages/clients/Client'), 'ClientSettings'),
+})
+const brand = createRoute({
+  getParentRoute: () => workspace,
+  path: '/clients/$clientId/brands/$brandId',
+  component: lazyRouteComponent(() => import('./pages/clients/Brand'), 'BrandPage'),
+})
+
+type ProjectSearch = { client?: string; stage?: keyof typeof STAGES; q?: string; after?: string }
+const projects = createRoute({
+  getParentRoute: () => workspace,
+  path: '/projects',
+  validateSearch: (s: Record<string, unknown>): ProjectSearch => ({
+    client: id(s.client), stage: one(s.stage, Object.keys(STAGES) as (keyof typeof STAGES)[]), q: text(s.q), after: cursor(s.after),
+  }),
+  component: lazyRouteComponent(() => import('./pages/content/Projects'), 'Projects'),
+})
+const project = createRoute({
+  getParentRoute: () => workspace,
+  path: '/projects/$projectId',
+  validateSearch: (s: Record<string, unknown>): { clip?: string; after?: string } => ({ clip: id(s.clip), after: cursor(s.after) }),
+  component: lazyRouteComponent(() => import('./pages/content/Project'), 'ProjectPage'),
+})
+type LibrarySearch = { show?: 'videos'; client?: string; status?: 'queued' | 'rendering' | 'ready' | 'failed'; q?: string; after?: string; clip?: string }
+const library = createRoute({
+  getParentRoute: () => workspace,
+  path: '/library',
+  validateSearch: (s: Record<string, unknown>): LibrarySearch => ({
+    show: one(s.show, ['videos']), client: id(s.client), status: one(s.status, ['queued', 'rendering', 'ready', 'failed']),
+    q: text(s.q), after: cursor(s.after), clip: id(s.clip),
+  }),
+  component: lazyRouteComponent(() => import('./pages/content/Library'), 'Library'),
+})
+
 const team = createRoute({
   getParentRoute: () => workspace,
   path: '/team',
@@ -172,6 +241,12 @@ export const router = createRouter({
       account,
       workspace.addChildren([
         home,
+        clients,
+        client.addChildren([clientProjects, brands, clientTeam, clientSettings]),
+        brand,
+        projects,
+        project,
+        library,
         team.addChildren([members, roles]),
         settings.addChildren([general, ai, usage, activity]),
       ]),

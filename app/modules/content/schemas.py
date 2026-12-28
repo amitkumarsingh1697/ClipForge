@@ -65,6 +65,9 @@ class ProjectOut(BaseModel):
     due_at: datetime | None
     owner_id: uuid.UUID | None
     options: Options
+    videos: int
+    clips: int
+    clips_ready: int
     created_at: datetime
 
 
@@ -90,6 +93,14 @@ class Step(BaseModel):
     pct: float | None = None
 
 
+class Work(Output):
+    """The newest job for it. With the id it can be stopped (POST /jobs/{id}/cancel) or tried again (/retry)."""
+    id: uuid.UUID
+    status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
+    attempt: int
+    cancel_requested: bool
+
+
 class SourceOut(Output):
     id: uuid.UUID
     client_id: uuid.UUID
@@ -103,6 +114,7 @@ class SourceOut(Output):
     width: int | None
     height: int | None
     progress: list[Step]
+    job: Work | None
     created_at: datetime
 
 
@@ -125,8 +137,11 @@ class ClipOut(Output):
     render_status: Literal["queued", "rendering", "ready", "failed"]
     review_status: str
     version: int  # of the finished video; 0 while there is none
+    duration_s: float  # of the finished video, or of the chosen part while there is none
+    cover_url: str | None  # works for ten minutes
     error: str | None
     progress: list[Step]
+    job: Work | None
     created_at: datetime
     updated_at: datetime
 

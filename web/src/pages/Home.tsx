@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check } from 'lucide-react'
 import { Link, type LinkProps } from '@tanstack/react-router'
-import { choiceQuery, invitationsQuery, membersQuery } from '@/lib/data'
+import { sourcesQuery } from '@/lib/content'
+import { choiceQuery, clientsQuery, invitationsQuery, membersQuery } from '@/lib/data'
 import { useMe, useWorkspace } from '@/lib/session'
 import { cx } from '@/ui/cx'
 import { Page, Panel } from '@/ui/Page'
@@ -34,10 +35,17 @@ function Setup() {
   const members = useQuery({ ...membersQuery(id), enabled: team }).data
   const invited = useQuery({ ...invitationsQuery(id), enabled: team }).data
   const choice = useQuery({ ...choiceQuery(id), enabled: org }).data
+  const clients = useQuery(clientsQuery(id)).data
+  const videos = useQuery(sourcesQuery(id, { limit: 1 })).data
   if (!team && !org) return null
   return (
     <Panel flush title="Set up your workspace">
       <ul className="divide-y divide-line">
+        {can('clients.create') && (
+          <Step done={clients && clients.length > 0} title="Add your first client" to="/w/$slug/clients">
+            Their brand, videos and clips stay separate from everyone else's.
+          </Step>
+        )}
         {org && (
           <Step done={choice && !!choice.provider} title="Connect an AI provider" to="/w/$slug/settings/ai">
             It writes titles, hooks and descriptions, and helps to pick the best moments.
@@ -48,6 +56,9 @@ function Setup() {
             Editors see only the clients they are assigned to.
           </Step>
         )}
+        <Step done={videos && videos.items.length > 0} title="Upload a long video" to="/w/$slug/projects">
+          ClipForge finds the best moments and makes the clips in the client's brand.
+        </Step>
       </ul>
     </Panel>
   )

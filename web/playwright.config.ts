@@ -25,7 +25,7 @@ export default defineConfig({
   webServer: {
     command: `rm -rf ${OUTBOX} && ${python} ../scripts/dev_hosted.py --port 8090`,
     url: 'http://localhost:8090/health',
-    env: { DEV_OUTBOX: OUTBOX },
+    env: { DEV_OUTBOX: OUTBOX, HF_HUB_OFFLINE: '1' },
     timeout: 120_000,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 30_000 },
     stdout: 'ignore',

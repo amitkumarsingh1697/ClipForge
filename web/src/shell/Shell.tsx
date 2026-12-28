@@ -11,6 +11,7 @@ import { Menu, MenuItem, MenuLabel, MenuLine } from '@/ui/Menu'
 import { Avatar, Logo } from '@/ui/Status'
 import { toast } from '@/ui/toast'
 import { NAV, type NavItem } from './nav'
+import { UploadTray } from './UploadTray'
 
 function useNav() {
   const { can } = useWorkspace()
@@ -221,6 +222,7 @@ export function Shell() {
         </main>
       </div>
       <BottomBar />
+      <UploadTray />
     </div>
   )
 }
