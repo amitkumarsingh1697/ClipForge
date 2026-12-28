@@ -1,9 +1,9 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 28 December 2026, at the end of stage 1.
+**Read this first when picking up work.** Last updated 28 December 2026, during stage 2.
 
-**Now:** stage 1 (audit and plan) is written and in review. No product code has changed.
-**Next:** H-1, H-2 and F-1. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
+**Now:** stage 2 (foundation). H-1 is done.
+**Next:** H-2 and F-1. H-2 contains a deadline: Graph API v21.0 stops on 21 January 2027.
 
 ## How to pick up a piece
 
@@ -39,7 +39,7 @@ Written code alone is never "Tested".
 
 | ID | Piece | Needs | Status | Notes |
 |---|---|---|---|---|
-| H-1 | Harden today's app | none | Planned |  |
+| H-1 | Harden today's app | none | Tested | `tests/test_security.py`: 43 checks fail on the old code. Checked in Chromium. New settings: `ALLOWED_HOSTS`, `CLIPFORGE_BIND` |
 | H-2 | Fix B-01, B-02, B-04, B-05, B-06, B-07, B-09, B-10 | none | Planned | B-10 is due before 21 January 2027 |
 | F-1 | CI on Python 3.12, lock file, ruff, dependency and secret scans, structured logs, public error codes | none | Planned |  |
 | F-2 | PostgreSQL, Alembic, tenant session, row-level security | F-1 | Planned |  |
@@ -86,7 +86,7 @@ All Planned. They are broken down in the roadmap and start after the five-client
 
 ## The existing app
 
-Works today for one owner and stays supported as the local edition. Its known bugs are B-01 to B-11 in [PRODUCT_AUDIT.md](PRODUCT_AUDIT.md). Until H-1 is merged, set a long `API_TOKEN` and do not expose it through a tunnel.
+Works today for one owner and stays supported as the local edition. Its known bugs are B-01 to B-11 in [PRODUCT_AUDIT.md](PRODUCT_AUDIT.md). It is meant for one computer or a private network: do not expose it to the internet.
 
 ## Decisions
 
