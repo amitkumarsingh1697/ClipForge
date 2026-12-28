@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from app.config import get_settings
+from app.engine.context import current
 from app.utils.private_files import tighten, write_private
 
 DEFAULTS: dict[str, Any] = {
@@ -37,6 +38,8 @@ def _path():
 
 def load() -> dict[str, Any]:
     data = dict(DEFAULTS)
+    if ctx := current():
+        return {**data, "whisper_model": ctx.settings.whisper_model, **ctx.preferences}
     p = _path()
     if p.exists():
         tighten(p)  # it can hold API keys

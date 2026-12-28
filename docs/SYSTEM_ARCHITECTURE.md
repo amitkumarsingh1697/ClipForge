@@ -54,7 +54,7 @@ app/
   core/        config, db session, tenancy context, security, storage, queue, errors, logging
   modules/     identity  workspaces  clients  brands  campaigns  content  review
                publishing  analytics  notifications  billing  ai_gateway  audit  admin
-  engine/      ports.py (the seam) + adapters: local.py, saas.py
+  engine/      context.py (the seam)
   services/    the existing engine, kept in place
   pipeline.py  existing orchestration, moved onto the ports
   static/      existing page (local edition)
@@ -66,17 +66,18 @@ Each module holds `models`, `schemas`, `service`, `routes` and `permissions`. A 
 
 ## 4. The engine seam
 
-The engine's outside world is five things, all global today:
+Built in F-4, smaller than first planned. The engine has four connections to the outside, each at one place:
 
-| Port | Used for | Local adapter | SaaS adapter |
+| Connection | Place | Local edition | Hosted edition |
 |---|---|---|---|
-| `JobStore` | `get_store()`, about 40 uses | Existing SQLite class | Maps the same dict shape onto `source_videos`, `clips` and `processing_jobs` |
-| `SettingsStore` | `runtime_settings.load()` | `settings.json` | Brand kit plus workspace AI configuration |
-| `CredentialStore` | `auth_helpers` | `data/secrets/*.json` | Encrypted credentials of the post's account |
-| `ProfileStore` | `campaigns`, `learning` | JSON files | `campaigns`, `learned_models` per client |
-| `Workspace` (files) | `raw_dir`, `processed_dir`, `temp_dir`, `live_dir` | Data folder | Scratch folder per job, uploaded to storage at the end |
+| Settings and folder | `get_settings()` | `.env`, data folder | A copy with the job's own scratch folder |
+| Job store | `get_store()` | SQLite | `production/store.py`: `source_videos` and `clips` of one client |
+| Preferences | `runtime_settings.load()` | `settings.json` | Brand kit plus the workspace's AI key |
+| Dispatch | `pipeline._dispatch()` | Own threads or Celery | A row in `processing_jobs` (F-8) |
 
-An `EngineContext` holding the five is stored in a `contextvars.ContextVar`. A worker sets it when it claims a job. In the SaaS edition, using the engine without a context raises an error rather than falling back to something global.
+Campaigns, learned weights and platform tokens needed no port: they are files in the data folder, and a hosted job starts with an empty one. They move to the database with the features that need them (W-1, W-6, analytics).
+
+An `EngineContext` holding the four is stored in a `contextvars.ContextVar`. A worker sets it when it claims a job. In the hosted edition, using the engine without a context raises an error rather than falling back to something global.
 
 One trap to handle: context variables do not follow work into new threads. The engine starts threads for chat readers, compilations and pools, so those must copy the context. The five module-level caches (`_store`, `_pools`, `_pending_flows`, `telegram_bot._pending`, `progress._last_write`) must hold nothing tenant-specific in the SaaS edition.
 

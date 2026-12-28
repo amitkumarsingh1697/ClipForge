@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, UniqueConstraint, text
+from sqlalchemy import BigInteger, CheckConstraint, Double, ForeignKey, ForeignKeyConstraint, Index, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.models import Base, HasId, TenantOwned, now_column
@@ -31,3 +31,70 @@ class ContentProject(HasId, TenantOwned, Base):
     due_at: Mapped[datetime | None]
     options: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     created_at: Mapped[datetime] = now_column()
+
+
+class SourceVideo(HasId, TenantOwned, Base):
+    __tablename__ = "source_videos"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
+        UniqueConstraint("org_id", "project_id", "id"),
+        CheckConstraint("origin IN ('upload', 'url', 'live', 'drive')"),
+        CheckConstraint("status IN ('pending', 'processing', 'ready', 'failed', 'expired')"),
+        ForeignKeyConstraint(["org_id", "client_id", "project_id"],
+                             ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
+                             ondelete="CASCADE"),
+        Index("source_videos_client_idx", "org_id", "client_id", text("created_at DESC")))
+
+    client_id: Mapped[uuid.UUID]
+    project_id: Mapped[uuid.UUID]
+    origin: Mapped[str]
+    origin_name: Mapped[str | None]
+    title: Mapped[str | None]
+    object_key: Mapped[str | None]
+    bytes: Mapped[int | None] = mapped_column(BigInteger)
+    duration_s: Mapped[float | None] = mapped_column(Double)
+    width: Mapped[int | None]
+    height: Mapped[int | None]
+    status: Mapped[str] = mapped_column(server_default=text("'pending'"))
+    error: Mapped[str | None]
+    engine_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
+    engine_files: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    engine_meta: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = now_column()
+    updated_at: Mapped[datetime] = now_column()
+
+
+class Clip(HasId, TenantOwned, Base):
+    __tablename__ = "clips"
+    __table_args__ = (
+        UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "client_id", "id"),
+        CheckConstraint("format IN ('vertical', 'portrait', 'square', 'landscape')"),
+        CheckConstraint("render_status IN ('queued', 'rendering', 'ready', 'failed')"),
+        CheckConstraint("review_status IN ('draft', 'internal_review', 'client_review', 'changes_requested', "
+                        "'approved', 'rejected')"),
+        ForeignKeyConstraint(["org_id", "client_id", "project_id"],
+                             ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
+                             ondelete="CASCADE"),
+        ForeignKeyConstraint(["org_id", "project_id", "source_id"],
+                             ["source_videos.org_id", "source_videos.project_id", "source_videos.id"],
+                             ondelete="CASCADE"),
+        Index("clips_client_idx", "org_id", "client_id", "review_status", text("created_at DESC")),
+        Index("clips_source_idx", "org_id", "source_id"), Index("clips_project_idx", "org_id", "project_id"))
+
+    client_id: Mapped[uuid.UUID]
+    project_id: Mapped[uuid.UUID]
+    source_id: Mapped[uuid.UUID]
+    title: Mapped[str | None]
+    format: Mapped[str]
+    start_s: Mapped[float] = mapped_column(Double)
+    end_s: Mapped[float] = mapped_column(Double)
+    score: Mapped[float | None] = mapped_column(Double)
+    render_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
+    review_status: Mapped[str] = mapped_column(server_default=text("'draft'"))
+    error: Mapped[str | None]
+    engine_status: Mapped[str] = mapped_column(server_default=text("'queued'"))
+    engine_files: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    engine_meta: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    created_at: Mapped[datetime] = now_column()
+    updated_at: Mapped[datetime] = now_column()

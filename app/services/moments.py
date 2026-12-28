@@ -30,6 +30,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.engine.context import carry
+
 log = logging.getLogger(__name__)
 
 
@@ -162,7 +164,7 @@ class ChatSource:
         self._thread: threading.Thread | None = None
 
     def start(self) -> "ChatSource":
-        self._thread = threading.Thread(target=self._run_safe, daemon=True)
+        self._thread = threading.Thread(target=carry(self._run_safe), daemon=True)
         self._thread.start()
         return self
 

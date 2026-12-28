@@ -18,6 +18,7 @@ from app.core.db import get_engine
 from app.core.errors import ApiError
 from app.core.http_security import ApiSecurity
 from app.core.storage import configured
+from app.engine.context import require_context
 from app.modules.ai_gateway.routes import router as ai
 from app.modules.audit.routes import router as audit
 from app.modules.clients.routes import router as clients
@@ -54,6 +55,7 @@ def health() -> dict[str, str]:
 
 
 def create_app() -> FastAPI:
+    require_context()  # the engine can't fall back to the local edition's shared files in this process
     s = get_settings()
     master_keys()  # a malformed key stops the start, not somebody's request
     setup_logging(s.log_format)

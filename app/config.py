@@ -11,6 +11,8 @@ from pathlib import Path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.engine.context import current_settings
+
 
 log = logging.getLogger(__name__)
 
@@ -182,7 +184,14 @@ class Settings(BaseSettings):
 
 
 @lru_cache
-def get_settings() -> Settings:
+def _from_environment() -> Settings:
     s = Settings()
     s.ensure_dirs()
     return s
+
+
+def get_settings() -> Settings:
+    return current_settings() or _from_environment()
+
+
+get_settings.cache_clear = _from_environment.cache_clear

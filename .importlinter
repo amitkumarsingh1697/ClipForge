@@ -8,6 +8,7 @@ source_modules =
     app.services
     app.pipeline
     app.utils
+    app.engine
 forbidden_modules =
     app.modules
     app.core
@@ -25,6 +26,7 @@ source_modules =
     app.modules.credentials
     app.modules.ai_gateway
     app.modules.uploads
+    app.modules.production
 forbidden_modules =
     app.core.db
 allow_indirect_imports = True

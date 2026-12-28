@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app.config import get_settings
+from app.engine.context import carry, current
 from app.services import (highlight_ai, ingest, learning, llm, moments, music, rights, seo, telegram_bot, transcriber,
                           video_editor)
 from app.utils import campaigns, progress, runtime_settings
@@ -39,6 +40,9 @@ def _pool(name: str, workers: int):
 
 
 def _dispatch(task_name: str, job_id: str) -> None:
+    if ctx := current():
+        ctx.dispatch(task_name, job_id)
+        return
     mode = get_settings().mode
     if mode == "thread":
         fn = {"ingest_source_task": ingest_source, "render_clip_task": render_clip,
@@ -1013,7 +1017,7 @@ def make_compilation(clip_ids: list[str], title: str | None = None, background: 
     if background:
         import threading
 
-        threading.Thread(target=_render_compilation, args=(job_id, clips, out_w, out_h), daemon=True).start()
+        threading.Thread(target=carry(_render_compilation), args=(job_id, clips, out_w, out_h), daemon=True).start()
     else:
         _render_compilation(job_id, clips, out_w, out_h)
     return job_id

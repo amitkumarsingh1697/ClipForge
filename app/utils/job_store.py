@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from app.engine.context import JobStorePort, current
+
 STATUSES = (
     "queued", "downloading", "recording", "analyzing", "rendering",
     "awaiting_approval", "publishing", "published", "rejected", "failed", "done",
@@ -145,9 +147,12 @@ class JobStore:
 _store: JobStore | None = None
 
 
-def get_store() -> JobStore:
+def get_store() -> JobStorePort:
     global _store
     from app.config import get_settings
+
+    if ctx := current():
+        return ctx.jobs
 
     path = get_settings().database
     if _store is None or _store.path != path:
