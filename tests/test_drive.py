@@ -1,4 +1,5 @@
 """W-2: videos from Google Drive, with a permission that opens nothing but the picked files."""
+import json
 import uuid
 from urllib.parse import parse_qs, urlsplit
 
@@ -102,11 +103,20 @@ def test_what_cannot_be_used_says_why(studio, world, monkeypatch):  # noqa: F811
     assert code(studio("POST", f"/projects/{studio.project}/drive/files", file_ids=["../about"]))[0] == 422
 
 
-def test_the_plans_storage_counts_files_before_they_are_copied(studio, world, db):  # noqa: F811
+@pytest.fixture
+def small_plan(db):  # noqa: F811
+    """All tests share the plans, so they are put back."""
+    before = sql(db, "SELECT id, limits FROM plans")
+    yield lambda: sql(db, "UPDATE plans SET limits = limits || '{\"storage_gb\": 0.001}'")
+    for plan, limits in before:
+        sql(db, "UPDATE plans SET limits = :l WHERE id = :i", l=json.dumps(limits), i=plan)
+
+
+def test_the_plans_storage_counts_files_before_they_are_copied(studio, world, db, small_plan):  # noqa: F811
     window = open_window(studio)
     ids = [double.add_to_drive("mia", f"{n}.mp4", b"x" * 700_000) for n in "ab"]
     pick(world, window, *ids)
-    sql(db, "UPDATE plans SET limits = limits || '{\"storage_gb\": 0.001}'")
+    small_plan()
     r = add(studio, *ids)
     assert len(r["source_ids"]) == 1 and "Your plan includes" in r["refused"][0]["why"]
 
@@ -185,7 +195,9 @@ def copy(studio, world, db, tmp_path):  # noqa: F811
     def go(data, change=None):
         file_id = double.add_to_drive("mia", f"{uuid.uuid4()}.mp4", data)
         pick(world, window, file_id)
-        source = add(studio, file_id)["source_ids"][0]
+        added = add(studio, file_id)
+        assert added["refused"] == []
+        source = added["source_ids"][0]
         org, user = sql(db, "SELECT org_id, created_by FROM source_videos WHERE id = :i", i=source)[0]
         if change:
             change(file_id)
