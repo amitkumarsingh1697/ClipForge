@@ -387,11 +387,11 @@ def ad_copy(summary: str | None, hook: str | None, title: str, keyword: str, lim
 def youtube_description(*, title: str, hook: str | None, caption: str | None, summary: str | None,
                         search_phrases: list[str], tags: list[str], source_title: str = "",
                         uploader: str | None = None, source_url: str | None = None,
-                        campaign_extra: str = "", custom: str | None = None) -> str:
+                        campaign_extra: str = "", custom: str | None = None, cta: str = "") -> str:
     """Ad-copy first line, what happens (natural sentences), credit, a question to comment on, 3 hashtags.
     No keyword lists: YouTube treats them as stuffing."""
     niches = detect_niches(source_title, title, " ".join(search_phrases))
-    cta = CTA.get(niches[0] if niches else "", "Subscribe for more clips like this 🔥")
+    cta = cta or "🔔 " + CTA.get(niches[0] if niches else "", "Subscribe for more clips like this 🔥")
     keyword = primary_keyword(source_title, uploader, search_phrases)
     if custom:
         parts = [custom.strip()]
@@ -403,7 +403,7 @@ def youtube_description(*, title: str, hook: str | None, caption: str | None, su
             parts.append(rest)
     question = (caption or "").strip() if caption and caption.strip().endswith("?") else \
         "What would you have done? Tell us in the comments 👇"
-    parts.append(f"{question}\n🔔 {cta}")
+    parts.append(f"{question}\n{cta}")
     if uploader or source_url:
         parts.append("🎥 Original: " + " · ".join(x for x in (uploader, source_url) if x)
                      + "\nAll rights belong to the original creator.")
@@ -415,11 +415,13 @@ def youtube_description(*, title: str, hook: str | None, caption: str | None, su
 
 def short_caption(*, title: str, hook: str | None, caption: str | None, search_phrases: list[str], tags: list[str],
                   max_tags: int, campaign_extra: str = "", custom: str | None = None, limit: int = 2200,
-                  summary: str | None = None, keyword: str = "", reference: str = "") -> str:
+                  summary: str | None = None, keyword: str = "", reference: str = "", cta: str = "") -> str:
     """Instagram / TikTok / Facebook: one ad-copy line with the keyword, a question, a few hashtags."""
     lines = [custom.strip()] if custom else [ad_copy(summary, hook, title, keyword, reference=reference, caption=caption)]
     if not custom and caption and caption.strip() != lines[0]:
         lines.append(caption.strip())
+    if cta and cta.lower() not in "\n".join(lines).lower():
+        lines.append(cta)  # the brand's own call to action
     tag_line = " ".join(tags[:max_tags])
     text = "\n\n".join(lines) + f"\n\n{tag_line} {campaign_extra}".rstrip()
     return text.strip()[:limit]

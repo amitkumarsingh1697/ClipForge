@@ -211,6 +211,17 @@ def resolve_streams(url: str) -> tuple[list[str], dict]:
     raise ValueError(live_error_message(last, info))
 
 
+def playlist_ended(url: str) -> bool:
+    """Is a live playlist over? ffmpeg stops without an error in both cases: at its end, and when it is out of reach."""
+    import httpx
+
+    try:
+        r = httpx.get(url, timeout=15, follow_redirects=True)
+    except httpx.HTTPError:
+        return False
+    return "#EXT-X-ENDLIST" in r.text if r.is_success else r.status_code in (403, 404, 410)
+
+
 def resolve_stream(url: str) -> str:
     """Back-compat: the first media URL."""
     return resolve_streams(url)[0][0]

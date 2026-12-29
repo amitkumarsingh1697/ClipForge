@@ -98,11 +98,16 @@ def serve(host: str | None, port: int | None) -> int:
 
     get_settings.cache_clear()
     s = get_settings()
+    from app import live, pipeline
+
+    streams = live.interrupted()
     n = get_store().mark_interrupted()
     if n:
         logging.info("%d job(s) were interrupted by the last shutdown; retry them from the UI", n)
-    from app import pipeline
-
+    if streams:
+        logging.info("going on with %d live stream(s)", len(streams))
+    live.go_on(streams)
+    live.tidy()
     pipeline.start_scheduler()
     if s.telegram_bot_token and s.telegram_owner_chat_id:
         from app.services import telegram_bot

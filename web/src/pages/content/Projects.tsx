@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { Clapperboard, Columns3, List, Plus } from 'lucide-react'
+import { Clapperboard, Columns3, LayoutTemplate, List, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { projectsQuery, STAGES, type Project } from '@/lib/content'
 import { clientsQuery } from '@/lib/data'
@@ -16,6 +16,7 @@ import { Board } from './Board'
 import { ClientName } from './ClientName'
 import { Pages } from './Pages'
 import { ProjectForm } from './ProjectForm'
+import { Templates } from './Templates'
 
 export function ProjectRow({ project: p, showClient }: { project: Project; showClient: boolean }) {
   const { slug, org } = useWorkspace()
@@ -85,6 +86,7 @@ export function Projects() {
   const projects = useQuery({ ...projectsQuery(id, { client_id: client, stage, q, cursor: after, limit: 50 }), enabled: !board })
   const clients = useQuery(clientsQuery(id)).data ?? []
   const [adding, setAdding] = useState(false)
+  const [templates, setTemplates] = useState(false)
   const set = (values: Partial<typeof search>) => void navigate({ search: (s) => ({ ...s, after: undefined, ...values }), replace: 'q' in values })
   const filtered = !!(client || stage || q)
   const add = can('sources.create') && clients.length > 0 && (
@@ -93,7 +95,7 @@ export function Projects() {
     </Button>
   )
   return (
-    <Page wide={board} title="Content Studio" about="Projects turn long videos into clips, in the look of the client's brand." actions={add}>
+    <Page wide={board} title="Content Studio" about="Projects turn long videos into clips, in the look of the client's brand." actions={<>{can('sources.create') && <Button icon={LayoutTemplate} onClick={() => setTemplates(true)}>Templates</Button>}{add}</>}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchBox label="Find a project" value={q ?? ''} onFind={(text) => set({ q: text || undefined })} />
         <Filter label="Client" value={client ?? ''} onChange={(v) => set({ client: v || undefined })}>
@@ -140,6 +142,7 @@ export function Projects() {
         </Loaded>
       </Panel>}
       {adding && <ProjectForm clientId={client} onClose={() => setAdding(false)} />}
+      {templates && <Templates onClose={() => setTemplates(false)} />}
     </Page>
   )
 }

@@ -37,6 +37,8 @@ from app.modules.review.portal_routes import router as portal
 from app.modules.review.routes import router as review
 from app.modules.drive.routes import router as drive
 from app.modules.social.routes import router as social
+from app.modules.templates.routes import router as templates
+from app.modules.texts.routes import router as texts
 from app.modules.uploads.routes import router as uploads
 from app.modules.workspaces.routes import router as workspaces
 from app.utils.errors import HTTP_CODES
@@ -70,7 +72,7 @@ def health() -> dict[str, str]:
 
 def add_api(app: FastAPI) -> None:
     api = APIRouter(prefix="/api/v1")
-    for router in (identity, workspaces, clients, brands, campaigns, uploads, content, review, portal, social, drive, posts, reports,
+    for router in (identity, workspaces, clients, brands, campaigns, templates, uploads, content, texts, review, portal, social, drive, posts, reports,
                    notifications, jobs, ai, usage, audit):
         api.include_router(router)
     app.include_router(api)

@@ -35,6 +35,7 @@ class Word:
     start: float
     end: float
     text: str
+    unsure: bool = False  # it was hard to hear
 
 
 @lru_cache(maxsize=1)
@@ -67,9 +68,10 @@ def filter_words(segments) -> list[Word]:
         if seg.no_speech_prob > 0.6 or seg.avg_logprob < -1.0 or text in HALLUCINATIONS:
             continue
         for w in seg.words or []:
-            if getattr(w, "probability", 1.0) < 0.3 or not w.word.strip():
+            sure = getattr(w, "probability", 1.0)
+            if sure < 0.3 or not w.word.strip():
                 continue
-            words.append(Word(float(w.start), float(w.end), w.word.strip()))
+            words.append(Word(float(w.start), float(w.end), w.word.strip(), sure < 0.5))
     return words
 
 

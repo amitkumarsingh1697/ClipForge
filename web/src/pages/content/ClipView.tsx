@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Download, History, MessageSquare, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { Download, FileText, History, MessageSquare, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { clipQuery, clipStatus, FORMATS, media, mediaQuery, projectQuery, versionsQuery, type Clip } from '@/lib/content'
 import { dateTime, duration, size } from '@/lib/format'
@@ -17,6 +17,7 @@ import { Status } from '@/ui/Status'
 import { toast } from '@/ui/toast'
 import { ClipPosts } from '@/pages/calendar/ClipPosts'
 import { Assign } from './Assign'
+import { Checks } from './Checks'
 import { ClientName } from './ClientName'
 import { scoreOf, titleOf } from './Clips'
 import { useDeleteClips, useJob, useRestore } from './jobs'
@@ -93,7 +94,6 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             {project && <Link to="/w/$slug/projects/$projectId" params={{ slug, projectId: project.id }} className="underline hover:text-text">{project.name}</Link>}
           </div>
           <Status tone={status.tone}>{status.text}</Status>
-          {clip.note && !active && <p className="text-warning">{clip.note}</p>}
           {clip.error && !active && <p className="text-danger">{clip.error}</p>}
           {job?.status === 'running' && <Progress label="Progress of this clip" share={overall(clip.progress)} />}
         </div>
@@ -134,6 +134,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             </>
           )}
         </dl>
+        {!active && <Checks clip={clip} />}
         {clip.why && <Why why={clip.why} />}
         <Assign clip={clip} />
         <ClipPosts clip={clip} />
@@ -159,6 +160,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             <ButtonLink look="primary" icon={Pencil} to="/w/$slug/clips/$clipId/edit" params={{ slug, clipId: clip.id }}>Edit</ButtonLink>
           )}
           {clip.version > 0 && <ButtonLink icon={MessageSquare} to="/w/$slug/clips/$clipId/review" params={{ slug, clipId: clip.id }}>Review and comments</ButtonLink>}
+          {clip.version > 0 && <ButtonLink icon={FileText} to="/w/$slug/clips/$clipId/texts" params={{ slug, clipId: clip.id }}>Posts from this clip</ButtonLink>}
           <Button icon={Download} disabled={!version} busy={fetching} onClick={() => void download()}>
             Download
           </Button>

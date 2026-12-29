@@ -237,6 +237,11 @@ const clipEditor = createRoute({
   path: '/clips/$clipId/edit',
   component: lazyRouteComponent(() => import('./pages/editor/Editor'), 'EditorPage'),
 })
+const texts = createRoute({
+  getParentRoute: () => workspace,
+  path: '/clips/$clipId/texts',
+  component: lazyRouteComponent(() => import('./pages/texts/Texts'), 'TextsPage'),
+})
 const number = (v: unknown) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : undefined)
 const review = createRoute({
   getParentRoute: () => workspace,
@@ -345,6 +350,7 @@ export const router = createRouter({
         project,
         library,
         clipEditor,
+        texts,
         review,
         approvals,
         calendar,

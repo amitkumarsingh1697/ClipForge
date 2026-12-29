@@ -14,6 +14,7 @@ import { Checkbox, fieldError, FormError, Select, TextArea, TextField } from '@/
 import { Choice } from '@/ui/Filter'
 import { Failure, Page, Skeleton, Trail } from '@/ui/Page'
 import { toast } from '@/ui/toast'
+import { Ideas } from './Ideas'
 import { Lines } from './Lines'
 import { Place } from './Place'
 import { Stage } from './Stage'
@@ -198,6 +199,7 @@ function Editor({ clip, first }: { clip: Clip; first: Editing }) {
                 <TextField label="Hook" value={draft.hook} maxLength={80} onChange={(e) => setDraft({ ...draft, hook: e.target.value })} hint="The text over the first seconds. Leave it empty for none." />
               )}
               <TextArea label="Text for posts" rows={6} value={draft.caption} maxLength={2000} onChange={(e) => setDraft({ ...draft, caption: e.target.value })} hint="Leave it empty to have it written automatically." />
+              <Ideas clipId={clip.id} hooks={!locked} use={(field, text) => setDraft({ ...draft, [field]: text })} />
             </>
           )}
           {tab === 'captions' && (

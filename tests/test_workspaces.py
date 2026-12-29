@@ -206,7 +206,10 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     sent_to = a.ok("POST", f"/reports/{done.id}/links", name="Priya", email="priya@example.com")
     theirs |= {"report_id": str(done.id), "report_link_id": sent_to["link"]["id"]}
     theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
-    bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
+    theirs["template_id"] = a.ok("POST", "/templates", name="Fast")["id"]
+    theirs["text_id"] = a.ok("POST", f"{path}/texts", kind="linkedin", body="Hello")["id"]
+    bodies = {"/templates": {"name": "x"}, "/{template_id}": {"name": "x"}, "/texts": {"kind": "x", "body": "x"}, "/rewrite": {"base_version": 1},
+              "/{text_id}": {"base_version": 1, "body": "x"}, "/approval": {"base_version": 1, "approved": True}, "/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
               "/brands": {"name": "x"}, "/projects": {"brand_id": theirs["brand_id"], "name": "x"},
               "/campaigns": {"brand_id": theirs["brand_id"], "name": "x"}, "/{campaign_id}": {"base_version": 1},
               "/{brand_id}": {"base_version": 1, "name": "x"}, "/versions": {"base_version": 0, "title": "x"},

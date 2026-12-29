@@ -37,7 +37,7 @@ erDiagram
 |---|---|
 | 2 Foundation | `users`, `sessions`, `user_tokens`, `organizations`, `roles`, `memberships`, `invitations`, `clients`, `client_assignments`, `brands`, `brand_assets`, `credentials`, `content_projects`, `source_videos`, `clips`, `clip_versions`, `transcripts`, `processing_jobs`, `audit_events`, `plans`, `subscriptions`, `usage_records` |
 | 4 Agency workflows | `social_accounts`, `drive_logins`, `campaigns`, `approval_requests`, `approval_links`, `approval_decisions`, `comments`, `posts`, `analytics_snapshots`, `reports`, `report_links`, `notifications` |
-| 5 AI production | `ai_runs` (0020: append-only, never what was asked or answered). The choice of models and the monthly limit are in `organizations.settings.ai`, so there is no `ai_configurations` |
+| 5 AI production | `ai_runs` (0020: append-only, never what was asked or answered). The choice of models and the monthly limit are in `organizations.settings.ai`, so there is no `ai_configurations`. `templates` (0022): a name, options, and a client if it is only for one. `texts` (0023): what was written from a clip, with a `version` that every change raises and that takes an approval back |
 | 6 Analytics | `learned_models` |
 | 7 Commercial | `billing_customers` |
 

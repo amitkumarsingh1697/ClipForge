@@ -24,9 +24,6 @@ export function Why({ why }: { why: Reasons }) {
       {why.by === 'ai' ? (
         <>
           {why.reason && <p className="break-words">{why.reason}</p>}
-          {!!why.flags?.length && (
-            <p className="text-warning">Check before posting: {why.flags.join(', ')}.</p>
-          )}
           {parts.length > 0 && (
             <ul className="grid gap-1.5 text-sm">
               {parts.map((p) => (

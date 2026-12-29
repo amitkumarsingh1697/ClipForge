@@ -2,7 +2,7 @@ import { accessible, expect, newAgency, onPhone, shot, test } from './app'
 import { addBrand, addClient, projectWithClip } from './steps'
 
 test('a clip is edited, and an older version comes back', async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(300_000)
   const home = await newAgency(page, 'Fine Cut')
   await addClient(page, home, 'Acme')
   await addBrand(page, 'Acme')
@@ -78,6 +78,7 @@ test('a clip is edited, and an older version comes back', async ({ page }) => {
   await expect(clip.getByLabel('Version').locator('option')).toHaveCount(2)
   await expect(clip.getByText('0:05', { exact: true })).toBeVisible()
   await shot(page, 'edited')
+  await expect(clip.getByRole('region', { name: 'Before it goes out' })).toBeVisible()
   const srt = await page.request.get((await clip.getByRole('link', { name: 'SRT' }).getAttribute('href'))!)
   expect(await srt.text()).toContain('Right here')
 
@@ -86,6 +87,8 @@ test('a clip is edited, and an older version comes back', async ({ page }) => {
   await page.getByRole('button', { name: 'Captions' }).click()
   await expect(page.getByRole('textbox', { name: /^Caption at/ })).toHaveValue('Right here')
   await page.getByRole('button', { name: 'Texts' }).click()
+  await page.getByRole('button', { name: 'Suggest ideas' }).click()
+  await expect(page.getByText(/^Choose an AI provider in the settings first/)).toBeVisible()
   await page.getByLabel('Title').fill('A new name')
   await page.getByRole('button', { name: 'Save new version' }).click()
   await expect(page.getByRole('dialog', { name: 'A new name' })).toBeVisible()
@@ -96,4 +99,33 @@ test('a clip is edited, and an older version comes back', async ({ page }) => {
   await expect(clip.getByLabel('Version').locator('option')).toHaveCount(4)
   await expect(clip.getByText('0:05', { exact: true })).toHaveCount(0) // as long as it was
   await accessible(page, 'versions')
+
+  // The same clip as posts. No AI is set up here, so a person writes
+  await clip.getByRole('link', { name: 'Posts from this clip' }).click()
+  await expect(page.getByText('Nothing yet')).toBeVisible()
+  const make_it = page.getByRole('button', { name: 'Make it' })
+  await make_it.click()
+  await expect(page.getByText(/^Choose an AI provider in the settings first/)).toBeVisible()
+  await page.getByLabel('Your own text').fill('Nobody saw it coming.')
+  await make_it.click()
+  const post = page.getByRole('article', { name: 'LinkedIn post' })
+  await post.getByRole('button', { name: 'Approve' }).click()
+  await expect(post.getByText('Approved', { exact: true })).toBeVisible()
+  await post.getByLabel('Text').fill('Nobody saw it coming, not even him.')
+  await post.getByRole('button', { name: 'Save' }).click()
+  await expect(post.getByText('Draft', { exact: true })).toBeVisible()
+  const file = await page.request.get((await post.getByRole('link', { name: 'Download' }).getAttribute('href'))!)
+  expect(await file.text()).toContain('not even him')
+
+  await page.getByLabel('What').selectOption('quote_card')
+  await page.getByLabel('Who said it').first().fill('Asha, coach')
+  await page.getByRole('textbox', { name: /^Quote/ }).fill('Nobody saw it coming.')
+  await make_it.click()
+  await expect(page.getByAltText('Quote card: Nobody saw it coming.')).toBeVisible({ timeout: 60_000 })
+  await accessible(page, 'texts')
+  await onPhone(page, 'texts')
+  await shot(page, 'texts')
+  await post.getByRole('button', { name: 'Delete: LinkedIn post' }).click()
+  await page.getByRole('dialog', { name: 'Delete this text?' }).getByRole('button', { name: 'Delete' }).click()
+  await expect(post).toHaveCount(0)
 })

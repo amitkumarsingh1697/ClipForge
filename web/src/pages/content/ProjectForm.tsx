@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { api, get, type Schemas } from '@/api/client'
-import { brandsQuery, CAPTIONS, contentChanged, FORMATS, LANGUAGES, MANUAL_STAGES, projectQuery, RANKINGS, STAGES, SWITCHES, type Format, type Options, type Project, type Switch } from '@/lib/content'
+import { brandsQuery, contentChanged, MANUAL_STAGES, projectQuery, STAGES, templatesQuery, type Project } from '@/lib/content'
 import { campaignsQuery, type Campaign } from '@/lib/campaigns'
 import { clientsQuery, peopleQuery } from '@/lib/data'
 import { dayOf, endOfDay } from '@/lib/format'
@@ -10,78 +10,19 @@ import { queryClient } from '@/lib/query'
 import { useWorkspace } from '@/lib/session'
 import { Button } from '@/ui/Button'
 import { Dialog } from '@/ui/Dialog'
-import { Checkbox, fieldError, FormError, Select, TextField } from '@/ui/Field'
+import { fieldError, FormError, Select, TextField } from '@/ui/Field'
 import { toast } from '@/ui/toast'
+import { OptionFields, readOptions } from './OptionFields'
 
-/** Only what was changed is sent. Everything else stays the engine's or the brand's choice. */
-function readOptions(form: FormData): Options {
-  const text = (name: string) => String(form.get(name) ?? '')
-  const out: Options = {}
-  if (text('clips')) out.clips = Number(text('clips'))
-  if (text('clip_seconds')) out.clip_seconds = Number(text('clip_seconds'))
-  if (text('caption_style')) out.caption_style = text('caption_style') as Options['caption_style']
-  if (text('ranking')) out.ranking = text('ranking') as Options['ranking']
-  if (text('spoken_language')) out.spoken_language = text('spoken_language') as Options['spoken_language']
-  if (text('captions_language')) out.captions_language = text('captions_language') as Options['captions_language']
-  const formats = form.getAll('format') as Format[]
-  if (formats.length) out.formats = formats
-  for (const key of Object.keys(SWITCHES) as Switch[]) if (text(key)) out[key] = text(key) === 'on'
-  return out
-}
-
-const Languages = () => LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)
-
-function OptionFields({ options }: { options: Options }) {
+function TemplateOptions({ templates }: { templates: Schemas['TemplateOut'][] }) {
+  const own = templates.filter((t) => !t.built_in)
+  const list = (found: typeof own) => found.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)
+  if (!own.length) return list(templates)
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-5 sm:grid-cols-2">
-        <TextField label="Clips per video" name="clips" type="number" min={1} max={10} defaultValue={options.clips ?? ''} placeholder="Automatic" hint="1 to 10" />
-        <TextField label="Seconds per clip" name="clip_seconds" type="number" min={15} max={300} defaultValue={options.clip_seconds ?? ''} placeholder="Automatic" hint="15 to 300" />
-        <Select label="What to look for" name="ranking" defaultValue={options.ranking ?? ''} hint="Used when AI helps to choose.">
-          <option value="">As in the brand</option>
-          {Object.entries(RANKINGS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </Select>
-        <Select label="Spoken language" name="spoken_language" defaultValue={options.spoken_language ?? ''}>
-          <option value="">Recognise it</option>
-          <Languages />
-        </Select>
-        <Select label="Language of the captions" name="captions_language" defaultValue={options.captions_language ?? ''} hint="Another language needs an AI provider.">
-          <option value="">As it is spoken</option>
-          <Languages />
-        </Select>
-      </div>
-      <details className="group rounded-control border border-line">
-        <summary className="px-4 py-2.5 font-medium">Shapes and effects</summary>
-        <div className="grid gap-5 border-t border-line p-4">
-          <fieldset>
-            <legend className="mb-2.5 font-medium">Shapes</legend>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {(Object.keys(FORMATS) as Format[]).map((f) => (
-                <Checkbox key={f} name="format" value={f} defaultChecked={options.formats?.includes(f)} label={FORMATS[f]} />
-              ))}
-            </div>
-            <p className="mt-2 text-sm text-text-3">Choose none to use the shapes of the brand.</p>
-          </fieldset>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Select label="Look of the captions" name="caption_style" defaultValue={options.caption_style ?? ''}>
-              <option value="">As in the brand</option>
-              {Object.entries(CAPTIONS).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </Select>
-            {(Object.keys(SWITCHES) as Switch[]).map((key) => (
-              <Select key={key} label={SWITCHES[key]} name={key} defaultValue={options[key] == null ? '' : options[key] ? 'on' : 'off'}>
-                <option value="">Automatic</option>
-                <option value="on">On</option>
-                <option value="off">Off</option>
-              </Select>
-            ))}
-          </div>
-        </div>
-      </details>
-    </div>
+    <>
+      <optgroup label="Your templates">{list(own)}</optgroup>
+      <optgroup label="From ClipForge">{list(templates.filter((t) => t.built_in))}</optgroup>
+    </>
   )
 }
 
@@ -95,6 +36,9 @@ export function ProjectForm({ project, clientId, campaign, onClose }: { project?
   const brands = useQuery({ ...brandsQuery(id, client), enabled: !!client && !project })
   const people = useQuery({ ...peopleQuery(id, client), enabled: !!client }).data
   const campaigns = useQuery({ ...campaignsQuery(id, { client_id: client, limit: 100 }), enabled: !!client }).data?.items
+  const templates = useQuery({ ...templatesQuery(id, client), enabled: !!client }).data ?? []
+  const [template, setTemplate] = useState('')
+  const start = templates.find((t) => t.id === template)
   const belongs = campaign?.id ?? project?.campaign_id ?? ''
   const save = useMutation({
     mutationFn: (form: FormData) => {
@@ -179,7 +123,11 @@ export function ProjectForm({ project, clientId, campaign, onClose }: { project?
             {campaigns && project?.campaign_id && !campaigns.some((c) => c.id === project.campaign_id) && <option value={project.campaign_id}>An archived campaign</option>}
           </Select>
         </div>
-        <OptionFields options={project?.options ?? {}} />
+        <Select label="Start from a template" value={template} onChange={(e) => setTemplate(e.target.value)} hint={start?.about || 'It fills in the choices below. Colours, logo and captions stay those of the brand.'}>
+          <option value="">{project ? 'Keep the choices of this project' : 'No template'}</option>
+          <TemplateOptions templates={templates} />
+        </Select>
+        <OptionFields key={template} options={start?.options ?? project?.options ?? {}} />
         {project && <p className="text-sm text-text-3">These choices count for videos that you add from now on.</p>}
         <FormError error={save.error} shown={['name']} />
         <Button type="submit" look="primary" busy={save.isPending} disabled={!project && !brands.data?.length}>

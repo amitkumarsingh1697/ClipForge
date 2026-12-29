@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import html
 import hmac
+import time
 import uuid
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from pydantic import BaseModel, Field, HttpUrl
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import pipeline
+from app import live, pipeline
 from app.utils.errors import HTTP_CODES, report, stored_error
 from app.utils.logs import setup_logging
 from app.utils.request_context import RequestContext, error_body
@@ -93,13 +94,18 @@ class UrlIn(BaseModel):
     ranking: str | None = None  # what makes a moment good: see app.services.scoring.STRATEGIES
     spoken_language: str | None = None  # "en", "hi", ...: see app.services.subtitles.LANGUAGES
     captions_language: str | None = None
+    # for live streams
+    pick_first: bool | None = None  # moments wait for a person instead of becoming clips at once
+    live_transcript: bool | None = None  # write down what is said, on this computer
+    listen_for: list[str] | str | None = None  # words that mark a moment; needs the transcript
 
     def options(self) -> dict:
         try:
             return pipeline.clean_options(self.formats, self.clips, self.clip_seconds, self.captions,
                                           self.caption_style, self.hook, self.progress_bar, self.jump_cuts,
                                           self.zoom, self.cover_intro, self.campaign, self.tease, self.replay,
-                                          self.beat, self.ranking, self.spoken_language, self.captions_language)
+                                          self.beat, self.ranking, self.spoken_language, self.captions_language,
+                                          self.pick_first, self.live_transcript, self.listen_for)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
 
@@ -201,7 +207,9 @@ def llm_test():
 
 def _with_clips(job: dict) -> dict:
     clips = [{**c, "error": stored_error(c["error"])} for c in get_store().children(job["id"])]
-    return {**job, "error": stored_error(job["error"]), "clips": clips}
+    meta = {k: v for k, v in job["meta"].items() if k != "live"}  # the Live Studio asks for that by itself
+    waiting = sum(m["status"] == "waiting" for m in get_store().moments(job["id"])) if job["source_type"] == "live" else 0
+    return {**job, "meta": meta, "error": stored_error(job["error"]), "clips": clips, "moments_waiting": waiting}
 
 
 @app.get("/api/jobs", dependencies=[Depends(require_token)])
@@ -299,6 +307,71 @@ def stop_live(job_id: str):
         raise HTTPException(404)
     store.update(job_id, meta={"stop_requested": True})
     return {"status": "stopping"}
+
+
+def _live(job_id: str) -> dict:
+    job = get_store().get(job_id)
+    if not job or job["kind"] != "source" or not (job["source_type"] == "live" or (job["meta"].get("live"))):
+        raise HTTPException(404)
+    return job
+
+
+@app.get("/api/live/{job_id}", dependencies=[Depends(require_token)])
+def live_studio(job_id: str):
+    """What the Live Studio shows of one stream: its state, its timeline and its moments."""
+    job, store = _live(job_id), get_store()
+    clips = store.children(job_id)
+    return {"id": job_id, "title": job["title"], "source": job["source"], "status": job["status"], "error": stored_error(job["error"]),
+            "options": pipeline.job_options(job), "stopping": bool(job["meta"].get("stop_requested")), "live": job["meta"].get("live"),
+            "progress": job["meta"].get("progress"), "now": time.time(),
+            "moments": [{"id": m["id"], "status": m["status"], "title": m["title"], "score": m["score"], "start_s": m["start_s"],
+                         "end_s": m["end_s"], **m["meta"], "has_video": Path(m["raw_path"]).exists(),
+                         "clips": [{"id": c["id"], "status": c["status"], "title": c["title"], "format": c["meta"].get("format"),
+                                    "start_s": c["start_s"], "end_s": c["end_s"]} for c in clips if c["meta"].get("moment") == m["id"]]}
+                        for m in store.moments(job_id)]}
+
+
+@app.post("/api/live/{job_id}/mark", dependencies=[Depends(require_token)])
+def live_mark(job_id: str):
+    """Save what just happened as a moment."""
+    if _live(job_id)["status"] != "recording":
+        raise HTTPException(409, "This stream is not being watched now.")
+    get_store().update(job_id, meta={"mark": {"at": time.time()}})
+    return {"status": "marked"}
+
+
+class PartIn(BaseModel):
+    start_s: float = Field(ge=0, allow_inf_nan=False)
+    end_s: float = Field(ge=0, allow_inf_nan=False)
+
+
+@app.post("/api/live/moments/{moment_id}/clip", dependencies=[Depends(require_token)])
+def live_clip(moment_id: str, body: PartIn):
+    try:
+        return {"clips": live.choose(moment_id, body.start_s, body.end_s)}
+    except LookupError as e:
+        raise HTTPException(404) from e
+    except live.NotPossible as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.post("/api/live/moments/{moment_id}/drop", dependencies=[Depends(require_token)])
+def live_drop(moment_id: str):
+    try:
+        live.drop(moment_id)
+    except LookupError as e:
+        raise HTTPException(404) from e
+    except live.NotPossible as e:
+        raise HTTPException(409, str(e)) from e
+    return {"status": "dropped"}
+
+
+@app.get("/media/moment/{moment_id}.mp4", dependencies=[Depends(require_token)])
+def moment_video(moment_id: str):
+    m = get_store().get(moment_id)
+    if not m or m["kind"] != "moment" or not Path(m["raw_path"]).exists():
+        raise HTTPException(404)
+    return FileResponse(m["raw_path"], media_type="video/mp4")
 
 
 @app.get("/jobs/{job_id}", dependencies=[Depends(require_token)])
@@ -494,6 +567,8 @@ def rerender(job_id: str, body: RerenderIn | None = None):
         raise HTTPException(404)
     if job["status"] in ("rendering", "publishing", "published", "queued"):
         raise HTTPException(409, f"clip is {job['status']}")
+    if not Path(job["raw_path"] or "").exists():
+        raise HTTPException(409, "The video this clip was cut from was deleted.")
     changes = {}
     if body:
         try:
@@ -523,6 +598,7 @@ def retry(job_id: str):
     elif job["kind"] == "clip":
         pipeline._dispatch("render_clip_task", job_id)
     else:
+        store.update(job_id, meta={"stop_requested": False})  # an earlier "Stop watching" is over
         store.transition(job_id, "failed", "queued", error=None)
         pipeline._dispatch("record_live_task" if job["source_type"] == "live" else "ingest_source_task", job_id)
     return {"status": "retrying"}

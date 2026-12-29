@@ -51,7 +51,11 @@ class Voice(Input):
     tone: Line = ""
     audience: Line = ""
     language: Line = ""
+    industry: Line = ""
+    prefer: Annotated[list[Line], Field(max_length=50)] = []  # words and names to use, as they are written
     avoid: Annotated[list[Line], Field(max_length=50)] = []
+    rules: Annotated[list[Line], Field(max_length=20)] = []  # what the texts must or must not say
+    cta: Line = ""  # ends the description of every clip, word for word
 
 
 class NewBrand(Input):

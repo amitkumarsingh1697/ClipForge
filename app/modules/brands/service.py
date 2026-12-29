@@ -162,10 +162,16 @@ def preferences(brand: Brand) -> dict:
     out = {k: kit[k] for k in ("watermark", "beat_volume", "default_hashtags") if kit.get(k) is not None}
     out["brand"] = {k: v for k, v in (kit.get("colors") or {}).items() if v}
     out["caption_look"] = {k: v for k, v in (kit.get("captions") or {}).items() if v is not None}
-    notes = [f"{label}: {voice[k]}" for k, label in (("tone", "Tone"), ("audience", "Audience"),
-                                                     ("language", "Write in this language")) if voice.get(k)]
+    notes = [f"{label}: {voice[k]}" for k, label in (
+        ("industry", "Industry"), ("tone", "Tone"), ("audience", "Audience"), ("language", "Write in this language")) if voice.get(k)]
     if voice.get("avoid"):
         notes.append(f"Never use these words: {', '.join(voice['avoid'])}")
+    if voice.get("prefer"):
+        notes.append(f"Words and names of this brand, written exactly like this: {', '.join(voice['prefer'])}")
+    notes += [f"Rule: {r}" for r in voice.get("rules") or []]
+    if voice.get("cta"):
+        out["cta"] = voice["cta"]
+        notes.append(f"This call to action is added below by itself, so don't repeat it: {voice['cta']}")
     if notes:
         out["brand_notes"] = "\n".join(notes)
     return out

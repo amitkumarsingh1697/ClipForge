@@ -13,7 +13,7 @@ class Job(HasId, TenantOwned, Base):
     __tablename__ = "processing_jobs"
     __table_args__ = (
         UniqueConstraint("org_id", "id"), UniqueConstraint("org_id", "idempotency_key"),
-        CheckConstraint("kind IN ('ingest', 'render', 'preview')"),
+        CheckConstraint("kind IN ('ingest', 'render', 'preview', 'write')"),
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')"),
         ForeignKeyConstraint(["org_id", "client_id"], ["clients.org_id", "clients.id"], ondelete="CASCADE"),
         Index("processing_jobs_due", "run_after", postgresql_where=text("status = 'queued'")),

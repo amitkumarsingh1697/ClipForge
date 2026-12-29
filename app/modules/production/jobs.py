@@ -24,6 +24,7 @@ from app.modules.clients import service as clients
 from app.modules.content.models import Clip, ContentProject, SourceVideo
 from app.modules.notifications import service as notifications
 from app.modules.production.models import Job, UnusedFile
+from app.modules.texts.models import WrittenText
 
 log = logging.getLogger(__name__)
 LEASE_S = 60
@@ -104,6 +105,10 @@ def remove_unused_files() -> int:
 
 def _mark_subject(s: TenantSession, job: Job, status: str, error: str | None) -> None:
     if job.kind == "preview":  # a brand has no status: the job itself says how it went
+        return
+    if job.kind == "write":
+        s.execute(update(WrittenText).where(WrittenText.id == job.subject_id).values(
+            status="failed" if status == "failed" else "writing", error=error))
         return
     values = {"engine_status": status, "error": error, "updated_at": func.clock_timestamp()}
     if job.kind == "ingest":
@@ -214,7 +219,7 @@ def _load(s: TenantSession, ctx: Context, job_id: uuid.UUID) -> Job:
 
 
 def listing(ctx: Context, limit: int, client_id: uuid.UUID | None, status: str | None) -> list[Job]:
-    q = select(Job).where(Job.kind != "preview", Job.client_id.in_(clients.visible_ids(ctx))).order_by(Job.created_at.desc(), Job.id)
+    q = select(Job).where(Job.kind.in_(("ingest", "render")), Job.client_id.in_(clients.visible_ids(ctx))).order_by(Job.created_at.desc(), Job.id)
     if client_id:
         q = q.where(Job.client_id == client_id)
     if status:
