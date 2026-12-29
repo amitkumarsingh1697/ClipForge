@@ -50,6 +50,8 @@ KINDS = {
     "account_broken": Kind(True, True),
     "posted": Kind(True, False),
     "post_failed": Kind(True, True),
+    "report_ready": Kind(True, True),
+    "report_sent": Kind(True, False),
     "client_asked": Kind(True, True, client=True),
     "agency_wrote": Kind(True, True, client=True),
 }

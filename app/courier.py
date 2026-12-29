@@ -17,6 +17,7 @@ from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table t
 from app.modules.analytics import collect, learn
 from app.modules.notifications import service as notifications
 from app.modules.posts import service as posts
+from app.modules.reports import schedules
 from app.modules.reports import service as reports
 from app.modules.social import service as social
 from app.utils.logs import setup_logging
@@ -36,6 +37,12 @@ def repeat(stopping: threading.Event, what: Callable[[], object], pause: float =
         stopping.wait(pause)
 
 
+def make_reports() -> None:
+    schedules.make_due()
+    reports.fill_due()
+    schedules.mail_due()
+
+
 def run(stopping: threading.Event) -> None:
     s = get_settings()
     mail = bool(s.mail_url and s.mail_from and s.public_url)
@@ -44,7 +51,7 @@ def run(stopping: threading.Event) -> None:
     cleaned = float("-inf")
     others = [threading.Thread(target=repeat, args=(stopping, lambda: posts.publish_due(stopping)), name=f"publisher-{i}")
               for i in range(PUBLISHERS)]
-    others.append(threading.Thread(target=repeat, args=(stopping, reports.fill_due), name="reports"))
+    others.append(threading.Thread(target=repeat, args=(stopping, make_reports), name="reports"))
     others.append(threading.Thread(target=repeat, args=(stopping, lambda: collect.ask_due(stopping)), name="numbers"))
     others.append(threading.Thread(target=repeat, args=(stopping, learn.learn_due, LEARNING_S), name="learning"))
     for t in others:

@@ -13,6 +13,7 @@ import { Filter } from '@/ui/Filter'
 import { Empty, Loaded, Page, Panel } from '@/ui/Page'
 import { Status } from '@/ui/Status'
 import { ReportForm } from './ReportForm'
+import { Schedules } from './Schedules'
 
 export function ReportStatus({ report: r }: { report: ReportItem }) {
   if (r.status === 'collecting') return <Status tone="busy">Collecting numbers</Status>
@@ -38,6 +39,7 @@ export function Reports() {
           </Filter>
         </div>
       )}
+      {make && clients.length > 0 && <Schedules clientId={client} />}
       <Panel flush>
         <Loaded query={reports}>
           {({ items, next_cursor }) =>

@@ -9,7 +9,7 @@
 | Migrations | `alembic upgrade head` | once per release, before the rest |
 | API | the image's default command, port 8080 | 1 or more |
 | Worker | `python -m app.modules.production.worker` | 1 per 4 CPUs, with 4 GB of memory and 60 GB of disk at `/work` |
-| Courier | `python -m app.courier` | 1, small. It publishes the posts, sends the notification emails and checks the connected social accounts. Without it, nothing is posted. It reads the videos from storage in pieces and needs no disk |
+| Courier | `python -m app.courier` | 1, small. It publishes the posts, sends the notification emails, collects the numbers, makes the regular reports and checks the connected social accounts. Without it, nothing is posted. It reads the videos from storage in pieces and needs no disk |
 
 Outside of the image: PostgreSQL 16, private S3-compatible storage, an email provider, and a proxy that ends HTTPS. Redis is not needed.
 

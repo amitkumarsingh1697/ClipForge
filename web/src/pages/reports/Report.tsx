@@ -76,6 +76,15 @@ const LINK: Record<ReportLink['status'], Parameters<typeof Status>[0]> = {
   revoked: { tone: 'off', children: 'Withdrawn' },
 }
 
+/** The emails of a regular report leave a moment later. A person's email left with the click. */
+const MAIL: Record<NonNullable<ReportLink['mail']>, Parameters<typeof Status>[0] | null> = {
+  due: { tone: 'busy', children: 'Email on its way' },
+  sending: { tone: 'busy', children: 'Email on its way' },
+  sent: null,
+  failed: { tone: 'bad', children: 'Email not sent' },
+  unknown: { tone: 'wait', children: 'Email unclear' },
+}
+
 function Links({ links }: { links: ReportLink[] }) {
   const { id, org } = useWorkspace()
   const [revoking, setRevoking] = useState<ReportLink | null>(null)
@@ -93,11 +102,11 @@ function Links({ links }: { links: ReportLink[] }) {
             <div className="min-w-0">
               <p className="truncate font-medium">{l.name} <span className="font-normal text-text-3">{l.email}</span></p>
               <p className="text-sm text-text-3">
-                Sent {ago(l.created_at)}, {l.opened_at ? `first opened ${ago(l.opened_at)}` : 'not opened yet'}{l.status === 'open' && `, works until ${date(l.expires_at, org.timezone)}`}
+                {l.mail && MAIL[l.mail] ? 'Added' : 'Sent'} {ago(l.created_at)}, {l.opened_at ? `first opened ${ago(l.opened_at)}` : 'not opened yet'}{l.status === 'open' && `, works until ${date(l.expires_at, org.timezone)}`}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Status {...LINK[l.status]} />
+              <Status {...((l.status === 'open' && !l.opened_at && l.mail && MAIL[l.mail]) || LINK[l.status])} />
               {l.status === 'open' && <IconButton icon={Link2Off} label={`Withdraw the link for ${l.name}`} onClick={() => setRevoking(l)} />}
             </div>
           </li>

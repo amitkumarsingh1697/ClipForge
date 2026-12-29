@@ -72,6 +72,7 @@ flowchart LR
 1. **Reports → New report:** client, last week, last month or other days, and if wanted one campaign or platform.
 2. The platforms are asked once, and the answer is frozen. A dash means that no number was given, and the post says why.
 3. Read it, download PDF or CSV, and **Send to the client**. Their link opens the same report in their look, and shows when it was opened.
+4. **Regular reports → Add** makes one every week or month. It waits for you, or goes to the client by itself. When a number is missing or nothing was posted, it always waits, and you are told why.
 
 ## When something goes wrong
 

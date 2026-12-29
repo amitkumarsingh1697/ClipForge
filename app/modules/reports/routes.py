@@ -13,7 +13,7 @@ from app.core.context import Context
 from app.core.mail import send_later
 from app.core.paging import after, marker
 from app.modules.identity.deps import From
-from app.modules.reports import pdf, service
+from app.modules.reports import pdf, schedules, service
 from app.modules.reports.models import Report, ReportLink
 from app.modules.reports.numbers import COUNTS
 from app.modules.workspaces.deps import require
@@ -118,6 +118,7 @@ class ReportLinkOut(BaseModel):
     name: str
     email: str
     status: Literal["open", "expired", "revoked"]
+    mail: Literal["due", "sending", "sent", "failed", "unknown"] | None  # null: a person sent it
     opened_at: datetime | None
     expires_at: datetime
     created_at: datetime
@@ -136,6 +137,55 @@ class SendReport(Input):
     email: EmailStr
     message: Words | None = None
     days: Annotated[int, Field(ge=1, le=365)] = 90
+
+
+class Recipient(Input):
+    name: Name
+    email: EmailStr
+
+
+class SchedulePatch(Input):
+    """Left out: it stays as it is. Null empties the first four, and changes nothing in the others."""
+    brand_id: uuid.UUID | None = None
+    campaign_id: uuid.UUID | None = None
+    platform: Platform | None = None
+    note: Words | None = None
+    every: Literal["week", "month"] | None = None
+    title: Name | None = None
+    send: bool | None = None
+    recipients: Annotated[list[Recipient], Field(max_length=schedules.MOST_PEOPLE)] | None = None
+    active: bool | None = None
+
+
+class NewSchedule(Input):
+    client_id: uuid.UUID
+    every: Literal["week", "month"]
+    title: Name
+    note: Words | None = None
+    brand_id: uuid.UUID | None = None
+    campaign_id: uuid.UUID | None = None
+    platform: Platform | None = None
+    send: bool = False  # true: goes to the recipients by itself, when no number is missing
+    recipients: Annotated[list[Recipient], Field(max_length=schedules.MOST_PEOPLE)] = []
+
+
+class ScheduleOut(Output):
+    id: uuid.UUID
+    client_id: uuid.UUID
+    brand_id: uuid.UUID | None
+    campaign_id: uuid.UUID | None
+    platform: Platform | None
+    every: Literal["week", "month"]
+    title: str
+    note: str | None
+    send: bool
+    recipients: list[Recipient]
+    active: bool
+    next_at: datetime  # when active
+
+
+class Schedules(BaseModel):
+    items: list[ScheduleOut]
 
 
 class ReportSent(BaseModel):
@@ -160,7 +210,7 @@ def _page(p: service.Page) -> ReportPage:
 
 def _link(x: ReportLink) -> ReportLinkOut:
     status = "revoked" if x.revoked_at else "expired" if x.expires_at < service._now() else "open"
-    return ReportLinkOut(id=x.id, name=x.name, email=x.email, status=status, opened_at=x.opened_at, expires_at=x.expires_at,
+    return ReportLinkOut(id=x.id, name=x.name, email=x.email, status=status, mail=x.mail, opened_at=x.opened_at, expires_at=x.expires_at,
                          created_at=x.created_at)
 
 
@@ -230,6 +280,29 @@ def send_report(report_id: uuid.UUID, body: SendReport, ctx: Send, tasks: Backgr
 @router.delete(ORG + "/report-links/{report_link_id}", status_code=204)
 def revoke_report_link(report_link_id: uuid.UUID, ctx: Send) -> None:
     service.revoke(ctx, report_link_id)
+
+
+@router.get(ORG + "/report-schedules")
+def list_schedules(ctx: Send, client_id: uuid.UUID | None = None) -> Schedules:
+    return Schedules(items=[ScheduleOut.model_validate(x) for x in schedules.listing(ctx, client_id)])
+
+
+@router.post(ORG + "/report-schedules", status_code=201)
+def create_schedule(body: NewSchedule, ctx: Send) -> ScheduleOut:
+    """The first report comes at 8:00 on the client's clock, next Monday or on the first of the next month."""
+    return ScheduleOut.model_validate(schedules.create(ctx, body.client_id, body.model_dump(exclude={"client_id"})))
+
+
+@router.patch(ORG + "/report-schedules/{report_schedule_id}")
+def change_schedule(report_schedule_id: uuid.UUID, body: SchedulePatch, ctx: Send) -> ScheduleOut:
+    values = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None or k in ("brand_id", "campaign_id", "platform", "note")}
+    return ScheduleOut.model_validate(schedules.change(ctx, report_schedule_id, values))
+
+
+@router.delete(ORG + "/report-schedules/{report_schedule_id}", status_code=204)
+def delete_schedule(report_schedule_id: uuid.UUID, ctx: Send) -> None:
+    """Reports that it made stay."""
+    schedules.remove(ctx, report_schedule_id)
 
 
 # ---------------------------------------------------------------- the client's side
