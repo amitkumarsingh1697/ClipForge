@@ -179,7 +179,7 @@ const count = (n: number) => new Intl.NumberFormat('en').format(n)
 const dollars = (micros: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', ...(micros && micros < 10_000 ? { maximumSignificantDigits: 2 } : {}) }).format(micros / 1_000_000)
 
-const PURPOSES: Record<string, string> = { texts: 'Titles and texts', translation: 'Translating captions', ranking: 'Choosing moments', moments: 'Finding moments' }
+const PURPOSES: Record<string, string> = { texts: 'Titles and texts', text_posts: 'Text posts', ideas: 'Ideas for hooks', translation: 'Translating captions', ranking: 'Choosing moments', moments: 'Finding moments' }
 const OUTCOMES: Record<string, string> = {
   ok: 'Answered', invalid_output: 'Unusable answer', refused: 'Declined', rate_limited: 'Too busy', timeout: 'Too slow', error: 'Failed',
 }

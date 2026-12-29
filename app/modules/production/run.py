@@ -16,7 +16,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 
 from app import pipeline
 from app.config import get_settings
@@ -37,8 +37,10 @@ from app.modules.production.models import Job
 from app.modules.production.store import HostedJobStore
 from app.modules.social.platforms.base import NeedsReconnect
 from app.modules.social.platforms.base import Refused as DriveRefused
-from app.services import video_editor
-from app.utils import progress
+from app.modules.texts import service as texts
+from app.modules.texts.models import WrittenText
+from app.services import cards, llm, video_editor, writing
+from app.utils import progress, runtime_settings
 from app.utils.errors import public_error
 from app.utils.logs import setup_logging
 from app.utils.media import MediaError, probe
@@ -262,6 +264,47 @@ def preview(lease: jobs.Lease, brand_id: uuid.UUID, folder: Path) -> None:
         s.execute(update(Brand).where(Brand.id == brand_id).values(preview_key=key, preview_version=brand.kit_version))
 
 
+# ---------------------------------------------------------------- a text from a clip
+def _said(clip: Clip) -> str:
+    heard = clip.engine_meta.get("words") or {}
+    return " ".join(w[2] for w in heard.get("items") or [] if clip.start_s <= w[0] < clip.end_s)
+
+
+def write(lease: jobs.Lease, text_id: uuid.UUID, folder: Path) -> None:
+    with tenant_session(lease.org_id) as s:
+        row = s.get(WrittenText, text_id)
+        if row is None:
+            raise Refused("not_found", "This was deleted in the meantime.")
+    clip, source, brand = _load(lease, Clip, row.clip_id)
+    found = {"title": row.title, "body": row.body, "data": row.data}
+    if row.by_ai:
+        said = _said(clip)
+        if len(said.split()) < texts.ENOUGH_WORDS:
+            raise Refused("no_speech", "Hardly anything is said in this clip, so there is nothing to write about.")
+        ctx = _context(lease, clip, brand, folder, [])
+        with context.use(ctx):
+            if not llm.enabled(ctx.preferences):
+                raise Refused("no_ai", texts.NO_AI)
+            try:
+                found = writing.write(row.kind, said, source.title or "", clip.title or "", {**runtime_settings.load()},
+                                      avoid=[row.body] if row.body else None)
+            except llm.LLMError as e:
+                raise Refused("ai_failed", public_error(e).message) from None
+        if row.kind == "quote_card":
+            found["title"] = row.title  # who said it
+    key = None
+    if row.kind == "quote_card":
+        with context.use(_look(brand, folder)):
+            out = cards.quote_card(folder / "card.jpg", found["body"], found["title"])
+        key = storage.new_key(lease.org_id, clip.client_id, "card", ".jpg")
+        storage.put(key, out, "image/jpeg")
+    with tenant_session(lease.org_id) as s:
+        jobs.succeed(s, lease)
+        s.execute(update(WrittenText).where(WrittenText.id == text_id).values(
+            **found, status="ready", error=None, picture_key=key, by_ai=False,
+            updated_at=func.now()))
+
+
 # ---------------------------------------------------------------- the process
 def _die_with_the_worker() -> None:
     """If the worker is killed, stop too, with everything started from here."""
@@ -286,7 +329,7 @@ def main(org_id: str, job_id: str, token: str) -> int:
         with tenant_session(lease.org_id) as s:
             lease.check(s)
             job = s.get(Job, lease.job_id)
-        {"ingest": ingest, "render": render, "preview": preview}[job.kind](lease, job.subject_id, folder)
+        {"ingest": ingest, "render": render, "preview": preview, "write": write}[job.kind](lease, job.subject_id, folder)
         return FINISHED
     except Refused as e:
         jobs.fail(lease, e.code, e.message)

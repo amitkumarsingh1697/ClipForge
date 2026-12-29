@@ -13,6 +13,7 @@ class Template(HasId, TenantOwned, Base):
     """Choices for making clips, to start a project with. A project copies them, so a later change does not reach it."""
     __tablename__ = "templates"
     __table_args__ = (UniqueConstraint("org_id", "id"),
+                      ForeignKeyConstraint(["org_id"], ["organizations.id"], ondelete="CASCADE"),
                       UniqueConstraint("org_id", "client_id", "name", postgresql_nulls_not_distinct=True),
                       ForeignKeyConstraint(["org_id", "client_id"], ["clients.org_id", "clients.id"], ondelete="CASCADE"))
 

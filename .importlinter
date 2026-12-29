@@ -35,6 +35,8 @@ source_modules =
     app.modules.ai_gateway
     app.modules.uploads
     app.modules.production
+    app.modules.templates
+    app.modules.texts
 forbidden_modules =
     app.core.db
 allow_indirect_imports = True

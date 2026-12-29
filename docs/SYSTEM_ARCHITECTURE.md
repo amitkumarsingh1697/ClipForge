@@ -112,6 +112,8 @@ Built in P-1. Every request goes through `llm.chat_json()`, in both editions:
 
 **Captions** (P-3). The words that were heard stay in `engine_meta.words`, in seconds of the original. `engine_meta.translation` holds the other language next to them, with the part of the original that it covers, so an edit only translates what is new and corrections stay. `subtitles.cues` makes the lines that the .srt and .vtt files use. The fonts of the app are in `app/assets/fonts` (open licences). `app/core/fonts.py` checks a brand's own font and gives it one fixed family name, so a font cannot pass for another. ffmpeg gets a folder with the fonts of this one clip, so no client's font is ever in reach of another client's clip.
 
+**Before it goes out, and texts** (P-5). `checks.find` looks at what is already known about a clip and costs nothing: no AI is asked. It runs when somebody opens the clip, so a changed brand counts at once. `writing.write` gives the AI only the words that are said inside the clip, and `writing.is_quote` compares a quote with them word by word. A `write` job does it in the worker, which also draws the quote card with ffmpeg and the brand's font, colours and logo.
+
 In the hosted edition the engine's fifth port, `EngineContext.ai`, checks the workspace's monthly limit before each request and writes an `ai_runs` row after it: purpose, model, outcome, tokens, time and cost, never the content. The cost is known only for models in `llm_prices.py`, and for OpenRouter, which reports it.
 
 ## 7. Dependency analysis

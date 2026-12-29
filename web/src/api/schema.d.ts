@@ -927,6 +927,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Texts */
+        get: operations["list_texts_api_v1_orgs__org_id__clips__clip_id__texts_get"];
+        put?: never;
+        /**
+         * Create Text
+         * @description The AI writes from what is said in the clip. New ideas take the place of the earlier ones.
+         */
+        post: operations["create_text_api_v1_orgs__org_id__clips__clip_id__texts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clips/{clip_id}/versions": {
         parameters: {
             query?: never;
@@ -1746,6 +1767,81 @@ export interface paths {
         post?: never;
         /** Delete Template */
         delete: operations["delete_template_api_v1_orgs__org_id__templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/texts/{text_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Text
+         * @description A change takes an approval back.
+         */
+        put: operations["change_text_api_v1_orgs__org_id__texts__text_id__put"];
+        post?: never;
+        /** Delete Text */
+        delete: operations["delete_text_api_v1_orgs__org_id__texts__text_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/texts/{text_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Approve Text */
+        put: operations["approve_text_api_v1_orgs__org_id__texts__text_id__approval_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/texts/{text_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Text File
+         * @description The text as a Markdown file. The picture of a quote card has its own link.
+         */
+        get: operations["get_text_file_api_v1_orgs__org_id__texts__text_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/texts/{text_id}/rewrite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rewrite Text */
+        post: operations["rewrite_text_api_v1_orgs__org_id__texts__text_id__rewrite_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2887,6 +2983,24 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** Ideas */
+        Ideas: {
+            /**
+             * Descriptions
+             * @default []
+             */
+            descriptions: string[];
+            /**
+             * Hooks
+             * @default []
+             */
+            hooks: string[];
+            /**
+             * Titles
+             * @default []
+             */
+            titles: string[];
+        };
         /** InvitationList */
         InvitationList: {
             /** Items */
@@ -3508,6 +3622,24 @@ export interface components {
             name: string;
             /** @default {} */
             options: components["schemas"]["Options"];
+        };
+        /** NewText */
+        NewText: {
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "linkedin" | "x" | "newsletter" | "blog_outline" | "quote_card" | "ideas";
+            /**
+             * Title
+             * @default
+             */
+            title: string;
         };
         /** NewTime */
         NewTime: {
@@ -4583,6 +4715,87 @@ export interface components {
             /** Name */
             name: string;
             options: components["schemas"]["Options"];
+        };
+        /** TextApproval */
+        TextApproval: {
+            /** Approved */
+            approved: boolean;
+            /** Base Version */
+            base_version: number;
+        };
+        /** TextBase */
+        TextBase: {
+            /** Base Version */
+            base_version: number;
+        };
+        /** TextChange */
+        TextChange: {
+            /** Base Version */
+            base_version: number;
+            /** Body */
+            body: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /** TextList */
+        TextList: {
+            /** Items */
+            items: components["schemas"]["TextOut"][];
+        };
+        /** TextOut */
+        TextOut: {
+            /** Approved At */
+            approved_at: string | null;
+            /** Approved By */
+            approved_by: string | null;
+            /** Body */
+            body: string;
+            /**
+             * Clip Id
+             * Format: uuid
+             */
+            clip_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Download Url */
+            download_url: string | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            ideas: components["schemas"]["Ideas"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "linkedin" | "x" | "newsletter" | "blog_outline" | "quote_card" | "ideas";
+            /** Notes */
+            notes: string[];
+            /** Picture Url */
+            picture_url: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "writing" | "ready" | "failed";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
         };
         /** Total */
         Total: {
@@ -7185,6 +7398,74 @@ export interface operations {
             };
         };
     };
+    list_texts_api_v1_orgs__org_id__clips__clip_id__texts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_text_api_v1_orgs__org_id__clips__clip_id__texts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_versions_api_v1_orgs__org_id__clips__clip_id__versions_get: {
         parameters: {
             query?: never;
@@ -9275,6 +9556,176 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_text_api_v1_orgs__org_id__texts__text_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                text_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_text_api_v1_orgs__org_id__texts__text_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                text_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_text_api_v1_orgs__org_id__texts__text_id__approval_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                text_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextApproval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_text_file_api_v1_orgs__org_id__texts__text_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                text_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rewrite_text_api_v1_orgs__org_id__texts__text_id__rewrite_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                text_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextBase"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextOut"];
+                };
             };
             /** @description Validation Error */
             422: {

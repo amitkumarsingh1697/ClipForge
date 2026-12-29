@@ -21,7 +21,7 @@ flowchart LR
 *Account manager and up*
 
 1. **Clients → Add client.** Confirm that the client allows their videos to be cut and published. Nothing can be uploaded before that, and the name and time are kept.
-2. **Brands:** logo, colours, caption style, shapes, watermark, hashtags, voice. The preview is a real render.
+2. **Brands:** logo, colours, caption style, shapes, watermark, hashtags, fonts, voice (with words to avoid and a call to action). The preview is a real render.
 3. **Accounts:** sign in at YouTube, Meta or TikTok, and pick the accounts that belong to this client.
 4. **Settings → Who approves a clip:** a colleague, the client, or both.
 5. **Team:** who works on this client. Everyone else gets "not found", also through the API.
@@ -30,10 +30,12 @@ flowchart LR
 
 *Editor and up*
 
-1. **Content Studio → New project**, alone or in a campaign with dates and targets.
+1. **Content Studio → New project**, alone or in a campaign with dates and targets. A **template** fills in the choices.
 2. Drop videos, or **From Google Drive**. An upload that breaks off goes on where it stopped.
 3. The project page shows the steps the engine is really in. Clips appear as they are finished.
-4. **Edit:** trim, choose the part of the picture, correct captions, texts and cover. Saving makes a new version.
+4. **Edit:** trim, choose the part of the picture, correct captions, texts and cover. Saving makes a new version. **Suggest ideas** has the AI write other hooks and titles.
+5. **Before it goes out** in the clip's window says what to look at once more.
+6. **Posts from this clip** makes a LinkedIn post, a thread, a newsletter part, an article outline or a quote card out of it, to edit, approve and download.
 
 ## 3. Review inside the agency
 

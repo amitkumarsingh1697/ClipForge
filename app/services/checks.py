@@ -60,7 +60,7 @@ def _speech(meta: dict, start: float, end: float) -> Iterable[tuple[str, str]]:
         yield "captions", f"Check these words in the captions, they were hard to hear: {_list(unsure)}."
 
 
-def _brand(text: str, voice: dict) -> Iterable[tuple[str, str]]:
+def brand(text: str, voice: dict) -> Iterable[tuple[str, str]]:
     if found := [w for w in voice.get("avoid") or [] if w and _has(text, w)]:
         yield "brand", f"This brand avoids {_list(found)}."
 
@@ -82,7 +82,7 @@ def find(meta: dict, *, start: float, end: float, title: str, copy: dict | None 
         out.append(("texts", f"The AI could not write the texts, so they are made from the video's title: {meta['llm_error']}"))
     shown = " ".join(str(c[2]) for c in meta.get("cues") or [])
     texts = " ".join([title, meta.get("hook_text") or "", meta.get("cover_text") or "", (copy or {}).get("instagram") or "", shown])
-    out += _brand(texts, voice)
+    out += brand(texts, voice)
     if older_look:
         out.append(("brand", "The brand was changed after this clip was made. A new version would use the changes."))
     hook = (meta.get("hook_text") or "").strip()

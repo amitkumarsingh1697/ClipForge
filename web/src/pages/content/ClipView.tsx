@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Download, History, MessageSquare, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { Download, FileText, History, MessageSquare, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { clipQuery, clipStatus, FORMATS, media, mediaQuery, projectQuery, versionsQuery, type Clip } from '@/lib/content'
 import { dateTime, duration, size } from '@/lib/format'
@@ -160,6 +160,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             <ButtonLink look="primary" icon={Pencil} to="/w/$slug/clips/$clipId/edit" params={{ slug, clipId: clip.id }}>Edit</ButtonLink>
           )}
           {clip.version > 0 && <ButtonLink icon={MessageSquare} to="/w/$slug/clips/$clipId/review" params={{ slug, clipId: clip.id }}>Review and comments</ButtonLink>}
+          {clip.version > 0 && <ButtonLink icon={FileText} to="/w/$slug/clips/$clipId/texts" params={{ slug, clipId: clip.id }}>Posts from this clip</ButtonLink>}
           <Button icon={Download} disabled={!version} busy={fetching} onClick={() => void download()}>
             Download
           </Button>
