@@ -33,7 +33,7 @@ Permissions are strings checked on the server. Roles are rows, so a workspace ca
 
 | Permission group | Owner | Admin | Account manager | Content manager | Editor | Reviewer | Client approver | Viewer |
 |---|---|---|---|---|---|---|---|---|
-| `billing.manage`, `org.delete` | ✓ | | | | | | | |
+| `billing.manage`, `org.delete` (also downloading everything) | ✓ | | | | | | | |
 | `org.manage`, `members.manage` | ✓ | ✓ | | | | | | |
 | `clients.create` | ✓ | ✓ | | | | | | |
 | `clients.manage`, `accounts.connect` | ✓ | ✓ | ✓ | | | | | |

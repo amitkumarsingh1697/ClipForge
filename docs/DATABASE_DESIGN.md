@@ -39,7 +39,7 @@ erDiagram
 | 4 Agency workflows | `social_accounts`, `drive_logins`, `campaigns`, `approval_requests`, `approval_links`, `approval_decisions`, `comments`, `posts`, `analytics_snapshots`, `reports`, `report_links`, `notifications` |
 | 5 AI production | `ai_runs` (0020: append-only, never what was asked or answered). The choice of models and the monthly limit are in `organizations.settings.ai`, so there is no `ai_configurations`. `templates` (0022): a name, options, and a client if it is only for one. `texts` (0023): what was written from a clip, with a `version` that every change raises and that takes an approval back |
 | 6 Analytics | `post_numbers` (0024), `learned_models` (0025: one row per client, replaced every day), `report_schedules` (0026: deleted with its campaign, so that a report never becomes about everything) |
-| 7 Commercial | `billing_accounts` (who the invoices are for, the trial, a plan by agreement), `subscriptions` (each choice of a plan is a row), `invoices` (append-only), `invoice_numbers`, `provider_prices`, `payment_events` (the app can't read it) (all 0027). `plan_now()` derives a workspace's plan |
+| 7 Commercial | `billing_accounts` (who the invoices are for, the trial, a plan by agreement), `subscriptions` (each choice of a plan is a row), `invoices` (append-only), `invoice_numbers`, `provider_prices`, `payment_events` (the app can't read it) (all 0027). `plan_now()` derives a workspace's plan. `workspace_exports` (0028), and for the time after a workspace: `kept_invoices` and `erased_workspaces`, which the app can't read |
 
 `content_projects.campaign_id` is added with `campaigns` in stage 4, and so are `clips.editor_membership_id` and `clips.due_at` (migration 0011). `clips.work_key` and `strip_key` (0012) are the files the editor works with; they go when the original does.
 
@@ -54,6 +54,7 @@ erDiagram
 - **JSONB** holds only documents that are read whole (edit spec, brand kit, progress) and are validated in code. Anything filtered, sorted or joined is a column.
 - **`engine_meta`** carries what the engine keeps in `meta` today, so it can move over without a rewrite. Product code must not query it. Updates merge in SQL (`engine_meta || $1`), which fixes the lost updates of B-06.
 - **Deleting a client** cascades to its content. Audit rows stay, with labels instead of links.
+- **Deleting a workspace** sets `deleted_at`, and every way in checks that. Only `system_orgs_erase` can delete the row, and it checks the 30 days itself. Everything else goes with it by foreign key, so a new tenant table needs its `ON DELETE CASCADE`.
 
 ## 4. Mapping from today
 

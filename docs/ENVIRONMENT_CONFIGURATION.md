@@ -101,9 +101,10 @@ The API and the courier need them. Without all three Razorpay values nothing is 
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | From Razorpay. With a key that begins with `rzp_test_`, every page about payments says that no real money moves |
 | `RAZORPAY_WEBHOOK_SECRET` | A long random text that you also enter at Razorpay |
 | `TRIAL_DAYS` | 14 by default |
-| `SELLER_NAME`, `SELLER_ADDRESS`, `SELLER_EMAIL` | Who sells ClipForge, on invoices |
+| `SELLER_NAME`, `SELLER_ADDRESS`, `SELLER_EMAIL` | Who sells ClipForge, on invoices and on the public pages |
 | `SELLER_GSTIN` | With it, 18% GST is added to the prices. Without it, no tax |
 | `SELLER_SAC` | The service code on GST invoices |
+| `TERMS_VERSION` | The date of the terms and the privacy page, such as `2027-03-01`. Set it once a lawyer has checked both. Until then they say that they are drafts |
 
 ### How accounts work
 

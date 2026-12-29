@@ -31,6 +31,10 @@ Outside of the image: PostgreSQL 16, private S3-compatible storage, an email pro
 
 **Going back:** start the previous image. Only undo a migration (`alembic downgrade -1`) if the old code can't run with the new tables, because undoing can delete data.
 
+## After bringing back a backup
+
+Workspaces that were erased since the backup are there again. Compare with the list of the newer database, if it can still be read (`SELECT workspace FROM erased_workspaces`), or with the courier's log ("was erased"). Their `deleted_at` is still set, so the courier erases them again by itself when it runs. Accounts that people deleted have to be deleted again by hand.
+
 ## Safety
 
 - Workers open files from strangers. The image runs as a normal user. Give workers no route to the internal network except the database and storage, and none to the host's metadata address. *Depends on the host.*
