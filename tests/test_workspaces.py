@@ -2,6 +2,7 @@
 import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -221,6 +222,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
+    font = next((Path(__file__).parents[1] / "app/assets/fonts").rglob("*.ttf")).read_bytes()
     routes = [(m, r.path) for r in all_routes(api) if "{org_id}" in r.path for m in r.methods]
     assert len(routes) >= 16
     for org in (a.org, b.org):  # A's workspace, and A's ids inside B's own workspace
@@ -233,7 +235,9 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
             # A provider's name is not one of A's ids. B's owner is no client (test_a_client_approver_signs_in)
             if org == b.org and ("/ai/" in inner or "/client-review/" in inner):
                 continue
-            sent = {"content": b"x", "headers": {"Content-Type": "image/png"}} if inner.endswith("/logo") else {"json": body}
+            sent = {"json": body}
+            if inner.endswith(("/logo", "/font")):
+                sent = {"content": font if inner.endswith("/font") else b"x", "headers": {"Content-Type": "image/png"}}
             r = b.c.request(method, url, **(sent if method in ("POST", "PATCH", "PUT") else {}))
             assert code(r) == (404, "not_found"), (method, url, r.text)
     for path in ("campaigns", "projects", "sources", "clips", "approvals", "approval-links", "jobs", "audit-events", "reports"):
