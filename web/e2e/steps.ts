@@ -8,15 +8,15 @@ import { expect, linkFor, register } from './app'
 
 export const files = mkdtempSync(join(tmpdir(), 'clipforge-e2e-'))
 /** A minute of quiet with ten loud seconds, which is the moment to find. */
-export function video(name: string) {
+export function video(name: string, picture = 'testsrc2=s=1280x720:r=30:d=60') {
   const path = join(files, name)
-  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=60', '-f', 'lavfi', '-i', 'anoisesrc=d=60:c=pink:a=0.5',
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', picture, '-f', 'lavfi', '-i', 'anoisesrc=d=60:c=pink:a=0.5',
     '-af', "volume='if(between(t,30,40),1,0.02)':eval=frame", '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', path])
   return path
 }
-export function logo() {
-  const path = join(files, 'logo.png')
-  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x20c070:s=240x120', '-frames:v', '1', path])
+export function logo(color = '20c070') {
+  const path = join(files, `logo-${color}.png`)
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=0x${color}:s=240x120`, '-frames:v', '1', path])
   return path
 }
 
@@ -108,9 +108,10 @@ export const postedAs = async (page: Page, login: string) =>
 /** What the platform will say about this post, in its own words. */
 export const reached = (page: Page, post: string, numbers: Record<string, number | string>) => page.request.post(control(page, `numbers?post=${post}`), { data: numbers })
 
-/** Posts the only clip in the library now, on these accounts. */
-export async function postNow(page: Page, accounts: string[]) {
-  await main(page).getByRole('link', { name: 'Video Library' }).click()
+/** Posts the only clip in the library, or in this view of it, now, on these accounts. */
+export async function postNow(page: Page, accounts: string[], library?: string) {
+  if (library) await page.goto(library)
+  else await main(page).getByRole('link', { name: 'Video Library' }).click()
   await page.getByRole('main').getByRole('listitem').getByRole('link').first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).click()
   const form = page.getByRole('dialog').last()
@@ -118,5 +119,7 @@ export async function postNow(page: Page, accounts: string[]) {
   if (accounts.some((name) => name.endsWith('on TikTok'))) await form.getByLabel('Who can see it on TikTok').selectOption({ label: 'Everyone' })
   await form.getByRole('button', { name: 'Now', exact: true }).click()
   await form.getByRole('button', { name: 'Post now' }).click()
-  await expect(page.getByRole('region', { name: 'Posts' }).getByText('Posted', { exact: true })).toHaveCount(accounts.length, { timeout: 60_000 })
+  await expect(page.getByRole('region', { name: 'Posts' }).getByText('Posted', { exact: true })).toHaveCount(accounts.length, { timeout: 150_000 }) // a platform that fails is asked again after a minute
 }
+/** The platform does this step next time, but its answer gets lost. */
+export const loseAnswer = (page: Page, step: string) => page.request.get(control(page, `lose?step=${step}`))

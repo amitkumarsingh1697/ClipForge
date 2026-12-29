@@ -46,7 +46,7 @@ function WhoIsThere({ email, onSure, onClose }: { email: string; onSure: () => v
         </form>
       ) : (
         <div className="grid gap-5">
-          <p>Before your first answer we send a code to {email}. You only do this once in this browser.</p>
+          <p>Before your first answer we send a code to {email}. You do this once for each link.</p>
           <FormError error={send.error} />
           <Button look="primary" className="justify-self-end" busy={send.isPending} onClick={() => send.mutate()}>Send me the code</Button>
         </div>

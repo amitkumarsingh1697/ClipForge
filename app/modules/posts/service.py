@@ -147,7 +147,8 @@ def plan(ctx: Context, clip_id: uuid.UUID, version: int, at: datetime | None, wa
             raise ApiError(409, "version_changed", "There is a newer version of this clip. Reload it first.")
         if s.scalar(select(Client.status).where(Client.id == clip.client_id)) != "active":
             raise ApiError(409, "wrong_state", "This client is paused or archived, so nothing is posted for them.")
-        there = set(s.scalars(select(Post.social_account_id).where(Post.clip_id == clip_id, Post.status != "cancelled")))
+        there = dict(s.execute(select(Post.social_account_id, Post.status)
+                               .where(Post.clip_id == clip_id, Post.status != "cancelled")).all())
         wrong = {}
         for account_id, options in wanted.items():
             account = _check_account(s, clip.client_id, account_id)
@@ -157,7 +158,8 @@ def plan(ctx: Context, clip_id: uuid.UUID, version: int, at: datetime | None, wa
             except ValueError as e:
                 why = why or str(e)
             if account_id in there:
-                why = "This clip is already planned or posted there."
+                why = ("It was planned there and not posted. Open that post to try it again or cancel it."
+                       if there[account_id] == "failed" else "This clip is already planned or posted there.")
             if why:
                 wrong[str(account_id)] = why
                 continue
