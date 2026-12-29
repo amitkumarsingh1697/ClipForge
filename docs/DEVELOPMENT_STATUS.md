@@ -1,9 +1,9 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 29 December 2026, at the end of stage 4.
+**Read this first when picking up work.** Last updated 29 December 2026, during stage 5.
 
-**Now:** stage 4 (agency workflows) is built and tested against stand-ins. Amit looks at the five-client demo before stage 5 starts.
-**Next:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3. Stage 5 waits for Amit's word.
+**Now:** stage 5 (AI production), piece by piece in the table below.
+**Next:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3.
 
 ## How to pick up a piece
 
@@ -80,7 +80,18 @@ Written code alone is never "Tested".
 | W-9 | Branded report from real platform numbers, link and PDF | W-7 | Tested with stand-ins. **Requires external configuration** | `app/modules/reports/`, `web/src/report/`, `web/src/pages/reports/`, `tests/test_reports.py`, `web/e2e/reports.spec.ts`: last week, last month or other days, for a client, a campaign or one platform. The courier asks each platform once and freezes the answer. A number that a platform doesn't give is shown as missing, with the reason, and never as zero. Page, PDF and CSV carry the client's logo and colour and the agency's logo. The client opens it with a link that can be withdrawn. Left for stage 6: reports that go out on their own, history, dashboards |
 | W-10 | Five-client test and demo | all above | Tested with stand-ins | `web/e2e/five-clients.spec.ts`: the eleven steps of the roadmap in one run, with real renders, PostgreSQL and storage. YouTube, Meta, TikTok and Google Drive are stand-ins in it. Still open: the same run on staging (F-11) with real accounts (D-3). Own fonts per brand are not possible yet |
 
-## Stages 5 to 8
+## Stage 5: AI production
+
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| P-1 | AI gateway, budgets and run log | F-6 | Tested | `app/services/llm.py`, `llm_prices.py`, `app/modules/ai_gateway/`, `tests/test_ai_gateway.py`. Busy providers are asked again, a backup model steps in, unusable answers are asked for once more, and every request is in the log without its content. The monthly limit is in tokens; jobs running side by side can go a little over it. Prices are list prices of 29 December 2026 and need a look now and then. Not tried with a real key |
+| P-4 | Explained clip scores | P-1 | Planned | |
+| P-2 | Speaker-aware crop | F-10 | Planned | |
+| P-3 | Word-level captions and translation | P-1, W-3 | Planned | |
+| P-5 | Brand voice, templates, quality checks, text posts | P-1 | Planned | |
+| P-6 | Live Studio, in the local edition | D-1 | Planned | |
+
+## Stages 6 to 8
 
 All Planned. They are broken down in the roadmap and start after Amit has seen the five-client demo (W-10).
 

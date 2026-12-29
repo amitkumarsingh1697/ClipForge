@@ -235,7 +235,7 @@ export interface paths {
         get: operations["get_choice_api_v1_orgs__org_id__ai_choice_get"];
         /**
          * Choose
-         * @description What writes titles, hooks and descriptions.
+         * @description What writes titles, hooks and descriptions, and how much it may use in a month.
          */
         put: operations["choose_api_v1_orgs__org_id__ai_choice_put"];
         post?: never;
@@ -289,6 +289,43 @@ export interface paths {
         };
         /** List Models */
         get: operations["list_models_api_v1_orgs__org_id__ai_providers__provider__models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/ai/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description Every request to an AI model, the newest first.
+         */
+        get: operations["list_runs_api_v1_orgs__org_id__ai_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Usage */
+        get: operations["get_usage_api_v1_orgs__org_id__ai_usage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1924,6 +1961,92 @@ export interface components {
             /** Publish At */
             publish_at?: string | null;
         };
+        /**
+         * AiChoice
+         * @description Provider and model, or neither for "without AI". The backup is asked when the first one can't answer.
+         */
+        AiChoice: {
+            fallback?: components["schemas"]["AiModel"] | null;
+            /** Model */
+            model?: string | null;
+            /** Monthly Tokens */
+            monthly_tokens?: number | null;
+            /** Provider */
+            provider?: string | null;
+        };
+        /** AiModel */
+        AiModel: {
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+        };
+        /** AiRunOut */
+        AiRunOut: {
+            /** Client Id */
+            client_id: string | null;
+            /** Cost Micros */
+            cost_micros: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Model */
+            model: string;
+            /** Ms */
+            ms: number;
+            /** Outcome */
+            outcome: string;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Provider */
+            provider: string;
+            /** Purpose */
+            purpose: string;
+        };
+        /** AiRunPage */
+        AiRunPage: {
+            /** Items */
+            items: components["schemas"]["AiRunOut"][];
+            /** Next Cursor */
+            next_cursor: number | null;
+        };
+        /**
+         * AiUsage
+         * @description This month, in the workspace's time zone.
+         */
+        AiUsage: {
+            /**
+             * Cost Micros
+             * @description Millionths of a US dollar, at list prices
+             */
+            cost_micros: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Month Start
+             * Format: date-time
+             */
+            month_start: string;
+            /** Monthly Tokens */
+            monthly_tokens: number | null;
+            /** Requests */
+            requests: number;
+            /** Tokens */
+            tokens: number;
+            /**
+             * Unpriced
+             * @description Requests that are not in the cost, because their price is not known
+             */
+            unpriced: number;
+        };
         /** ApprovalPage */
         ApprovalPage: {
             /** Items */
@@ -2107,10 +2230,22 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** Choice */
+        "Choice-Output": {
+            /** App */
+            app?: boolean | null;
+            /** Email */
+            email: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "client_asked" | "agency_wrote";
+        };
         /** Choices */
         Choices: {
             /** Items */
-            items: components["schemas"]["app__modules__notifications__routes__Choice"][];
+            items: components["schemas"]["Choice-Output"][];
         };
         /** ClientOut */
         ClientOut: {
@@ -4509,16 +4644,6 @@ export interface components {
             /** Timezone */
             timezone?: string | null;
         };
-        /**
-         * Choice
-         * @description Both, or neither for "without AI".
-         */
-        app__modules__ai_gateway__routes__Choice: {
-            /** Model */
-            model?: string | null;
-            /** Provider */
-            provider?: string | null;
-        };
         /** Choice */
         app__modules__notifications__routes__Choice: {
             /** App */
@@ -5017,7 +5142,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__modules__ai_gateway__routes__Choice"];
+                    "application/json": components["schemas"]["AiChoice"];
                 };
             };
             /** @description Validation Error */
@@ -5042,7 +5167,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__modules__ai_gateway__routes__Choice"];
+                "application/json": components["schemas"]["AiChoice"];
             };
         };
         responses: {
@@ -5052,7 +5177,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__modules__ai_gateway__routes__Choice"];
+                    "application/json": components["schemas"]["AiChoice"];
                 };
             };
             /** @description Validation Error */
@@ -5182,6 +5307,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_orgs__org_id__ai_runs_get: {
+        parameters: {
+            query?: {
+                cursor?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiRunPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_usage_api_v1_orgs__org_id__ai_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsage"];
                 };
             };
             /** @description Validation Error */

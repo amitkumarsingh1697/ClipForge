@@ -89,7 +89,8 @@ def _look(brand: Brand, folder: Path) -> context.EngineContext:
 def _context(lease: jobs.Lease, row: SourceVideo | Clip, brand: Brand, folder: Path, next_steps: list
              ) -> context.EngineContext:
     return context.EngineContext(_settings(folder), HostedJobStore(row.org_id, row.client_id, row.project_id, lease),
-                                 _preferences(row.org_id, brand, folder), lambda task, job_id: next_steps.append((task, job_id)))
+                                 _preferences(row.org_id, brand, folder), lambda task, job_id: next_steps.append((task, job_id)),
+                                 ai.Ledger(row.org_id, row.client_id, lease.job_id))
 
 
 def _stop_if_failed(store: HostedJobStore, row_id: uuid.UUID) -> None:
