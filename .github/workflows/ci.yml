@@ -116,6 +116,8 @@ jobs:
         with: { persist-credentials: false }
       - name: The hosted image migrates a database and starts
         run: scripts/check_image.sh
+      - name: The setup for a server starts, and a backup comes back
+        run: scripts/check_deploy.sh
       - name: The local edition's image builds
         run: docker build -q .
 

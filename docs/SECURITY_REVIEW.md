@@ -69,10 +69,14 @@ Each fix has a test that fails on the old code, in `tests/test_security.py`. **D
 | Errors | Public error code and request id to the user, traceback only in logs | S-14 | F-1 |
 | Supply chain | Locked dependencies, `pip-audit`, `npm audit` and secret scanning in CI | | F-1 |
 | Audit log | Append-only at database level | | F-5 |
+| Payments | The provider is asked for the truth. A signed webhook only says that something changed. The app can't choose a plan or change an invoice. Card details never reach us | | C-1 |
+| Administrators | Made only with the database owner's login. The area needs a code from an authenticator app, for two hours, each code once. Its database functions check the session themselves, and show no content of customers. Its log is append-only | | C-3 |
+| Leaving | A workspace is erased 30 days after its deletion, which the database checks itself. The password is asked again for deleting a workspace or an account | | C-4 |
+| Server | Read-only containers without rights, the database on a closed network, and its owner's password only in the database's own containers | S-16 | C-5 |
 
 ## 3. Release gates
 
 - **Before any outside user:** S-01 to S-12 closed, each with a test, and the cross-tenant suite passing.
-- **Before paid launch:** an outside penetration test, a restore from backup rehearsed, and a written incident procedure.
+- **Before paid launch:** an outside penetration test, a restore from backup rehearsed on the real server, and a written incident procedure.
 
 YouTube policy, client authorisation and copyright are product and legal risks. They are covered as D-1 in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).

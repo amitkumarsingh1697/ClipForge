@@ -1,9 +1,9 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 29 December 2026, during stage 7.
+**Read this first when picking up work.** Last updated 30 December 2026, at the end of stage 7.
 
-**Now:** stage 7 (Commercialization). Stage 6 (Analytics) is built, and tested with stand-ins for the platforms.
-**Next:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3.
+**Now:** stage 7 (Commercialization) is built, and tested with a stand-in for Razorpay. Next is stage 8 (validation).
+**Waiting:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3.
 
 ## How to pick up a piece
 
@@ -109,7 +109,7 @@ Written code alone is never "Tested".
 | C-2 | Trials, changes of plan, failed payments | C-1 | Tested with stand-ins. **Requires external configuration** | 14 days free for a person's first workspace, larger plans at once for the difference, smaller ones at the end of the paid month, 7 days to make a failed payment good, then paused with nothing deleted: [SAAS_PLANS_AND_ENTITLEMENTS.md](SAAS_PLANS_AND_ENTITLEMENTS.md). Left out until prices are decided: extra minutes and storage, yearly payment. Refunds are made by hand |
 | C-3 | Admin panel | C-1 | Tested | `/admin`, `app/modules/platform/`, `tests/test_platform.py`, `web/e2e/admin.spec.ts`. Workspaces, people, payments, jobs, what runs, and a log of what administrators did. Three switches: new accounts, video work, posting. It opens with a code from an authenticator app, for two hours. The numbers come from database functions that check the session themselves, and never show a client, a video or a message. Not built: a way for a workspace to let support in |
 | C-4 | Terms, privacy, export and deletion | F-9 | Tested. The texts are **drafts for a lawyer** | `app/modules/leaving/`, `web/src/site/`, `tests/test_leaving.py`, `web/e2e/leaving.spec.ts`. An owner downloads everything as one ZIP and deletes the workspace. It can come back for 30 days; then permissions are withdrawn at Google and TikTok, files and rows erased, and only invoices kept. People delete their own accounts. The terms and the privacy page say what ClipForge does today, and are marked as drafts until `TERMS_VERSION` is set. Which version a person accepted is stored. Not built: asking people again after the terms change |
-| C-5 | Landing page, production setup | C-1 | Planned | |
+| C-5 | Landing page, production setup | C-1 | Tested here, never on a rented server | `web/src/site/Landing.tsx`, `web/e2e/site.spec.ts`: strangers see it at `/`, everybody at `/home`. Prices, trial and platforms come from the server, so it never offers what is not set up. `deploy/` runs everything on one server, `scripts/check_deploy.sh` starts it in CI and brings a backup back |
 
 ## Stages 7 and 8
 

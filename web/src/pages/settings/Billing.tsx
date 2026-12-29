@@ -3,8 +3,9 @@ import { Check, Download, ExternalLink, FlaskConical } from 'lucide-react'
 import { useState } from 'react'
 import { api, get, type Schemas } from '@/api/client'
 import { billingQuery, usageQuery } from '@/lib/data'
-import { date, money, number, plural } from '@/lib/format'
+import { date, money, number } from '@/lib/format'
 import { queryClient } from '@/lib/query'
+import { LIMITS } from '@/lib/plans'
 import { useWorkspace, workspaceQuery } from '@/lib/session'
 import { Button, buttonClass } from '@/ui/Button'
 import { cx } from '@/ui/cx'
@@ -152,13 +153,6 @@ function Choose({ plan, billing, onClose }: { plan: Plan; billing: Billing; onCl
   )
 }
 
-const LIMITS: [string, (n: number) => string][] = [
-  ['clients', (n) => plural(n, 'client')],
-  ['seats', (n) => (n === 1 ? 'You alone' : `${n} team members`)],
-  ['processing_minutes', (n) => `${number(n)} minutes of video a month`],
-  ['storage_gb', (n) => `${number(n)} GB of storage`],
-  ['parallel_jobs', (n) => (n === 1 ? 'One video at a time' : `${n} videos at the same time`)],
-]
 const CHOOSE: Record<Plan['change']['kind'], string> = { start: 'Choose', larger: 'Upgrade to', smaller: 'Change to', again: 'Choose', current: '' }
 
 function PlanCard({ plan, billing, onChoose }: { plan: Plan; billing: Billing; onChoose: () => void }) {

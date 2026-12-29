@@ -11,6 +11,7 @@ from app.core.running import switched_on
 from app.modules.billing import invoices
 from app.modules.billing.models import Plan
 from app.modules.billing.provider import active
+from app.modules.social.platforms import PROVIDERS
 
 router = APIRouter(tags=["site"])
 
@@ -33,6 +34,7 @@ class Site(BaseModel):
     trial_days: int
     tax_percent: int
     plans: list[PublicPlan]
+    platforms: list[str]  # the ones that are set up here
 
 
 @router.get("/site")
@@ -43,4 +45,5 @@ def get_site() -> Site:
     return Site(seller=c.seller_name, address=c.seller_address, email=c.seller_email, terms_version=c.terms_version if c.seller_name else "",
                 selling=active() is not None, open=switched_on("registration"), trial_days=c.trial_days, tax_percent=invoices.tax_percent(),
                 plans=[PublicPlan(id=p.id, name=p.name, net=p.price, total=invoices.with_tax(p.price),
-                                  limits={k: v for k, v in p.limits.items() if v is not None}) for p in plans])
+                                  limits={k: v for k, v in p.limits.items() if v is not None}) for p in plans],
+                platforms=[x for p in PROVIDERS.values() if p.configured() for x in p.PLATFORMS])

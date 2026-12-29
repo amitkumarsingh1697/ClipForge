@@ -13,37 +13,51 @@
 
 Outside of the image: PostgreSQL 16, private S3-compatible storage, an email provider, and a proxy that ends HTTPS. Redis is not needed.
 
-## First time
+## One server, with `deploy/`
 
-1. **Database.** Create it, run the migrations with the owner's login, and make the app's own login. The commands are in [ENVIRONMENT_CONFIGURATION.md](ENVIRONMENT_CONFIGURATION.md#database).
-2. **Settings.** Put them in the host's secret store. The API and the courier need all of them, workers the same without `MAIL_URL`. Keep `CREDENTIAL_KEYS` in a second safe place too: without it, customers' stored keys are lost.
-3. **Storage.** Make a private bucket and a key for it alone, then run `python -m app.core.storage`.
-4. **Image.** `docker build -f Dockerfile.hosted -t clipforge-hosted .`
-5. **Start** the API, the workers and the courier. `/health` answers `{"status":"ok"}` when the API reaches its database.
-6. **Proxy.** Send the public address to port 8080, keep the `Host` header, and set `FORWARDED_ALLOW_IPS` to the proxy's address.
-7. **Try it:** register, confirm the email, make a workspace.
+`deploy/compose.yaml` runs all of it on one Linux server with Docker: the parts above, PostgreSQL, Caddy for HTTPS, and a nightly copy of the database. CI starts it, makes a backup, destroys the data and brings it back (`scripts/check_deploy.sh`). It was never run on a rented server. The same image also runs at a host that manages the database and the containers.
+
+1. **Before:** a domain that points to the server, ports 80 and 443 open, a private bucket at a storage provider, an email provider. 4 CPUs and 8 GB of memory for one worker.
+2. **Image:** `docker build -f Dockerfile.hosted -t clipforge-hosted .`
+3. **Settings:** in `deploy/`, copy `.env.example` to `.env` and `app.env.example` to `app.env`, fill them in, and `chmod 600` both. Git ignores them. Keep a second copy of `CREDENTIAL_KEYS` in a safe place, apart from the backups.
+4. **Start:** `docker compose up -d --wait`. The tables and the app's login are made first.
+5. **Storage:** `docker compose exec api python -m app.core.storage`, once.
+6. **Try it:** register, confirm the email, make a workspace.
+7. **Administrator:** make an account, then on the server:
+
+   ```bash
+   docker compose run --rm -e CREDENTIAL_KEYS="$(sed -n 's/^CREDENTIAL_KEYS=//p' app.env)" migrate python scripts/make_admin.py you@example.com
+   ```
+
+   It prints a secret for an authenticator app. The area is at `/admin`.
+8. **Watch it:** ask `https://<domain>/health` every minute from an uptime service that writes to you. `/admin` shows whether workers and the courier run, waiting jobs and late posts.
+
+**Development, staging and production** are apart. Development is `scripts/dev_hosted.py`, which makes everything up. Staging and production each get their own files, database, bucket, keys and platform apps, with Razorpay's test keys on staging. On one server: `APP_ENV=staging-app.env BACKUPS=./staging-backups HTTP_PORT=8081 HTTPS_PORT=8443 docker compose -p clipforge-staging --env-file staging.env up -d`.
 
 ## Each release
 
-1. Back up the database.
-2. Run the migrations. They must work with the code that is still running.
-3. Replace the API, then the workers and the courier. A stopped worker hands its job back within seconds and loses no attempt. Give it 20 seconds before it is killed.
+1. `docker compose run --rm --no-deps backup sh /backup.sh`
+2. Build the new image under a new name, and put that name in `IMAGE`.
+3. `docker compose up -d --wait`. Migrations run first, and must work with the code that is still running. A stopped worker hands its job back within seconds and loses no attempt.
 
-**Going back:** start the previous image. Only undo a migration (`alembic downgrade -1`) if the old code can't run with the new tables, because undoing can delete data.
+**Going back:** put the old image's name in `IMAGE` and start again. Only undo a migration (`alembic downgrade -1`) if the old code can't run with the new tables, because undoing can delete data.
 
-## After bringing back a backup
+## Backups
 
-Workspaces that were erased since the backup are there again. Compare with the list of the newer database, if it can still be read (`SELECT workspace FROM erased_workspaces`), or with the courier's log ("was erased"). Their `deleted_at` is still set, so the courier erases them again by itself when it runs. Accounts that people deleted have to be deleted again by hand.
+- Every night at 02:30 UTC a copy lands in `deploy/backups`, kept for 14 days (`BACKUP_DAYS`, 30 at most: the privacy page says so). **Bring them to another place too,** encrypted. A copy on the same server doesn't survive the server.
+- The videos are not in it. Turn on versions in the bucket, and have old versions deleted after 30 days at most.
+- **Bringing one back:** `./restore.sh backups/<file>`. It first saves how things are now. Workspaces that were erased since that copy are marked as deleted again, and the courier erases them. Accounts that people deleted have to be deleted again by hand. On a new server, `erased_workspaces` is not known, so keep that list with the backups: it is in every newer copy.
+- Try it before the first customer, and twice a year.
 
 ## Safety
 
-- Workers open files from strangers. The image runs as a normal user. Give workers no route to the internal network except the database and storage, and none to the host's metadata address. *Depends on the host.*
+- Workers open files from strangers. The image runs as a normal user. Give workers no route to the internal network except the database and storage, and none to the host's metadata address. The compose file keeps the database's network closed and gives every container a read-only disk and no rights. Blocking the metadata address *depends on the host*.
 - Only the proxy may reach port 8080.
 - Workers download the speech model from huggingface.co on first use. Keep `/work/models`, or every new worker downloads it again.
 
 ## Still to do in F-11
 
-- Choose the host, then write its exact steps here.
-- Backups with a restore that was really done once.
-- Monitoring: errors, waiting jobs, disk space, and a message to someone when these are bad.
+- Choose the host, and do the steps above there once.
+- Bring the backups to another place, and restore one there.
+- Monitoring that writes to someone: errors, waiting jobs, disk space. Today `/admin` only shows them.
 - Try a paid storage provider, a real mail provider, and speech recognition in a worker, and measure its speed.

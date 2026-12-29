@@ -1,0 +1,25 @@
+import { accessible, expect, newAgency, onPhone, shot, test } from './app'
+
+test('a stranger sees what ClipForge is and costs, and someone signed in gets to work', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('One long video')
+  const prices = page.locator('#prices')
+  await expect(prices.getByRole('heading', { level: 3 })).toHaveCount(4)
+  await expect(prices).toContainText('₹4,999')
+  await expect(prices).toContainText('Your first 14 days are free, without a card.')
+  await accessible(page, 'landing page')
+  await page.waitForTimeout(1500) // the moving picture
+  await shot(page, 'landing')
+  await prices.scrollIntoViewIfNeeded()
+  await shot(page, 'landing-prices')
+  await page.goto('/')
+  await onPhone(page, 'landing')
+  await page.goto('/')
+  await page.getByRole('main').getByRole('link', { name: 'Try it free for 14 days' }).first().click()
+  await expect(page).toHaveURL(/\/register$/)
+  await newAgency(page, 'Visitors')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Hello, Asha Rao' })).toBeVisible()
+  await page.goto('/home')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('One long video')
+})

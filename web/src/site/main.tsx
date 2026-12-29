@@ -7,6 +7,7 @@ import { queryClient } from '@/lib/query'
 import { buttonClass } from '@/ui/Button'
 import { Loaded } from '@/ui/Page'
 import { Logo } from '@/ui/Status'
+import { Landing } from './Landing'
 import { Privacy } from './Privacy'
 import { Terms } from './Terms'
 import '../styles.css'
@@ -25,7 +26,7 @@ function Frame({ site, children }: { site: Site; children: ReactNode }) {
         </a>
         <nav aria-label="Account" className="flex gap-2">
           <a href="/sign-in" className={buttonClass('ghost')}>Sign in</a>
-          <a href="/register" className={buttonClass('primary', 'max-sm:hidden')}>Create an account</a>
+          {site.open && <a href="/register" className={buttonClass('primary', 'max-sm:hidden')}>Create an account</a>}
         </nav>
       </header>
       <main id="main" tabIndex={-1} className="grow">{children}</main>
@@ -50,7 +51,7 @@ function Here() {
   const site = useQuery({ queryKey: ['site'], queryFn: () => get(api.GET('/api/v1/site')) })
   return (
     <Loaded query={site}>
-      {(s) => <Frame site={s}>{location.pathname.startsWith('/privacy') ? <Privacy site={s} /> : <Terms site={s} />}</Frame>}
+      {(s) => <Frame site={s}>{location.pathname.startsWith('/privacy') ? <Privacy site={s} /> : location.pathname.startsWith('/terms') ? <Terms site={s} /> : <Landing site={s} />}</Frame>}
     </Loaded>
   )
 }

@@ -6057,6 +6057,8 @@ export interface components {
             open: boolean;
             /** Plans */
             plans: components["schemas"]["PublicPlan"][];
+            /** Platforms */
+            platforms: string[];
             /** Seller */
             seller: string;
             /** Selling */

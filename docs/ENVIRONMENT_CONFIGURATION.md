@@ -1,6 +1,6 @@
 # Environment configuration
 
-Settings of the local edition are in the [README](../README.md#10-settings-env). This page covers the hosted edition, which is being built. **The local edition needs none of this.**
+How to put all of this on a server is in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Settings of the local edition are in the [README](../README.md#10-settings-env). This page covers the hosted edition, which is being built. **The local edition needs none of this.**
 
 ## Try it on your computer
 
