@@ -768,7 +768,11 @@ function renderLive(d) {
     ${d.status === "failed" ? `<button class="btn" data-act="retry" data-id="${d.id}">Go on watching</button>` : ""}
     ${d.status === "queued" ? '<span class="meta">Waits for a free place</span>' : ""}<span class="msg" id="liveMsg" role="status"></span>
     ${d.error && d.status === "failed" ? `<div class="err-text" style="flex-basis:100%">${esc(d.error.split("\n")[0])}</div>` : ""}`);
-  if (!v) { put($("liveTiles"), tile("Stream", d.status === "failed" ? "Not reached" : "Connecting…")); put($("liveEvents"), "<li>Nothing yet.</li>"); put($("liveLines"), "<li>Nothing yet.</li>"); drawWave(null); }
+  if (!v) {  // still connecting, or watched by a version that kept no notes about the stream
+    const over = !on && d.status !== "queued" && d.status !== "failed", none = `<li>${over ? "No notes were kept for this stream." : "Nothing yet."}</li>`;
+    put($("liveTiles"), tile("Stream", over ? "Finished" : d.status === "failed" ? "Not reached" : on ? "Connecting…" : "Waiting"));
+    put($("liveEvents"), none); put($("liveLines"), none); drawWave(null, over);
+  }
   else {
     const c = v.chat, gone = v.state === "reconnecting", slow = on && (gone || b.last_piece_s + late > 40);
     put($("liveTiles"), tile("Watched", clockTime(v.watched_s))
@@ -786,13 +790,13 @@ function renderLive(d) {
   }
   renderMoments(d);
 }
-function drawWave(v) {
+function drawWave(v, over) {
   const c = $("wave"), w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
   if (!w) return;
   c.width = w * dpr; c.height = h * dpr;
   const g = c.getContext("2d"), css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
   g.scale(dpr, dpr);
-  if (!v || !v.levels.length) { g.fillStyle = col("--muted"); g.font = "13px sans-serif"; g.fillText(v ? "No sound measured since the last connection." : "Appears with the first pieces of the stream.", 14, h / 2); return; }
+  if (!v || !v.levels.length) { g.fillStyle = col("--muted"); g.font = "13px sans-serif"; g.fillText(v ? "No sound measured since the last connection." : over ? "No sound level was kept for this stream." : "Appears with the first pieces of the stream.", 14, h / 2); return; }
   const last = v.levels[v.levels.length - 1][0], from = last - 600, x = (t) => (t - from) / 600 * w;
   const top = Math.max(0.02, ...v.levels.map((l) => l[1]));
   g.fillStyle = col("--warn"); g.globalAlpha = 0.18;
@@ -807,7 +811,7 @@ function drawWave(v) {
 function renderMoments(d) {
   const root = $("moments"), shown = d.moments.filter((m) => m.status !== "dropped").reverse();
   const n = shown.filter((m) => m.status === "waiting").length;
-  $("momentsSub").textContent = n ? `${n} wait${n === 1 ? "s" : ""} for you. Watch, set start and end, then make the clip.` : shown.length ? "Nothing waits for you." : "None yet. They appear here as soon as something happens.";
+  $("momentsSub").textContent = n ? `${n} wait${n === 1 ? "s" : ""} for you. Watch, set start and end, then make the clip.` : shown.length ? "Nothing waits for you." : d.status === "done" ? "No moments are listed for this stream. Its clips are on the Clips page." : "None yet. They appear here as soon as something happens.";
   const ids = new Set(shown.map((m) => "moment-" + m.id));
   [...root.children].forEach((el) => { if (!ids.has(el.id)) el.remove(); });
   shown.forEach((m, i) => {
