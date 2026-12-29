@@ -58,7 +58,11 @@ async function fromMail(address: string, subject: RegExp, what: RegExp): Promise
   return found
 }
 
+let people = 0
 export async function register(page: Page, name: string, email: string) {
+  // Everybody has their own address, as in reality: the server allows only so many sign-ups an hour from one
+  const address = `10.0.${++people >> 8}.${people & 255}`
+  await page.route('**/api/v1/auth/**', (r) => r.continue({ headers: { ...r.request().headers(), 'x-forwarded-for': address } }))
   await page.getByLabel('Your name').fill(name)
   await page.getByLabel('Work email').fill(email)
   await page.getByLabel('Password').fill(PASSWORD)
@@ -92,7 +96,10 @@ export async function accessible(page: Page, name: string) {
 
 /** Pictures to look at: SHOTS=/some/folder npm run e2e */
 export async function shot(page: Page, name: string) {
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+  if (!process.env.SHOTS) return
+  const seen = () => [...document.images].every((i) => i.complete || i.getBoundingClientRect().top > innerHeight)
+  await page.waitForFunction(seen, undefined, { timeout: 5000 }).catch(() => {})
+  await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
 }
 
 /** The same page on a phone, and back. */

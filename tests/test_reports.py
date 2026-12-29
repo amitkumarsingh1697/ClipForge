@@ -53,8 +53,8 @@ def page(boss, report_id):
     return boss.get(f"/reports/{report_id}")["page"]
 
 
-def words(content):
-    """The text of a PDF, as far as its letters are in the order of the page."""
+def drawing(content):
+    """What the PDF draws, unpacked."""
     return b"".join(zlib.decompress(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", content, re.S) if m[:1] == b"\x78")
 
 
@@ -205,8 +205,8 @@ def test_it_has_the_look_of_the_clients_brand_and_the_agency(posted, storage):  
     p = page(posted, r)
     assert p["color"] == "#12AB9F" and p["brand_logo_url"] and p["agency_logo_url"]
     out = pdf.draw(_of(posted, r))
-    assert out.count(b"/Subtype /Image") > plain.count(b"/Subtype /Image")
-    assert b"0.0706 0.6706 0.6235 rg" in words(out)  # the brand's colour
+    assert out.count(b"/Subtype/Image") > plain.count(b"/Subtype/Image")
+    assert b"0.07058824 0.67058825 0.62352943" in drawing(out)  # the brand's colour
     assert posted.ok("DELETE", "/logo")["logo_url"] is None
 
 
@@ -229,10 +229,24 @@ def test_a_title_is_not_a_formula_in_excel(posted, db):  # noqa: F811
     assert "'=HYPERLINK" in text and "\r\n\"=" not in text
 
 
+def test_a_strange_logo_does_not_stop_the_report(posted, monkeypatch):
+    p = _of(posted, make(posted))
+    p.brand_logo = "org/x/logo.png"
+    monkeypatch.setattr(pdf.storage, "read", lambda key: b"\x89PNG\r\n\x1a\nbroken")
+    assert pdf.draw(p)[:5] == b"%PDF-"
+
+
+def test_words_are_never_read_as_commands(posted):
+    p = _of(posted, make(posted))
+    p.report.title = p.client = '#panic("x") $ */ [ \\ `'
+    p.posts[0]["title"] = '#read("/etc/passwd")'
+    assert pdf.draw(p)[:5] == b"%PDF-"
+
+
 def test_a_long_report_has_several_pages(posted):
     p = _of(posted, make(posted))
     p.posts = [p.posts[0] | {"title": f"{n} " + "long words " * (n % 9)} for n in range(120)]
-    assert pdf.draw(p).count(b"/Type /Page\n") > 3
+    assert pdf.draw(p).count(b"/Type/Page/") > 3
 
 
 def test_questions_are_asked_in_groups(monkeypatch):
