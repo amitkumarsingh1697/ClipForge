@@ -2,7 +2,7 @@
 
 **Read this first when picking up work.** Last updated 29 December 2026, during stage 6.
 
-**Now:** stage 6 (Analytics), piece by piece in the table below.
+**Now:** stage 7 (Commercialization). Stage 6 (Analytics) is built, and tested with stand-ins for the platforms.
 **Next:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3.
 
 ## How to pick up a piece
@@ -97,9 +97,9 @@ Written code alone is never "Tested".
 |---|---|---|---|---|
 | N-1 | Scheduled collection and history | W-9 | Tested | `app/modules/analytics/collect.py`, a part of `python -m app.courier`. Every published post is asked about on its own: every 6 hours for 2 days, daily until day 15, weekly until day 90, then every 14 days. Every answer is kept. `tests/test_analytics.py`, with stand-ins for the platforms |
 | N-2 | Dashboards for the agency, each client and each campaign | N-1 | Tested | `/analytics`, the Analytics tab of a client, Results on a campaign, and the numbers of one post in the calendar. Reports no longer add platforms up. See the rules in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md#what-may-be-done-with-the-numbers) |
-| N-3 | Learning per client | N-1 | Planned | |
-| N-4 | Recommendations | N-3 | Planned | |
-| N-5 | Scheduled reports | N-1 | Planned | |
+| N-3 | Learning per client | N-1 | Tested | `app/modules/analytics/learn.py`, `tests/test_insights.py`. Once a day, for each client and platform on its own: hook, length, captions, goal, format, time of day and weekend, with the views a clip had after about a week. The account's own growth is taken out. A hook that is proven to do better is used for about 7 of 10 new clips of this client. Only tested with made-up numbers. YouTube is left out until it approves derived metrics (`YOUTUBE_INSIGHTS`). There are no data on the audience, and the subject of a clip is not compared |
+| N-4 | Recommendations | N-3 | Tested | "What works" in a client's analytics and on the dashboard. Nothing is said below 20 clips on a platform and 8 on each side of a comparison, or when chance could easily explain it (5%, stricter the more is compared). Each piece of advice has its number of clips, its confidence and the likely range |
+| N-5 | Scheduled reports | N-1 | Tested | `app/modules/reports/schedules.py`, `tests/test_schedules.py`, **Reports → Regular reports**. Every Monday or on the 1st at 8:00 on the client's clock, for a client, a campaign or a platform, with the PDF, CSV and look of every report. It waits for a person, or goes to up to 10 people by itself. An incomplete or empty report is never sent by itself, and nothing is sent twice when it is unclear if an email left |
 
 ## Stages 7 and 8
 

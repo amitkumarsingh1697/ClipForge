@@ -2,7 +2,7 @@
 from app.core.models import Base
 from app.core.rate_limit import RateLimit
 from app.modules.ai_gateway.models import AiRun
-from app.modules.analytics.models import PostNumbers
+from app.modules.analytics.models import LearnedModel, PostNumbers
 from app.modules.audit.models import AuditEvent
 from app.modules.billing.models import Plan, Usage
 from app.modules.brands.models import Brand
@@ -14,7 +14,7 @@ from app.modules.identity.models import User, UserSession, UserToken
 from app.modules.notifications.models import Notification
 from app.modules.posts.models import Post
 from app.modules.production.models import Job, UnusedFile
-from app.modules.reports.models import Report, ReportLink, Snapshot
+from app.modules.reports.models import Report, ReportLink, ReportSchedule, Snapshot
 from app.modules.review.models import ApprovalDecision, ApprovalLink, ApprovalRequest, Comment
 from app.modules.drive.models import DriveLogin
 from app.modules.social.models import SocialAccount, SocialConnection
@@ -24,4 +24,4 @@ from app.modules.uploads.models import Upload
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
 
 __all__ = ["AiRun", "ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "Invitation", "Job", "Membership",
-           "Notification", "Organization", "Plan", "Post", "PostNumbers", "RateLimit", "Role", "DriveLogin", "Report", "ReportLink", "Snapshot", "SocialAccount", "SocialConnection", "SourceVideo", "Template", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken", "WrittenText"]
+           "Notification", "Organization", "Plan", "Post", "PostNumbers", "LearnedModel", "RateLimit", "Role", "DriveLogin", "Report", "ReportLink", "ReportSchedule", "Snapshot", "SocialAccount", "SocialConnection", "SourceVideo", "Template", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken", "WrittenText"]

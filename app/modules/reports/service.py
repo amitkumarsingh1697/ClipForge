@@ -91,6 +91,23 @@ def listing(ctx: Context, limit: int, after: tuple[datetime, uuid.UUID] | None, 
         return list(s.scalars(q.order_by(Report.created_at.desc(), Report.id.desc()).limit(limit)))
 
 
+def check_choice(s: TenantSession, client_id: uuid.UUID, campaign_id: uuid.UUID | None, brand_id: uuid.UUID | None) -> None:
+    for model, wanted, name in ((Campaign, campaign_id, "campaign"), (Brand, brand_id, "brand")):
+        if wanted and not s.scalar(select(model.id).where(model.id == wanted, model.client_id == client_id)):
+            raise ApiError(404, "not_found", f"This client has no such {name}.")
+
+
+def look(s: TenantSession, client_id: uuid.UUID, campaign_id: uuid.UUID | None) -> uuid.UUID | None:
+    """The brand of the campaign, or the client's first one."""
+    if campaign_id:
+        return s.scalar(select(Campaign.brand_id).where(Campaign.id == campaign_id))
+    return s.scalar(select(Brand.id).where(Brand.client_id == client_id).order_by(Brand.created_at, Brand.id).limit(1))
+
+
+def too_many(s: TenantSession, row: Report) -> bool:
+    return s.scalar(select(func.count()).select_from(_posts(row).subquery())) > MOST_POSTS
+
+
 def create(ctx: Context, client_id: uuid.UUID, first_day: date, last_day: date, values: dict[str, Any]) -> Report:
     """The courier asks the platforms, usually within seconds."""
     rate_limit.hit("reports", str(ctx.org_id), 300, DAY)
@@ -101,22 +118,13 @@ def create(ctx: Context, client_id: uuid.UUID, first_day: date, last_day: date, 
             raise ApiError(422, "invalid", "A report can't reach into the future.", fields={"last_day": "is in the future"})
         if not timedelta(0) <= last_day - first_day < timedelta(days=MOST_DAYS):
             raise ApiError(422, "invalid", "Choose between one day and one year.", fields={"last_day": "is too early or too late"})
-        campaign = None
-        if values.get("campaign_id"):
-            campaign = s.scalar(select(Campaign).where(Campaign.id == values["campaign_id"], Campaign.client_id == client_id))
-            if campaign is None:
-                raise ApiError(404, "not_found", "This client has no such campaign.")
-        brand = select(Brand.id).where(Brand.client_id == client_id).order_by(Brand.created_at, Brand.id).limit(1)
-        if wanted := values.get("brand_id") or campaign and campaign.brand_id:
-            brand = brand.where(Brand.id == wanted)
-        brand_id = s.scalar(brand)
-        if wanted and brand_id is None:
-            raise ApiError(404, "not_found", "This client has no such brand.")
+        check_choice(s, client_id, values.get("campaign_id"), values.get("brand_id"))
+        brand_id = values.get("brand_id") or look(s, client_id, values.get("campaign_id"))
         row = Report(client_id=client_id, first_day=first_day, last_day=last_day, timezone=zone, created_by=ctx.user_id,
                      **values | {"brand_id": brand_id})
         s.add(row)
         s.flush()
-        if s.scalar(select(func.count()).select_from(_posts(row).subquery())) > MOST_POSTS:
+        if too_many(s, row):
             raise ApiError(422, "invalid", f"There are more than {MOST_POSTS} posts in these days. Choose fewer.",
                            fields={"last_day": "too many posts"})
         record(s, ctx, "report.created", "report", row.id, client_id=client_id, title=row.title)
@@ -232,6 +240,9 @@ def _fill(org_id: uuid.UUID, report_id: uuid.UUID, claim: uuid.UUID, last: bool)
             keep(s, {p: said[p] for p, a in rows if a.platform == platform and p not in unanswered}, platform, at)
         row.data = {"posts": [_line(p, a, said[p]) for p, a in rows]}
         row.status, row.captured_at, row.claim = "ready", at, None
+        if row.schedule_id:
+            from app.modules.reports import schedules  # it needs this module too
+            schedules.ready(s, row)
 
 
 def _line(p: Post, a: SocialAccount, n: numbers.Said) -> dict:
@@ -241,30 +252,43 @@ def _line(p: Post, a: SocialAccount, n: numbers.Said) -> dict:
 
 
 # ---------------------------------------------------------------- sending it
+def new_token(org_id: uuid.UUID) -> tuple[str, bytes]:
+    """(what the link has, what is stored). The workspace is a part, because the link can only be read from inside it."""
+    token = f"{org_id.hex}.{secrets.token_urlsafe(32)}"
+    return token, _hash(token)
+
+
+def address(token: str) -> str:
+    return f"{get_settings().public_url.rstrip('/')}/report#token={token}"
+
+
+def letter(agency: str, title: str, name: str, email: str, message: str | None, url: str, days: int) -> Mail:
+    words = f"{message}\n\n" if message else ""
+    return Mail(
+        email, f"{agency}: {title}",
+        f"Hello {name},\n\n{words}{agency} has a report for you, “{title}”:\n\n{url}\n\n"
+        f"The link works for {days} {'day' if days == 1 else 'days'}. You don't need an account, and you can save the report as "
+        "a PDF there.\n")
+
+
 def send(ctx: Context, report_id: uuid.UUID, name: str, email: str, message: str | None, days: int) -> tuple[ReportLink, str, Mail]:
     require_mail()
     rate_limit.hit("report-link", str(ctx.org_id), 300, DAY)
     rate_limit.hit("approval-link-to", f"{ctx.org_id} {email}", 30, DAY)
-    # The workspace is part of the token, because the link can only be read from inside its workspace
-    token = f"{ctx.org_id.hex}.{secrets.token_urlsafe(32)}"
+    token, hashed = new_token(ctx.org_id)
     with ctx.session() as s:
         row = _load(s, ctx, report_id, lock=True)
         if row.status != "ready":
             raise ApiError(409, "wrong_state", "The numbers are still being collected.")
-        link = ReportLink(client_id=row.client_id, report_id=row.id, token_hash=_hash(token), name=name, email=email,
+        link = ReportLink(client_id=row.client_id, report_id=row.id, token_hash=hashed, name=name, email=email,
                           expires_at=_now() + timedelta(days=days), created_by=ctx.user_id)
         s.add(link)
         row.sent_at = row.sent_at or _now()
         s.flush()
         record(s, ctx, "report.sent", "report", row.id, client_id=row.client_id, title=row.title, to=email)
         agency, title = s.scalars(select(Organization.name)).one(), row.title
-    url = f"{get_settings().public_url.rstrip('/')}/report#token={token}"
-    words = f"{message}\n\n" if message else ""
-    return link, url, Mail(
-        email, f"{agency}: {title}",
-        f"Hello {name},\n\n{words}{agency} has a report for you, “{title}”:\n\n{url}\n\n"
-        f"The link works for {days} {'day' if days == 1 else 'days'}. You don't need an account, and you can save the report as "
-        "a PDF there.\n")
+    url = address(token)
+    return link, url, letter(agency, title, name, email, message, url, days)
 
 
 def links(ctx: Context, report_id: uuid.UUID) -> list[ReportLink]:

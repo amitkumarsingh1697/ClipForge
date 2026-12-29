@@ -1,7 +1,7 @@
 """Sends what leaves the house:  python -m app.courier
 
-Emails, posts on the clients' accounts, and questions about how those are doing. Apart from the workers, because one of those is busy with a single video for
-minutes, and this has to be on time. One is enough. Two can run at the same time.
+Emails, posts on the clients' accounts, and questions about how those are doing. Apart from the workers, because one of
+those is busy with a single video for minutes, and this has to be on time. One is enough. Two can run at the same time.
 """
 from __future__ import annotations
 
@@ -14,26 +14,33 @@ from collections.abc import Callable
 from app.config import get_settings
 from app.core.tenancy import workspaces_from
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
-from app.modules.analytics import collect
+from app.modules.analytics import collect, learn
 from app.modules.notifications import service as notifications
 from app.modules.posts import service as posts
+from app.modules.reports import schedules
 from app.modules.reports import service as reports
 from app.modules.social import service as social
 from app.utils.logs import setup_logging
 
 log = logging.getLogger(__name__)
-POLL_S, HOUSEKEEPING_S = 2.0, 3600.0
+POLL_S, HOUSEKEEPING_S, LEARNING_S = 2.0, 3600.0, 600.0
 PUBLISHERS = 3  # uploads take a while, and wait mostly for the network
 
 
-def repeat(stopping: threading.Event, what: Callable[[], object]) -> None:
+def repeat(stopping: threading.Event, what: Callable[[], object], pause: float = POLL_S) -> None:
     while not stopping.is_set():
         try:
             what()
         except Exception:  # the database is away
             log.exception("courier problem; trying again")
             stopping.wait(5)
-        stopping.wait(POLL_S)
+        stopping.wait(pause)
+
+
+def make_reports() -> None:
+    schedules.make_due()
+    reports.fill_due()
+    schedules.mail_due()
 
 
 def run(stopping: threading.Event) -> None:
@@ -44,8 +51,9 @@ def run(stopping: threading.Event) -> None:
     cleaned = float("-inf")
     others = [threading.Thread(target=repeat, args=(stopping, lambda: posts.publish_due(stopping)), name=f"publisher-{i}")
               for i in range(PUBLISHERS)]
-    others.append(threading.Thread(target=repeat, args=(stopping, reports.fill_due), name="reports"))
+    others.append(threading.Thread(target=repeat, args=(stopping, make_reports), name="reports"))
     others.append(threading.Thread(target=repeat, args=(stopping, lambda: collect.ask_due(stopping)), name="numbers"))
+    others.append(threading.Thread(target=repeat, args=(stopping, learn.learn_due, LEARNING_S), name="learning"))
     for t in others:
         t.start()
     log.info("the courier is ready")

@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChartNoAxesColumn } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { BY, groupName, PERIODS, resultsQuery, sorted, type By, type PlatformResults, type PostResult, type Sort } from '@/lib/analytics'
 import { ago, date, number, plural } from '@/lib/format'
 import { useWorkspace } from '@/lib/session'
 import { PLATFORM, type Platform } from '@/lib/social'
 import { Choice, Filter } from '@/ui/Filter'
 import { Empty, Loaded, Panel } from '@/ui/Page'
+import { Insights } from './Insights'
 import { ViewsChart } from './ViewsChart'
 
 type Known = PlatformResults['views']
@@ -32,7 +33,7 @@ function Tile({ name, of, posts, unit }: { name: string; of: Known; posts: numbe
   )
 }
 
-/** Which kinds of clips got the most views. It only counts: whether a difference means something is said by the insights. */
+/** Which kinds of clips got the most views. It only counts. Insights.tsx says whether a difference means something. */
 function Groups({ groups, inCampaign }: { groups: PlatformResults['groups']; inCampaign: boolean }) {
   const there = (Object.keys(BY) as By[]).filter((k) => groups[k].length > 0 && !(k === 'campaign' && inCampaign))
   const [by, setBy] = useState<By>('hook')
@@ -119,7 +120,7 @@ function Posts({ posts, zone, total }: { posts: PostResult[]; zone: string; tota
   )
 }
 
-function OnPlatform({ of: p, posts, zone, inCampaign, total }: { of: PlatformResults; posts: PostResult[]; zone: string; inCampaign: boolean; total: number }) {
+function OnPlatform({ of: p, posts, zone, inCampaign, total, advice }: { of: PlatformResults; posts: PostResult[]; zone: string; inCampaign: boolean; total: number; advice: ReactNode }) {
   const name = PLATFORM[p.platform]
   const points = p.views_by_day.map((d) => ({ at: d.day, views: d.views }))
   return (
@@ -151,6 +152,7 @@ function OnPlatform({ of: p, posts, zone, inCampaign, total }: { of: PlatformRes
           </>
         ) : <p className="py-4 text-text-2">The line starts on the second day after the first numbers.</p>}
       </Panel>
+      {advice}
       <Groups groups={p.groups} inCampaign={inCampaign} />
       <Posts posts={posts} zone={zone} total={total} />
     </>
@@ -159,7 +161,7 @@ function OnPlatform({ of: p, posts, zone, inCampaign, total }: { of: PlatformRes
 
 /** How a client's posts are doing, or those of one campaign. One platform at a time: their numbers are never added up. */
 export function Results({ clientId, campaignId }: { clientId: string; campaignId?: string }) {
-  const { id } = useWorkspace()
+  const { id, can } = useWorkspace()
   const [days, setDays] = useState(campaignId ? 366 : 90)
   const [wanted, setWanted] = useState<Platform | null>(null)
   const query = useQuery(resultsQuery(id, clientId, days, campaignId))
@@ -185,7 +187,8 @@ export function Results({ clientId, campaignId }: { clientId: string; campaignId
           )
           return (
             <>
-              <OnPlatform key={p.platform} of={p} posts={r.posts.filter((x) => x.platform === p.platform)} zone={r.timezone} inCampaign={!!campaignId} total={r.posts_total} />
+              <OnPlatform key={p.platform} of={p} posts={r.posts.filter((x) => x.platform === p.platform)} zone={r.timezone} inCampaign={!!campaignId} total={r.posts_total}
+                advice={!campaignId && can('sources.create', 'review.internal') && <Insights clientId={clientId} platform={p.platform} />} />
               <p className="text-sm text-text-3">
                 These are posts of the chosen time, with everything they reached until now. The numbers come from {PLATFORM[p.platform]} itself. A dash means that it does not share this number.
                 {p.platform === 'youtube' && ' YouTube does not allow tools to calculate an engagement rate, or to add its numbers to those of other platforms.'}

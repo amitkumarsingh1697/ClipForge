@@ -27,6 +27,12 @@ export const reportLinksQuery = (id: string, report_id: string) =>
     queryFn: async () => (await get(api.GET('/api/v1/orgs/{org_id}/reports/{report_id}/links', { params: { path: { org_id: id, report_id } } }))).items,
   })
 
+export const schedulesQuery = (id: string, client_id?: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'report-schedules', client_id],
+    queryFn: async () => (await get(api.GET('/api/v1/orgs/{org_id}/report-schedules', { params: { path: { org_id: id }, query: { client_id } } }))).items,
+  })
+
 /** The last whole week from Monday, or the last whole month, on the client's clock. */
 export function lastPeriod(period: 'week' | 'month', timeZone: string, now = new Date().toISOString()): { first: string; last: string; title: string } {
   const today = dayOf(now, timeZone)

@@ -205,6 +205,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
         s.add(done)
     sent_to = a.ok("POST", f"/reports/{done.id}/links", name="Priya", email="priya@example.com")
     theirs |= {"report_id": str(done.id), "report_link_id": sent_to["link"]["id"]}
+    theirs["report_schedule_id"] = a.ok("POST", "/report-schedules", client_id=c, every="week", title="x")["id"]
     theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
     theirs["template_id"] = a.ok("POST", "/templates", name="Fast")["id"]
     theirs["text_id"] = a.ok("POST", f"{path}/texts", kind="linkedin", body="Hello")["id"]
@@ -221,6 +222,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/posts": {"clip_id": theirs["clip_id"], "version": 1, "accounts": [{"account_id": theirs["account_id"]}]},
               "/{post_id}": {"publish_at": (datetime.now(UTC) + timedelta(days=2)).isoformat()}, "/resolve": {"posted": True},
               "/reports": {"client_id": c, "title": "x", "first_day": "2026-01-01", "last_day": "2026-01-02"},
+              "/report-schedules": {"client_id": c, "every": "week", "title": "x"}, "/{report_schedule_id}": {"active": False},
               "/links": {"name": "x", "email": "x@example.com"}, "/drive": {}, "/drive/files": {"file_ids": ["x"]}, "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
               "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},

@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     meta_login_config_id: str = ""    # Facebook Login for Business: the configuration with the permissions
     tiktok_client_key: str = ""
     tiktok_client_secret: str = ""
+    youtube_insights: bool = False    # learn from YouTube's numbers too: only after YouTube has allowed derived metrics
     platforms_test_url: str = ""      # stand-ins for all platforms, on this computer only (scripts/platform_double.py)
     # S3-compatible storage. Leave the endpoint empty for AWS
     storage_endpoint: str = ""

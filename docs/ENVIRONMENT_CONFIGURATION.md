@@ -74,7 +74,7 @@ It looks for due emails every two seconds. Events within `NOTICE_DELAY_S` (60) s
 
 ### Publishing
 
-The courier also publishes. It looks for due posts every two seconds and sends up to three at the same time. It also asks the platforms how the published posts are doing. Several couriers can run side by side.
+The courier also publishes. It looks for due posts every two seconds and sends up to three at the same time. It also asks the platforms how the published posts are doing, learns once a day what works for each client, and makes the regular reports. After a break it makes only the newest report of each schedule. `YOUTUBE_INSIGHTS` (0) lets it learn from YouTube's numbers too, see [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md#what-may-be-done-with-the-numbers). Several couriers can run side by side.
 
 - **A platform is away:** tried again after 1, 2, 5 and then every 10 minutes, for two hours. Then the post fails and people are told.
 - **The courier was off** for more than two hours at the planned time: the post is not sent late, it fails and people are told.

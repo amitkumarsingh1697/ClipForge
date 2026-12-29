@@ -354,6 +354,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/analytics/clients/{client_id}/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Client Insights
+         * @description What works for this client, learned from their own posts only. For the agency's own people.
+         */
+        get: operations["get_client_insights_api_v1_orgs__org_id__analytics_clients__client_id__insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/analytics/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Insights
+         * @description The surest finding of each client, in the order of their names.
+         */
+        get: operations["list_insights_api_v1_orgs__org_id__analytics_insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/analytics/overview": {
         parameters: {
             query?: never;
@@ -1511,6 +1551,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/report-schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Schedules */
+        get: operations["list_schedules_api_v1_orgs__org_id__report_schedules_get"];
+        put?: never;
+        /**
+         * Create Schedule
+         * @description The first report comes at 8:00 on the client's clock, next Monday or on the first of the next month.
+         */
+        post: operations["create_schedule_api_v1_orgs__org_id__report_schedules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/report-schedules/{report_schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Schedule
+         * @description Reports that it made stay.
+         */
+        delete: operations["delete_schedule_api_v1_orgs__org_id__report_schedules__report_schedule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Schedule */
+        patch: operations["change_schedule_api_v1_orgs__org_id__report_schedules__report_schedule_id__patch"];
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/reports": {
         parameters: {
             query?: never;
@@ -2527,12 +2609,39 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "client_asked" | "agency_wrote";
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "report_ready" | "report_sent" | "client_asked" | "agency_wrote";
         };
         /** Choices */
         Choices: {
             /** Items */
             items: components["schemas"]["Choice-Output"][];
+        };
+        /** ClientFinding */
+        ClientFinding: {
+            /** Client */
+            client: string;
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            finding: components["schemas"]["Finding"];
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+        };
+        /** ClientInsights */
+        ClientInsights: {
+            /** Clips Needed */
+            clips_needed: number;
+            /** Hook Used */
+            hook_used: string | null;
+            /** Learned At */
+            learned_at: string | null;
+            /** Platforms */
+            platforms: components["schemas"]["PlatformInsights"][];
         };
         /** ClientOut */
         ClientOut: {
@@ -3051,6 +3160,38 @@ export interface components {
             /** Next Cursor */
             next_cursor: number | null;
         };
+        /**
+         * Finding
+         * @description Clips of one kind next to all others of this client on this platform. It does not prove a cause.
+         */
+        Finding: {
+            /** Chance */
+            chance: number;
+            /** Clips */
+            clips: number;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium";
+            /**
+             * Factor
+             * @enum {string}
+             */
+            factor: "hook" | "length" | "captions" | "goal" | "format" | "time" | "day";
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** More */
+            more: boolean;
+            /** Others */
+            others: number;
+            /** Ratio */
+            ratio: number;
+            /** Value */
+            value: string;
+        };
         /** ForgotPassword */
         ForgotPassword: {
             /**
@@ -3098,6 +3239,11 @@ export interface components {
              * @default []
              */
             titles: string[];
+        };
+        /** Insights */
+        Insights: {
+            /** Items */
+            items: components["schemas"]["ClientFinding"][];
         };
         /** InvitationList */
         InvitationList: {
@@ -3697,6 +3843,39 @@ export interface components {
             /** Permissions */
             permissions: string[];
         };
+        /** NewSchedule */
+        NewSchedule: {
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Campaign Id */
+            campaign_id?: string | null;
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /**
+             * Every
+             * @enum {string}
+             */
+            every: "week" | "month";
+            /** Note */
+            note?: string | null;
+            /** Platform */
+            platform?: ("youtube" | "instagram" | "facebook" | "tiktok") | null;
+            /**
+             * Recipients
+             * @default []
+             */
+            recipients: components["schemas"]["Recipient"][];
+            /**
+             * Send
+             * @default false
+             */
+            send: boolean;
+            /** Title */
+            title: string;
+        };
         /** NewSource */
         NewSource: {
             /** @default {} */
@@ -3852,7 +4031,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "client_asked" | "agency_wrote";
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "report_ready" | "report_sent" | "client_asked" | "agency_wrote";
             /** Path */
             path: string;
             /** Read At */
@@ -3995,6 +4174,23 @@ export interface components {
              * @enum {string}
              */
             platform: "youtube" | "instagram" | "facebook" | "tiktok";
+        };
+        /** PlatformInsights */
+        PlatformInsights: {
+            /** Clips */
+            clips: number;
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "few_clips" | "few_views" | "ready" | "not_allowed";
         };
         /** PlatformResults */
         PlatformResults: {
@@ -4475,6 +4671,16 @@ export interface components {
             /** Views */
             views: number | null;
         };
+        /** Recipient */
+        Recipient: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Name */
+            name: string;
+        };
         /** Register */
         Register: {
             /**
@@ -4545,6 +4751,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Mail */
+            mail: ("due" | "sending" | "sent" | "failed" | "unknown") | null;
             /** Name */
             name: string;
             /** Opened At */
@@ -4820,6 +5028,74 @@ export interface components {
             name?: string | null;
             /** Permissions */
             permissions?: string[] | null;
+        };
+        /** ScheduleOut */
+        ScheduleOut: {
+            /** Active */
+            active: boolean;
+            /** Brand Id */
+            brand_id: string | null;
+            /** Campaign Id */
+            campaign_id: string | null;
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /**
+             * Every
+             * @enum {string}
+             */
+            every: "week" | "month";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Next At
+             * Format: date-time
+             */
+            next_at: string;
+            /** Note */
+            note: string | null;
+            /** Platform */
+            platform: ("youtube" | "instagram" | "facebook" | "tiktok") | null;
+            /** Recipients */
+            recipients: components["schemas"]["Recipient"][];
+            /** Send */
+            send: boolean;
+            /** Title */
+            title: string;
+        };
+        /**
+         * SchedulePatch
+         * @description Left out: it stays as it is. Null empties the first four, and changes nothing in the others.
+         */
+        SchedulePatch: {
+            /** Active */
+            active?: boolean | null;
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Campaign Id */
+            campaign_id?: string | null;
+            /** Every */
+            every?: ("week" | "month") | null;
+            /** Note */
+            note?: string | null;
+            /** Platform */
+            platform?: ("youtube" | "instagram" | "facebook" | "tiktok") | null;
+            /** Recipients */
+            recipients?: components["schemas"]["Recipient"][] | null;
+            /** Send */
+            send?: boolean | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** Schedules */
+        Schedules: {
+            /** Items */
+            items: components["schemas"]["ScheduleOut"][];
         };
         /** SendReport */
         SendReport: {
@@ -5486,7 +5762,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "client_asked" | "agency_wrote";
+            kind: "review_asked" | "reviewed" | "client_answered" | "mentioned" | "commented" | "assigned" | "video_ready" | "failed" | "account_broken" | "posted" | "post_failed" | "report_ready" | "report_sent" | "client_asked" | "agency_wrote";
         };
         /** Choice */
         app__modules__social__routes__Choice: {
@@ -6239,6 +6515,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_client_insights_api_v1_orgs__org_id__analytics_clients__client_id__insights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientInsights"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_insights_api_v1_orgs__org_id__analytics_insights_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
                 };
             };
             /** @description Validation Error */
@@ -9150,6 +9491,140 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_schedules_api_v1_orgs__org_id__report_schedules_get: {
+        parameters: {
+            query?: {
+                client_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedules"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_schedule_api_v1_orgs__org_id__report_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSchedule"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_schedule_api_v1_orgs__org_id__report_schedules__report_schedule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_schedule_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_schedule_api_v1_orgs__org_id__report_schedules__report_schedule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_schedule_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOut"];
+                };
             };
             /** @description Validation Error */
             422: {

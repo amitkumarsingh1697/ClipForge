@@ -14,7 +14,7 @@ from app.modules.workspaces.schemas import Input
 
 router = APIRouter(prefix="/orgs/{org_id}", tags=["notifications"])
 KindName = Literal["review_asked", "reviewed", "client_answered", "mentioned", "commented", "assigned", "video_ready",
-                   "failed", "account_broken", "posted", "post_failed", "client_asked", "agency_wrote"]
+                   "failed", "account_broken", "posted", "post_failed", "report_ready", "report_sent", "client_asked", "agency_wrote"]
 
 
 class NoticeOut(BaseModel):

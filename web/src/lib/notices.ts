@@ -17,6 +17,8 @@ export const KINDS: Record<NoticeKind, [string, string]> = {
   account_broken: ['An account has to be connected again', 'Or its permission ends within a week'],
   posted: ['A clip is posted', 'One that you scheduled, or of a project you lead'],
   post_failed: ['A clip could not be posted', 'Or somebody has to check whether it was'],
+  report_ready: ['A report made itself', 'It waits for you, or it could not be sent'],
+  report_sent: ['A report was sent', 'By itself, to the client'],
   client_asked: ['A video waits for your approval', 'When the agency sends you one'],
   agency_wrote: ['The agency wrote to you', 'A comment on one of your videos'],
 }
