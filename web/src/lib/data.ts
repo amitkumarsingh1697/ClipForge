@@ -84,6 +84,12 @@ export const choiceQuery = (id: string) =>
     queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/ai/choice', org(id))),
   })
 
+export const aiUsageQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'ai', 'usage'],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/ai/usage', org(id))),
+  })
+
 export const usageQuery = (id: string) =>
   queryOptions({
     queryKey: ['org', id, 'usage'],

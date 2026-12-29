@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
+import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from pydantic import AfterValidator, BaseModel, Field, SecretStr, model_validator
+from fastapi import APIRouter, Depends, Query
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from app.core.context import Context
 from app.modules.ai_gateway import service
@@ -46,16 +47,61 @@ class ModelList(BaseModel):
     items: list[str]
 
 
-class Choice(Input):
-    """Both, or neither for "without AI"."""
+ModelName = Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class AiModel(Input):
+    provider: str
+    model: ModelName
+
+
+class AiChoice(Input):
+    """Provider and model, or neither for "without AI". The backup is asked when the first one can't answer."""
     provider: str | None = None
-    model: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    model: ModelName | None = None
+    fallback: AiModel | None = None
+    monthly_tokens: Annotated[int, Field(ge=0, le=10**12)] | None = None
 
     @model_validator(mode="after")
-    def _both(self) -> Choice:
+    def _both(self) -> AiChoice:
         if (self.provider is None) != (self.model is None):
             raise ValueError("choose a provider and a model")
+        if self.fallback and (self.fallback.provider, self.fallback.model) == (self.provider, self.model):
+            raise ValueError("the backup must be another model")
         return self
+
+
+class AiUsage(BaseModel):
+    """This month, in the workspace's time zone."""
+    model_config = ConfigDict(from_attributes=True)
+    month_start: datetime
+    monthly_tokens: int | None
+    tokens: int
+    requests: int
+    failed: int
+    cost_micros: int = Field(description="Millionths of a US dollar, at list prices")
+    unpriced: int = Field(description="Requests that are not in the cost, because their price is not known")
+
+
+class AiRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    client_id: uuid.UUID | None
+    purpose: str
+    prompt_version: str
+    provider: str
+    model: str
+    outcome: str
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_micros: int | None
+    ms: int
+    created_at: datetime
+
+
+class AiRunPage(BaseModel):
+    items: list[AiRunOut]
+    next_cursor: int | None
 
 
 def _out(name: str, saved) -> ProviderOut:
@@ -86,11 +132,26 @@ def list_models(provider: str, ctx: ManageOrg) -> ModelList:
 
 
 @router.get("/choice")
-def get_choice(ctx: ManageOrg) -> Choice:
-    return Choice(**(service.choice(ctx) or {}))
+def get_choice(ctx: ManageOrg) -> AiChoice:
+    return AiChoice(**service.choice(ctx))
 
 
 @router.put("/choice")
-def choose(body: Choice, ctx: ManageOrg) -> Choice:
-    """What writes titles, hooks and descriptions."""
-    return Choice(**(service.choose(ctx, body.provider, body.model) or {}))
+def choose(body: AiChoice, ctx: ManageOrg) -> AiChoice:
+    """What writes titles, hooks and descriptions, and how much it may use in a month."""
+    backup = (body.fallback.provider, body.fallback.model) if body.fallback else None
+    return AiChoice(**service.choose(ctx, body.provider, body.model, backup, body.monthly_tokens))
+
+
+@router.get("/usage")
+def get_usage(ctx: ManageOrg) -> AiUsage:
+    return AiUsage.model_validate(service.usage(ctx))
+
+
+@router.get("/runs")
+def list_runs(ctx: ManageOrg, cursor: int | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 50) -> AiRunPage:
+    """Every request to an AI model, the newest first."""
+    rows = service.runs(ctx, limit + 1, cursor)
+    page = rows[:limit]
+    return AiRunPage(items=[AiRunOut.model_validate(r) for r in page],
+                     next_cursor=page[-1].id if len(rows) > limit else None)

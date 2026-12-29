@@ -37,7 +37,7 @@ erDiagram
 |---|---|
 | 2 Foundation | `users`, `sessions`, `user_tokens`, `organizations`, `roles`, `memberships`, `invitations`, `clients`, `client_assignments`, `brands`, `brand_assets`, `credentials`, `content_projects`, `source_videos`, `clips`, `clip_versions`, `transcripts`, `processing_jobs`, `audit_events`, `plans`, `subscriptions`, `usage_records` |
 | 4 Agency workflows | `social_accounts`, `drive_logins`, `campaigns`, `approval_requests`, `approval_links`, `approval_decisions`, `comments`, `posts`, `analytics_snapshots`, `reports`, `report_links`, `notifications` |
-| 5 AI production | `caption_tracks`, `ai_configurations`, `ai_runs` |
+| 5 AI production | `ai_runs` (0020: append-only, never what was asked or answered). The choice of models and the monthly limit are in `organizations.settings.ai`, so there is no `ai_configurations` |
 | 6 Analytics | `learned_models` |
 | 7 Commercial | `billing_customers` |
 
@@ -65,7 +65,7 @@ erDiagram
 | `meta.youtube_id`, `instagram_id`, … | `posts` |
 | `meta.views_youtube`, `views_instagram` | one `analytics_snapshots` row |
 | `meta.publish_at`, `platforms` | `posts` |
-| `settings.json` | `brands.kit`, `ai_configurations` |
+| `settings.json` | `brands.kit`, `organizations.settings.ai` |
 | `campaigns.json` | `campaigns` with `kind='pay_per_view'` |
 | `learned.json` | `learned_models` |
 | `data/secrets/*.json` | not copied: accounts are reconnected |

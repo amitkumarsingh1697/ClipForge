@@ -1,6 +1,7 @@
 """Every table, so that Alembic and the schema tests see them all."""
 from app.core.models import Base
 from app.core.rate_limit import RateLimit
+from app.modules.ai_gateway.models import AiRun
 from app.modules.audit.models import AuditEvent
 from app.modules.billing.models import Plan, Usage
 from app.modules.brands.models import Brand
@@ -19,5 +20,5 @@ from app.modules.social.models import SocialAccount, SocialConnection
 from app.modules.uploads.models import Upload
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
 
-__all__ = ["ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "Invitation", "Job", "Membership",
+__all__ = ["AiRun", "ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "Invitation", "Job", "Membership",
            "Notification", "Organization", "Plan", "Post", "RateLimit", "Role", "DriveLogin", "Report", "ReportLink", "Snapshot", "SocialAccount", "SocialConnection", "SourceVideo", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken"]

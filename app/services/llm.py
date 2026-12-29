@@ -9,13 +9,19 @@ or if the server is unreachable, the pipeline falls back to the non-LLM behaviou
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
+from app.engine.context import current
+from app.services.llm_prices import cost_micros
 from app.utils import runtime_settings
 
 log = logging.getLogger(__name__)
@@ -38,12 +44,12 @@ PROVIDERS: dict[str, dict[str, Any]] = {
                "url": "http://localhost:8080/v1", "local": True},
     "claude": {"label": "Claude (Anthropic API)", "kind": "anthropic", "url": "https://api.anthropic.com",
                "key_url": "https://console.anthropic.com/settings/keys",
-               "models": ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]},
+               "models": ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"]},
     "chatgpt": {"label": "ChatGPT (OpenAI API)", "kind": "openai", "url": "https://api.openai.com/v1",
-                "key_url": "https://platform.openai.com/api-keys", "models": ["gpt-4o-mini", "gpt-4o"]},
+                "key_url": "https://platform.openai.com/api-keys", "models": ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"]},
     "gemini": {"label": "Gemini (Google AI Studio, has a free tier)", "kind": "openai",
                "url": "https://generativelanguage.googleapis.com/v1beta/openai",
-               "key_url": "https://aistudio.google.com/apikey", "models": ["gemini-2.5-flash", "gemini-2.5-pro"]},
+               "key_url": "https://aistudio.google.com/apikey", "models": ["gemini-3.1-flash-lite", "gemini-3.5-flash"]},
     "kimi": {"label": "Kimi (Moonshot AI)", "kind": "openai", "url": "https://api.moonshot.ai/v1",
              "key_url": "https://platform.moonshot.ai/console/api-keys", "models": ["kimi-k2-turbo-preview"]},
     "deepseek": {"label": "DeepSeek", "kind": "openai", "url": "https://api.deepseek.com/v1",
@@ -110,49 +116,194 @@ def list_models(provider: str, base_url: str, api_key: str = "", client: httpx.C
             c.close()
 
 
+# ---------------------------------------------------------------- asking a model
+@dataclass(frozen=True)
+class Run:
+    """One request to a model, for the log and the monthly budget. Never holds what was asked or answered."""
+    purpose: str
+    prompt_version: str
+    provider: str
+    model: str
+    outcome: str  # ok, invalid_output, refused, rate_limited, timeout or error
+    ms: int
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    cost_micros: int | None = None
+
+
+RETRY_STATUS = {408, 409, 425, 429, 500, 502, 503, 504, 529}
+WAITS_S = (1.0, 4.0)  # before the second and the third try, unless the provider names a time
+LONGEST_WAIT_S = 20.0  # when it asks for more, the backup model is quicker
+# Settings that some models refuse: they are left out and the request is sent again
+OPTIONAL = {"temperature": ("temperature",), "response_format": ("response_format",),
+            "output_config": ("output_config", "effort")}
+
+
+class _Failed(LLMError):
+    def __init__(self, message: str, outcome: str, again: bool = False, wait: float | None = None):
+        super().__init__(message)
+        self.outcome, self.again, self.wait = outcome, again, wait
+
+
+@dataclass
+class _Answer:
+    text: str
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    cost_micros: int | None = None
+
+
+def _request(system: str, user: str, cfg: dict, key: str) -> tuple[str, dict, dict]:
+    k, model = kind(cfg["llm_provider"]), cfg["llm_model"]
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    if k == "ollama":
+        return "/api/chat", {}, {"model": model, "messages": msgs, "stream": False, "format": "json",
+                                 "options": {"temperature": 0.7}}
+    if k == "anthropic":
+        if not key:
+            raise LLMError("Claude needs an API key (console.anthropic.com)")
+        # Current models think before they answer, and that counts as output: a small limit would cut the answer off
+        return "/v1/messages", _anthropic_headers(key), {
+            "model": model, "max_tokens": 16000, "output_config": {"effort": "low"},
+            "system": system + " Reply with the JSON object only.", "messages": [{"role": "user", "content": user}]}
+    return "/chat/completions", {"Authorization": f"Bearer {key}"} if key else {}, {
+        "model": model, "messages": msgs, "temperature": 0.7, "response_format": {"type": "json_object"}}
+
+
+def _read(cfg: dict, d: dict) -> _Answer:
+    k = kind(cfg["llm_provider"])
+    if k == "ollama":
+        return _Answer(d["message"]["content"], d.get("prompt_eval_count"), d.get("eval_count"))
+    usage = d.get("usage") or {}
+    if k == "anthropic":
+        text = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
+        a = _Answer(text, usage.get("input_tokens"), usage.get("output_tokens"))
+    else:
+        text = d["choices"][0]["message"].get("content") or ""
+        a = _Answer(text, usage.get("prompt_tokens"), usage.get("completion_tokens"))
+        if a.tokens_in is not None and usage.get("total_tokens"):  # Gemini counts its thinking only in the total
+            a.tokens_out = max(a.tokens_out or 0, usage["total_tokens"] - a.tokens_in)
+    if isinstance(usage.get("cost"), (int, float)):  # OpenRouter says what it charged
+        a.cost_micros = round(usage["cost"] * 1_000_000)
+    elif a.tokens_in is not None and a.tokens_out is not None:
+        a.cost_micros = cost_micros(cfg["llm_provider"], cfg["llm_model"], a.tokens_in, a.tokens_out)
+    return a
+
+
+def _stopped(d: dict) -> str:
+    """Why the model stopped, when that means the answer can't be used."""
+    why = d.get("stop_reason") or ((d.get("choices") or [{}])[0] or {}).get("finish_reason")
+    return {"refusal": "refused", "content_filter": "refused", "max_tokens": "invalid_output",
+            "length": "invalid_output", "schema_enforcement_failed": "invalid_output"}.get(why, "")
+
+
+def _send(system: str, user: str, cfg: dict, c: httpx.Client) -> tuple[dict, _Answer]:
+    path, headers, body = _request(system, user, cfg, runtime_settings.api_key(cfg))
+    try:
+        while True:
+            r = c.post(_base(cfg) + path, headers=headers, json=body)
+            refused = r.status_code == 400 and next(
+                (o for o, names in OPTIONAL.items() if o in body and any(n in r.text for n in names)), None)
+            if not refused:
+                break
+            body.pop(refused)
+        r.raise_for_status()
+        d = r.json()
+        return d, _read(cfg, d)
+    except httpx.HTTPStatusError as e:
+        code = e.response.status_code
+        try:
+            wait = float(e.response.headers.get("retry-after"))
+        except (TypeError, ValueError):
+            wait = None
+        raise _Failed(f"LLM request failed ({code}): {e.response.text[:200]}",
+                      "rate_limited" if code == 429 else "error", code in RETRY_STATUS, wait) from e
+    except httpx.TimeoutException as e:
+        raise _Failed("LLM request failed: the model took too long to answer", "timeout", True) from e
+    except httpx.HTTPError as e:
+        raise _Failed(f"LLM request failed: {e}", "error", True) from e
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
+        raise _Failed("LLM request failed: the answer has an unknown form", "error") from e
+
+
+def _log_run(run: Run) -> None:
+    log.info("AI run: %s with %s/%s: %s, %s ms, %s tokens in, %s out", run.purpose, run.provider, run.model,
+             run.outcome, run.ms, run.tokens_in, run.tokens_out)
+    ctx = current()
+    if ctx and ctx.ai:
+        ctx.ai.record(run)
+
+
+def _ask(system: str, user: str, cfg: dict, c: httpx.Client, purpose: str,
+         check: Callable[[dict], object] | None) -> dict:
+    """One model: up to three tries when it is busy or unreachable, two when its answer can't be used."""
+    version = hashlib.sha256(system.encode()).hexdigest()[:8]  # changes with the prompt, so nobody can forget it
+    tries, bad = 0, 0
+    while True:
+        began, answer, failed, out = time.monotonic(), _Answer(""), None, {}
+        try:
+            d, answer = _send(system, user, cfg, c)
+            why = _stopped(d)
+            if why == "refused":
+                raise _Failed("the AI model declined to answer", why)
+            if why:
+                raise _Failed("the AI model's answer was cut off", why)
+            try:
+                out = parse_json(answer.text)
+                if not isinstance(out, dict):
+                    raise ValueError("not an object")
+                if check:
+                    check(out)
+            except (LLMError, ValueError, TypeError, KeyError, AttributeError) as e:
+                raise _Failed(str(e) if isinstance(e, LLMError) else f"the AI model's answer is incomplete: {e}",
+                              "invalid_output") from e
+        except _Failed as e:
+            failed = e
+        _log_run(Run(purpose, version, cfg["llm_provider"], cfg["llm_model"], failed.outcome if failed else "ok",
+                     round(1000 * (time.monotonic() - began)), answer.tokens_in, answer.tokens_out, answer.cost_micros))
+        if failed is None:
+            return out
+        if failed.outcome == "invalid_output":
+            bad += 1
+            if bad > 1:
+                raise failed
+            continue
+        wait = WAITS_S[min(tries, 1)] if failed.wait is None else failed.wait
+        tries += 1
+        if not failed.again or tries > (1 if failed.outcome == "timeout" else 2) or wait > LONGEST_WAIT_S:
+            raise failed
+        time.sleep(wait)
+
+
+def _models(cfg: dict) -> list[dict]:
+    """The chosen model, then the backup, each with its own address and key."""
+    backup = cfg.get("llm_fallback")
+    if not backup or (backup["provider"], backup["model"]) == (cfg["llm_provider"], cfg["llm_model"]):
+        return [cfg]
+    return [cfg, {**cfg, "llm_provider": backup["provider"], "llm_model": backup["model"], "llm_base_url": ""}]
+
+
 def chat_json(system: str, user: str, cfg: dict | None = None, client: httpx.Client | None = None,
-              timeout: float = 180) -> dict:
-    """Ask for a JSON object and parse it (tolerates code fences / extra prose)."""
+              timeout: float = 180, purpose: str = "other", check: Callable[[dict], object] | None = None) -> dict:
+    """Ask for a JSON object and parse it (tolerates code fences / extra prose). `check` raises when the object is not
+    usable. When the model can't do it, the backup model is asked, if there is one."""
     cfg = cfg or config()
     if not enabled(cfg):
         raise LLMError("no LLM configured")
-    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    key = runtime_settings.api_key(cfg)
-    k = kind(cfg["llm_provider"])
     c = client or httpx.Client(timeout=timeout)
+    ctx, first = current(), None
     try:
-        if k == "ollama":
-            r = c.post(f"{_base(cfg)}/api/chat", json={"model": cfg["llm_model"], "messages": msgs, "stream": False,
-                                                       "format": "json", "options": {"temperature": 0.7}})
-            r.raise_for_status()
-            text = r.json()["message"]["content"]
-        elif k == "anthropic":
-            if not key:
-                raise LLMError("Claude needs an API key (console.anthropic.com)")
-            r = c.post(f"{_base(cfg)}/v1/messages", headers=_anthropic_headers(key), json={
-                "model": cfg["llm_model"], "max_tokens": 1500, "temperature": 0.7,
-                "system": system + " Reply with the JSON object only.",
-                "messages": [{"role": "user", "content": user}]})
-            r.raise_for_status()
-            text = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
-        else:
-            h = {"Authorization": f"Bearer {key}"} if key else {}
-            body = {"model": cfg["llm_model"], "messages": msgs, "temperature": 0.7,
-                    "response_format": {"type": "json_object"}}
-            r = c.post(f"{_base(cfg)}/chat/completions", headers=h, json=body)
-            if r.status_code == 400 and "response_format" in r.text:
-                body.pop("response_format")  # some servers don't support JSON mode; the prompt asks for JSON anyway
-                r = c.post(f"{_base(cfg)}/chat/completions", headers=h, json=body)
-            r.raise_for_status()
-            text = r.json()["choices"][0]["message"]["content"]
-    except httpx.HTTPStatusError as e:
-        raise LLMError(f"LLM request failed ({e.response.status_code}): {e.response.text[:200]}") from e
-    except httpx.HTTPError as e:
-        raise LLMError(f"LLM request failed: {e}") from e
+        for model in _models(cfg):
+            if ctx and ctx.ai and (why := ctx.ai.refusal()):
+                raise first or LLMError(why)
+            try:
+                return _ask(system, user, model, c, purpose, check)
+            except LLMError as e:
+                first = first or e
+        raise first
     finally:
         if client is None:
             c.close()
-    return parse_json(text)
 
 
 def parse_json(text: str) -> dict:
@@ -210,6 +361,11 @@ def _str_list(v, n: int) -> list[str]:
     return [" ".join(str(x).strip().strip('"').split()) for x in (v or []) if str(x).strip()][:n]
 
 
+def _has_texts(d: dict) -> None:
+    if not (d.get("title") or d.get("hook") or d.get("hooks")):
+        raise ValueError("no title and no hook")
+
+
 def clip_metadata(transcript: str, source_title: str, fmt: str, cfg: dict | None = None,
                   client: httpx.Client | None = None, avoid: list[str] | None = None) -> dict:
     avoid_txt = ("Other clips from this video already use these hooks/titles, so write different ones: "
@@ -220,7 +376,7 @@ def clip_metadata(transcript: str, source_title: str, fmt: str, cfg: dict | None
     user = (avoid_txt + f"Source video title: {source_title or 'unknown'}\n"
             f"Clip format: {fmt}\n"
             f"What is said in the clip (may be empty if it's all action):\n{transcript[:3500] or '(no speech)'}")
-    d = chat_json(META_SYSTEM, user, cfg, client)
+    d = chat_json(META_SYSTEM, user, cfg, client, purpose="texts", check=_has_texts)
     title = str(d.get("title") or "").strip().strip('"')[:100]
     tags = d.get("hashtags") or []
     if isinstance(tags, str):
@@ -286,9 +442,18 @@ def rank_moments(candidates: list[dict], source_title: str, cfg: dict | None = N
                  client: httpx.Client | None = None) -> dict[int, float]:
     lines = [f"#{c['id']} ({c['start']:.0f}-{c['end']:.0f}s, excitement {c['score']:+.2f}): "
              f"{(c.get('transcript') or '(no speech)')[:500]}" for c in candidates]
-    d = chat_json(RANK_SYSTEM, f"Video: {source_title or 'unknown'}\n\n" + "\n".join(lines), cfg, client)
+    d = chat_json(RANK_SYSTEM, f"Video: {source_title or 'unknown'}\n\n" + "\n".join(lines), cfg, client,
+                  purpose="ranking", check=lambda d: _scores(d) or _missing("no scores"))
+    return _scores(d)
+
+
+def _missing(what: str) -> None:
+    raise ValueError(what)
+
+
+def _scores(d: dict) -> dict[int, float]:
     out = {}
-    for item in d.get("scores", []):
+    for item in d.get("scores") or []:
         try:
             out[int(item["id"])] = max(0.0, min(10.0, float(item["score"])))
         except (KeyError, TypeError, ValueError):

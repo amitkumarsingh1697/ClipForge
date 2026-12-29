@@ -258,11 +258,11 @@ def test_old_and_unused_files_are_removed(boss, storage, db):
 # ---------------------------------------------------------------- AI
 def test_the_worker_gets_the_chosen_model_and_the_brands_voice(boss, monkeypatch):
     monkeypatch.setattr(ai.llm, "list_models", lambda *a, **k: ["claude-sonnet-5-6"])
-    choice = {"provider": "claude", "model": "claude-sonnet-5-6"}
+    choice, rest = {"provider": "claude", "model": "claude-sonnet-5-6"}, {"fallback": None, "monthly_tokens": None}
     assert code(boss("PUT", "/ai/choice", **choice)) == (409, "wrong_state")  # no key yet
     boss.ok("PUT", "/ai/providers/claude/key", key="sk-secret-1234")
     assert code(boss("PUT", "/ai/choice", provider="claude", model="other")) == (422, "invalid")
-    assert boss.ok("PUT", "/ai/choice", **choice) == choice == boss.get("/ai/choice")
+    assert boss.ok("PUT", "/ai/choice", **choice) == choice | rest == boss.get("/ai/choice")
 
     from app.modules.all_models import Brand
     from app.services import llm
@@ -272,11 +272,11 @@ def test_the_worker_gets_the_chosen_model_and_the_brands_voice(boss, monkeypatch
     cfg = runtime_settings.DEFAULTS | prefs
     assert llm.enabled(cfg) and runtime_settings.api_key(cfg) == "sk-secret-1234"
     asked = []
-    monkeypatch.setattr(llm, "chat_json", lambda system, user, *a: asked.append(user) or {})
+    monkeypatch.setattr(llm, "chat_json", lambda system, user, *a, **k: asked.append(user) or {})
     llm.clip_metadata("words", "Talk", "vertical", cfg)
     assert "Tone: calm" in asked[0] and "Never use these words: cheap" in asked[0]
     boss.ok("DELETE", "/ai/providers/claude/key")
-    assert boss.get("/ai/choice") == {"provider": None, "model": None}
+    assert boss.get("/ai/choice") == {"provider": None, "model": None} | rest
 
 
 def test_a_brands_preview_is_a_real_render(boss, hire, storage, tmp_path):

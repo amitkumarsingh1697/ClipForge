@@ -65,7 +65,7 @@ Each module holds `models`, `schemas`, `service`, `routes` and `permissions`. A 
 
 ## 4. The engine seam
 
-Built in F-4, smaller than first planned. The engine has four connections to the outside, each at one place:
+Built in F-4, smaller than first planned. The engine has five connections to the outside, each at one place:
 
 | Connection | Place | Local edition | Hosted edition |
 |---|---|---|---|
@@ -73,10 +73,11 @@ Built in F-4, smaller than first planned. The engine has four connections to the
 | Job store | `get_store()` | SQLite | `production/store.py`: `source_videos` and `clips` of one client |
 | Preferences | `runtime_settings.load()` | `settings.json` | Brand kit plus the workspace's AI key |
 | Dispatch | `pipeline._dispatch()` | Own threads or Celery | A row in `processing_jobs` (F-8) |
+| AI budget and log | `llm.chat_json()` | The log file | `ai_gateway.service.Ledger` (P-1) |
 
 Campaigns, learned weights and platform tokens needed no port: they are files in the data folder, and a hosted job starts with an empty one. They move to the database with the features that need them (W-1, W-6, analytics).
 
-An `EngineContext` holding the four is stored in a `contextvars.ContextVar`. A worker sets it when it claims a job. In the hosted edition, using the engine without a context raises an error rather than falling back to something global.
+An `EngineContext` holding them is stored in a `contextvars.ContextVar`. A worker sets it when it claims a job. In the hosted edition, using the engine without a context raises an error rather than falling back to something global.
 
 One trap to handle: context variables do not follow work into new threads. The engine starts threads for chat readers, compilations and pools, so those must copy the context. The five module-level caches (`_store`, `_pools`, `_pending_flows`, `telegram_bot._pending`, `progress._last_write`) must hold nothing tenant-specific in the SaaS edition.
 
@@ -97,7 +98,15 @@ One trap to handle: context variables do not follow work into new threads. The e
 
 ## 6. AI gateway
 
-A server-side registry of providers and models, wrapping the existing `llm.py` request code. It adds a timeout and one retry per call, a fallback chain, a pydantic schema for each output, prompt versions, a monthly budget per workspace, and an `ai_runs` row for every call. When all models fail, the existing deterministic text is used and labelled as such.
+Built in P-1. Every request goes through `llm.chat_json()`, in both editions:
+
+- A provider that is busy or unreachable is asked up to three times, with the wait it names. One that is too slow is asked twice.
+- Each kind of answer has a check. An answer that is not usable is asked for once more.
+- A setting that a model refuses (temperature, JSON mode, effort) is left out and the request is sent again.
+- Then the backup model is asked, if the workspace chose one. When that fails too, the clip gets the texts made without AI.
+- The prompt version is the start of the prompt's hash, so it can't be forgotten.
+
+In the hosted edition the engine's fifth port, `EngineContext.ai`, checks the workspace's monthly limit before each request and writes an `ai_runs` row after it: purpose, model, outcome, tokens, time and cost, never the content. The cost is known only for models in `llm_prices.py`, and for OpenRouter, which reports it.
 
 ## 7. Dependency analysis
 

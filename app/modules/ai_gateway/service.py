@@ -5,18 +5,27 @@ machine and a key can't be sent to a stranger's. Local AI servers exist only in 
 """
 from __future__ import annotations
 
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.context import Context
 from app.core.errors import ApiError
-from app.core.tenancy import TenantSession
+from app.core.tenancy import TenantSession, tenant_session
+from app.modules.ai_gateway.models import AiRun
 from app.modules.audit.service import record
+from app.modules.billing.service import month_start
 from app.modules.credentials import service as credentials
 from app.modules.credentials.models import Credential
 from app.modules.workspaces.models import Organization
 from app.services import llm
 
+log = logging.getLogger(__name__)
 PROVIDERS = {k: p for k, p in llm.PROVIDERS.items() if not p.get("local")}
 REFUSED = {400, 401, 403}
 
@@ -67,8 +76,12 @@ def remove_key(ctx: Context, provider: str) -> None:
         if gone is None:
             raise ApiError(404, "not_found", "There is no key for this provider.")
         org = s.scalar(select(Organization).with_for_update())
-        if (org.settings.get("ai") or {}).get("provider") == provider:
-            org.settings = {k: v for k, v in org.settings.items() if k != "ai"}
+        ai = org.settings.get("ai") or {}
+        if ai.get("provider") == provider:  # the budget stays
+            ai = {k: v for k, v in ai.items() if k == "monthly_tokens"}
+        elif (ai.get("fallback") or {}).get("provider") == provider:
+            ai = {k: v for k, v in ai.items() if k != "fallback"}
+        org.settings = {**org.settings, "ai": ai}
         record(s, ctx, "ai_key.removed", "credential", gone, provider=provider)
 
 
@@ -83,31 +96,109 @@ def models(ctx: Context, provider: str) -> list[str]:
 
 
 # ---------------------------------------------------------------- what the clipping engine uses
-def choice(ctx: Context) -> dict | None:
-    """{"provider", "model"}, or None: then titles and hooks are made without AI."""
+def _saved(s: TenantSession) -> dict:
+    """{"provider", "model", "fallback": {"provider", "model"}, "monthly_tokens"}. Without a provider, titles and hooks
+    are made without AI."""
+    return s.scalar(select(Organization.settings)).get("ai") or {}
+
+
+def choice(ctx: Context) -> dict:
     with ctx.session() as s:
-        return s.scalar(select(Organization.settings)).get("ai")
+        return _saved(s)
 
 
-def choose(ctx: Context, provider: str | None, model: str | None) -> dict | None:
-    ai = None
+def _available(ctx: Context, provider: str, model: str, field: str) -> dict:
+    if model not in models(ctx, provider):
+        raise ApiError(422, "invalid", "This model is not available with your key.", fields={field: "not available"})
+    return {"provider": provider, "model": model}
+
+
+def choose(ctx: Context, provider: str | None, model: str | None, fallback: tuple[str, str] | None = None,
+           monthly_tokens: int | None = None) -> dict:
+    ai: dict = {}
     if provider:
-        if model not in models(ctx, provider):
-            raise ApiError(422, "invalid", "This model is not available with your key.", fields={"model": "not available"})
-        ai = {"provider": provider, "model": model}
+        ai = _available(ctx, provider, model, "model")
+        if fallback:
+            ai["fallback"] = _available(ctx, *fallback, "fallback.model")
+    if monthly_tokens is not None:
+        ai["monthly_tokens"] = monthly_tokens
     with ctx.session() as s:
         org = s.scalar(select(Organization).with_for_update())
-        org.settings = {k: v for k, v in org.settings.items() if k != "ai"} | ({"ai": ai} if ai else {})
-        record(s, ctx, "ai_model.chosen", "organization", ctx.org_id, provider=provider, model=model)
+        org.settings = {**org.settings, "ai": ai}
+        record(s, ctx, "ai_model.chosen", "organization", ctx.org_id, provider=provider, model=model,
+               fallback=ai.get("fallback"), monthly_tokens=monthly_tokens)
     return ai
 
 
 def preferences(s: TenantSession) -> dict:
-    """In the engine's names, with the key in the clear: for the worker only."""
-    ai = s.scalar(select(Organization.settings)).get("ai")
-    saved = ai and s.scalar(_keys().where(Credential.provider == ai["provider"]))
-    if not saved:
+    """In the engine's names, with the keys in the clear: for the worker only."""
+    ai = _saved(s)
+    if not ai.get("provider"):
         return {}
-    url = PROVIDERS[ai["provider"]]["url"]
-    return {"llm_provider": ai["provider"], "llm_model": ai["model"], "llm_base_url": url,
-            "llm_keys": {ai["provider"]: credentials.reveal(saved)}, "llm_key_urls": {ai["provider"]: url}}
+    keys = {c.provider: credentials.reveal(c) for c in s.scalars(
+        _keys().where(Credential.provider.in_([ai["provider"], (ai.get("fallback") or ai)["provider"]])))}
+    if ai["provider"] not in keys:
+        return {}
+    fallback = ai.get("fallback")
+    return {"llm_provider": ai["provider"], "llm_model": ai["model"], "llm_base_url": PROVIDERS[ai["provider"]]["url"],
+            "llm_rank": True, "llm_keys": keys, "llm_key_urls": {p: PROVIDERS[p]["url"] for p in keys},
+            "llm_fallback": fallback if fallback and fallback["provider"] in keys else None}
+
+
+# ---------------------------------------------------------------- the budget and the log
+_tokens = func.coalesce(func.sum(func.coalesce(AiRun.input_tokens, 0) + func.coalesce(AiRun.output_tokens, 0)), 0)
+
+
+class Ledger:
+    """The engine's AiPort for one job. The budget is checked before each request, and jobs run side by side, so the last
+    requests of a month can go a little over it."""
+
+    def __init__(self, org_id: uuid.UUID, client_id: uuid.UUID | None, job_id: uuid.UUID | None = None):
+        self.org_id, self.client_id, self.job_id = org_id, client_id, job_id
+
+    def refusal(self) -> str | None:
+        with tenant_session(self.org_id) as s:
+            limit = _saved(s).get("monthly_tokens")
+            if limit is None or s.scalar(select(_tokens).where(AiRun.created_at >= month_start(s))) < limit:
+                return None
+        return "This month's AI budget is used up. It starts again next month, or raise it in Settings, AI"
+
+    def record(self, run: llm.Run) -> None:
+        try:
+            with tenant_session(self.org_id) as s:
+                s.add(AiRun(client_id=self.client_id, job_id=self.job_id, purpose=run.purpose,
+                            prompt_version=run.prompt_version, provider=run.provider, model=run.model,
+                            outcome=run.outcome, input_tokens=run.tokens_in, output_tokens=run.tokens_out,
+                            cost_micros=run.cost_micros, ms=run.ms))
+        except SQLAlchemyError:  # the answer is paid for and good: don't lose it over the log
+            log.exception("could not record an AI run")
+
+
+@dataclass(frozen=True)
+class Used:
+    month_start: datetime
+    monthly_tokens: int | None
+    tokens: int
+    requests: int
+    failed: int
+    cost_micros: int
+    unpriced: int  # requests that used tokens at a price we don't know
+
+
+def usage(ctx: Context) -> Used:
+    with ctx.session() as s:
+        start = month_start(s)
+        has_tokens = AiRun.input_tokens.is_not(None)
+        row = s.execute(select(
+            _tokens, func.count(), func.count().filter(AiRun.outcome != "ok"),
+            func.coalesce(func.sum(AiRun.cost_micros), 0),
+            func.count().filter(has_tokens, AiRun.cost_micros.is_(None))).where(AiRun.created_at >= start)).one()
+        return Used(start, _saved(s).get("monthly_tokens"), *map(int, row))
+
+
+def runs(ctx: Context, limit: int, before: int | None) -> list[AiRun]:
+    q = select(AiRun).order_by(AiRun.id.desc()).limit(limit)
+    if before is not None:
+        q = q.where(AiRun.id < before)
+    with ctx.session() as s:
+        return list(s.scalars(q))

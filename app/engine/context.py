@@ -1,11 +1,12 @@
 """The seam between the clipping engine and whoever runs it.
 
-The engine (app/pipeline.py, app/services) has four connections to the outside, and each asks here first:
+The engine (app/pipeline.py, app/services) has five connections to the outside, and each asks here first:
 
   settings     config.get_settings()     options, and the folder that all of the engine's files are in
   jobs         job_store.get_store()     where sources, clips and progress are recorded
   preferences  runtime_settings.load()   AI provider, watermark, music volume
   dispatch     pipeline._dispatch()      who runs the next step
+  ai           llm.chat_json()           the monthly AI budget, and the log of AI runs
 
 The local edition sets nothing, and the engine uses .env, SQLite, settings.json and its own threads as always.
 The hosted edition runs each job inside `use(context)`. Campaigns, learned weights and platform tokens are files in the
@@ -32,12 +33,19 @@ class JobStorePort(Protocol):
     def fail(self, job_id: str, error: str) -> None: ...
 
 
+class AiPort(Protocol):
+    """Asked around every request to an AI model."""
+    def refusal(self) -> str | None: ...  # why no model may be asked now, in words for the person, or None
+    def record(self, run: Any) -> None: ...  # app.services.llm.Run
+
+
 @dataclass(frozen=True)
 class EngineContext:
     settings: Any  # app.config.Settings, with data_dir pointing at this job's own folder
     jobs: JobStorePort
     preferences: dict[str, Any]
     dispatch: Callable[[str, str], None]  # (task name, job id)
+    ai: AiPort | None = None
 
 
 class NoEngineContext(RuntimeError):

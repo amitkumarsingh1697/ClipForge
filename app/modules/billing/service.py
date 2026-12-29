@@ -37,7 +37,7 @@ class Standing:
     month_start: datetime
 
 
-def _month_start(s: TenantSession) -> datetime:
+def month_start(s: TenantSession) -> datetime:
     """In the workspace's own time zone."""
     tz = Organization.timezone
     return s.scalar(select(func.timezone(tz, func.date_trunc("month", func.timezone(tz, func.now())))))
@@ -61,7 +61,7 @@ def _seats(s: TenantSession) -> int:
 def _processing_minutes(s: TenantSession) -> float:
     """Counted when a video is done, plus the videos a worker has opened and not finished."""
     done = s.scalar(select(func.coalesce(func.sum(Usage.quantity), 0)).where(
-        Usage.metric == "processing_seconds", Usage.occurred_at >= _month_start(s)))
+        Usage.metric == "processing_seconds", Usage.occurred_at >= month_start(s)))
     now = s.scalar(select(func.coalesce(func.sum(SourceVideo.duration_s), 0)).where(SourceVideo.id.in_(
         select(Job.subject_id).where(Job.kind == "ingest", Job.status.in_(("queued", "running"))))))
     return (float(done) + float(now)) / 60
@@ -101,4 +101,4 @@ def standing(ctx: Context) -> Standing:
     with ctx.session() as s:
         plan = s.scalar(select(Plan).join(Organization, Organization.plan_id == Plan.id))
         used = {k: math.ceil(f(s) * 100) / 100 for k, f in COUNT.items()}
-        return Standing(plan.id, plan.name, plan.limits, used, _month_start(s))
+        return Standing(plan.id, plan.name, plan.limits, used, month_start(s))
