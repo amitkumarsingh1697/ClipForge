@@ -87,6 +87,7 @@ def main() -> int:
     outbox, processes = Path(os.environ.get("DEV_OUTBOX") or Path(folder.name) / "outbox"), []
     storage_port = a.port + 1
     storage_server(storage_port)
+    platform_double.w.shop = f"http://localhost:{a.port}"
     platform_double.serve(a.port + 2)  # nobody posts to a real account by trying things out
     os.environ |= {
         "DATABASE_URL": database(url, name, secrets.token_hex(16)),
@@ -96,7 +97,8 @@ def main() -> int:
         "CREDENTIAL_KEYS": f"dev:{base64.b64encode(secrets.token_bytes(32)).decode()}",
         "STORAGE_ENDPOINT": f"http://localhost:{storage_port}", "STORAGE_REGION": "us-east-1",
         "STORAGE_BUCKET": "clipforge-dev", "STORAGE_ACCESS_KEY": "dev", "STORAGE_SECRET_KEY": "devdevdev",
-        **platform_double.SETTINGS, "PLATFORMS_TEST_URL": f"http://localhost:{a.port + 2}",
+        **platform_double.SETTINGS, **platform_double.RAZORPAY, **platform_double.SELLER,
+        "PLATFORMS_TEST_URL": f"http://localhost:{a.port + 2}",
         "WORK_DIR": f"{folder.name}/work", "DATA_DIR": f"{folder.name}/data", "PYTHONPATH": str(ROOT)}
     try:
         boto3.client("s3", endpoint_url=os.environ["STORAGE_ENDPOINT"], region_name="us-east-1",

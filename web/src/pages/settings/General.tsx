@@ -38,7 +38,7 @@ export function General() {
     },
   })
   // Settings opens here, but some roles may see only one of the other tabs
-  if (!can('org.manage')) return <Navigate to={can('billing.manage') ? '/w/$slug/settings/usage' : '/w/$slug/settings/activity'} params={{ slug }} replace />
+  if (!can('org.manage')) return <Navigate to={can('billing.manage') ? '/w/$slug/settings/billing' : '/w/$slug/settings/activity'} params={{ slug }} replace />
   return (
     <div className="grid gap-6">
       <Panel title="Workspace">

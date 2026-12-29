@@ -132,6 +132,18 @@ def test_an_invited_editor_sees_only_assigned_clients(agency, hire):
     assert names(ed) == ["Acme", "Dune"]  # takes effect on the next request
 
 
+def test_a_person_with_two_workspaces(agency):
+    """Each request is about one of them, with its own name, plan and limits."""
+    boss = agency()
+    second = post(boss.c, "/orgs", name="Second")
+    assert second.status_code == 201 and second.json()["name"] == "Second"
+    assert boss.get()["name"] == "Agency nova" and boss.get("/usage")["plan"] == "preview"
+    boss.ok("PATCH", "", name="Renamed")
+    client(boss, "Acme")
+    first, boss.org = boss.org, second.json()["id"]
+    assert boss.get()["name"] == "Second" and names(boss) == [] and len(boss.c.get("/api/v1/orgs").json()["items"]) == 2 and first != boss.org
+
+
 # ---------------------------------------------------------------- agencies can't reach each other
 def all_routes(api):
     """Every route with its full path, however deep it was included."""
@@ -150,6 +162,7 @@ def test_every_route_checks_the_session_and_the_workspace(api):
               # These need the secret of a link instead (tests/test_portal.py)
               "/api/v1/portal", "/api/v1/portal/code", "/api/v1/portal/confirm",
               "/api/v1/portal/requests/{request_id}/decisions", "/api/v1/portal/requests/{request_id}/comments",
+              "/api/v1/webhooks/{provider}",  # signed, tests/test_billing.py
               "/api/v1/report", "/api/v1/report/pdf", "/api/v1/report/csv"}  # the same, tests/test_reports.py  # the last: the web app, when built
     from app.modules.identity.deps import signed_in
 
@@ -176,7 +189,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "role_id": a.roles["editor"],
               "provider": "claude", "number": 1, "invitation_id": a.get("/invitations")["items"][0]["id"]}
     from app.core.tenancy import tenant_session
-    from app.modules.all_models import Post, Report, SocialAccount, SocialConnection
+    from app.modules.all_models import Invoice, Post, Report, Subscription, SocialAccount, SocialConnection
 
     with tenant_session(a.org_uuid) as s:
         account = SocialAccount(id=uuid.uuid4(), client_id=uuid.UUID(c), platform="youtube", external_id="UC1", display_name="x",
@@ -206,6 +219,13 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     sent_to = a.ok("POST", f"/reports/{done.id}/links", name="Priya", email="priya@example.com")
     theirs |= {"report_id": str(done.id), "report_link_id": sent_to["link"]["id"]}
     theirs["report_schedule_id"] = a.ok("POST", "/report-schedules", client_id=c, every="week", title="x")["id"]
+    with tenant_session(a.org_uuid) as s:
+        paid = Subscription(id=uuid.uuid4(), plan_id="starter", provider="razorpay", external_id=uuid.uuid4().hex, pay_url="x", total=1)
+        s.add(paid)
+        s.flush()
+        s.add(bill := Invoice(id=uuid.uuid4(), subscription_id=paid.id, external_id="x", number=uuid.uuid4().hex, description="x", net=1, total=1,
+                              seller={}, buyer={}, paid_at=datetime.now(UTC)))
+    theirs["invoice_id"] = str(bill.id)
     theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
     theirs["template_id"] = a.ok("POST", "/templates", name="Fast")["id"]
     theirs["text_id"] = a.ok("POST", f"{path}/texts", kind="linkedin", body="Hello")["id"]
@@ -226,6 +246,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/links": {"name": "x", "email": "x@example.com"}, "/drive": {}, "/drive/files": {"file_ids": ["x"]}, "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
               "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
+              "/buyer": {"name": "x", "address": "Street 1", "state": "27"}, "/checkout": {"plan_id": "starter"},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
     font = next((Path(__file__).parents[1] / "app/assets/fonts").rglob("*.ttf")).read_bytes()
     routes = [(m, r.path) for r in all_routes(api) if "{org_id}" in r.path for m in r.methods]

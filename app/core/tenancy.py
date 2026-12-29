@@ -16,7 +16,7 @@ from sqlalchemy import event, text
 from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
 
 from app.core.db import get_engine
-from app.core.models import TenantOwned
+from app.core.models import Tenant, TenantOwned
 
 
 class CrossTenantWrite(RuntimeError):
@@ -43,7 +43,8 @@ def _only_this_workspace(state: ORMExecuteState) -> None:
     if state.is_select or state.is_update or state.is_delete:
         org = state.session.org_id
         state.statement = state.statement.options(
-            with_loader_criteria(TenantOwned, lambda cls: cls.org_id == org, include_aliases=True))
+            with_loader_criteria(TenantOwned, lambda cls: cls.org_id == org, include_aliases=True),
+            with_loader_criteria(Tenant, lambda cls: cls.id == org, include_aliases=True))
 
 
 @event.listens_for(TenantSession, "before_flush")
@@ -91,3 +92,11 @@ def claim_from(function: str, *args) -> tuple | None:
     with Session(get_engine()) as s, s.begin():
         row = s.execute(text(f"SELECT * FROM {function}({', '.join(f':{p}' for p in params)})"), params).one()
     return None if row[0] is None else tuple(row)
+
+
+def note_payment(provider: str, event_id: str, kind: str, external_id: str | None) -> bool:
+    """A payment provider told us something about a subscription of a workspace that we don't know yet. True when this
+    is new. The database only marks the subscription, and the courier then asks the provider how it stands."""
+    with Session(get_engine()) as s, s.begin():
+        return s.scalar(text("SELECT system_note_payment(:p, :e, :k, :x)"),
+                        {"p": provider, "e": event_id, "k": kind, "x": external_id})

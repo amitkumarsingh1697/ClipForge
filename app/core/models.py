@@ -27,5 +27,10 @@ class TenantOwned:
     org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
 
 
+class Tenant(HasId):
+    """The workspace itself. Its own id plays the part of org_id. People may read the names of all their workspaces, so
+    the database alone doesn't narrow this down to one."""
+
+
 def now_column() -> Mapped[datetime]:
     return mapped_column(server_default=text("now()"))

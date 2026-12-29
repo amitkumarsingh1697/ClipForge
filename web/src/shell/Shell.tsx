@@ -14,6 +14,7 @@ import { Menu, MenuItem, MenuLabel, MenuLine } from '@/ui/Menu'
 import { Avatar, Logo } from '@/ui/Status'
 import { toast } from '@/ui/toast'
 import { useNav, type NavItem } from './nav'
+import { PlanNotice } from './PlanNotice'
 import { UploadTray } from './UploadTray'
 
 function WorkspaceSwitcher({ slim }: { slim?: boolean }) {
@@ -281,6 +282,7 @@ export function Shell() {
       <Sidebar />
       <div className="stage-light flex min-w-0 grow flex-col">
         <TopBar />
+        <PlanNotice />
         <main id="main" ref={main} tabIndex={-1} className="grow max-md:pb-20">
           <Outlet />
         </main>

@@ -24,6 +24,7 @@ from app.core.mail import require_mail
 from app.core.tenancy import TenantSession, own_workspaces_session, tenant_session
 from app.modules.audit.service import record
 from app.modules.billing import service as billing
+from app.modules.billing import subscriptions
 from app.modules.clients.models import Client, ClientAssignment
 from app.modules.identity import service as identity
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
@@ -83,12 +84,18 @@ def create(who: identity.Identity, visitor: identity.Visitor, name: str, timezon
         ctx = Context(org_id, who.user.id, _label(who.user), member.id, OWNER, SYSTEM_ROLES[OWNER].permissions, True,
                       False, visitor.ip)
         record(s, ctx, "workspace.created", "workspace", org_id, name=name)
+        subscriptions.begin(s, lambda: identity.take_trial(who.user.id))
     return org_id
 
 
 def get(ctx: Context) -> Organization:
     with ctx.session() as s:
         return s.scalars(select(Organization)).one()
+
+
+def plan_state(ctx: Context) -> tuple[str, datetime | None]:
+    with ctx.session() as s:
+        return subscriptions.state(s)
 
 
 def change(ctx: Context, values: dict) -> Organization:

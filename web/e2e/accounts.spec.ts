@@ -59,7 +59,7 @@ test('settings, roles and the activity log', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Workspace: Brighter Reels/ }).first()).toBeVisible()
   await accessible(page, 'general settings')
 
-  for (const [tab, seen] of [['AI', 'Who writes'], ['Plan and usage', 'Plan: Preview'], ['Activity log', 'changed the workspace settings']]) {
+  for (const [tab, seen] of [['AI', 'Who writes'], ['Usage', 'Plan: Free trial'], ['Billing', 'Agency Starter'], ['Activity log', 'changed the workspace settings']]) {
     await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: tab }).click()
     await expect(page.getByText(seen!).first()).toBeVisible()
     await accessible(page, tab!)
@@ -117,7 +117,7 @@ test('forgotten password, and an ended session comes back to the same page', asy
   const email = (await page.getByText(/Asha Rao, /).textContent())!.replace('Asha Rao, ', '')
   await accessible(page, 'account')
   await page.goto(`${home}/settings/usage`)
-  await expect(page.getByText('Plan: Preview')).toBeVisible()
+  await expect(page.getByText('Plan: Free trial')).toBeVisible()
   await context.clearCookies()
   await page.getByRole('link', { name: 'Activity log' }).click()
   await expect(page).toHaveURL(/\/sign-in\?next=/)

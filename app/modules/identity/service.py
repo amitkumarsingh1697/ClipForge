@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -302,3 +302,10 @@ def change_password(who: Identity, current: str, new: str, visitor: Visitor) -> 
         _revoke_sessions(s, user.id)
         log.info("password changed by user %s", user.id)
         return _start_session(s, user, visitor), _changed_mail(user)
+
+
+def take_trial(user_id: uuid.UUID) -> bool:
+    """True once for each person."""
+    with global_session() as s:
+        return s.execute(update(User).where(User.id == user_id, User.trial_used_at.is_(None))
+                         .values(trial_used_at=func.now())).rowcount == 1

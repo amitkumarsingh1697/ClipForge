@@ -8,7 +8,8 @@ export function SettingsLayout() {
   const tabs: (Tab | false)[] = [
     can('org.manage') && { label: 'General', to: '/w/$slug/settings', exact: true },
     can('org.manage') && { label: 'AI', to: '/w/$slug/settings/ai' },
-    can('org.manage', 'billing.manage') && { label: 'Plan and usage', to: '/w/$slug/settings/usage' },
+    can('org.manage', 'billing.manage') && { label: 'Usage', to: '/w/$slug/settings/usage' },
+    can('billing.manage') && { label: 'Billing', to: '/w/$slug/settings/billing' },
     can('audit.view') && { label: 'Activity log', to: '/w/$slug/settings/activity' },
   ]
   return (

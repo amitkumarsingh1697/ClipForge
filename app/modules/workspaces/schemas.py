@@ -68,6 +68,8 @@ class WorkspaceOut(WorkspaceItem):
     logo_url: str | None
     retention_days: int
     created_at: datetime
+    plan_state: Literal["ok", "trial", "past_due", "paused"]
+    plan_until: datetime | None
     me: Me
 
 

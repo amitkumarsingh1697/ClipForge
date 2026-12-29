@@ -92,6 +92,19 @@ How to get these values is in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md). The 
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | TikTok |
 | `PLATFORMS_TEST_URL` | Stand-ins for all platforms, for development. Only an address on the same computer is accepted |
 
+### Payments
+
+The API and the courier need them. Without all three Razorpay values nothing is sold: new workspaces get the Preview plan, and nobody is on trial or paused. Setting them up later leaves existing workspaces on Preview.
+
+| Setting | Meaning |
+|---|---|
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | From Razorpay. With a key that begins with `rzp_test_`, every page about payments says that no real money moves |
+| `RAZORPAY_WEBHOOK_SECRET` | A long random text that you also enter at Razorpay |
+| `TRIAL_DAYS` | 14 by default |
+| `SELLER_NAME`, `SELLER_ADDRESS`, `SELLER_EMAIL` | Who sells ClipForge, on invoices |
+| `SELLER_GSTIN` | With it, 18% GST is added to the prices. Without it, no tax |
+| `SELLER_SAC` | The service code on GST invoices |
+
 ### How accounts work
 
 - The session is a random value in a `__Host-` cookie. The database holds only its hash. It ends after 7 days without use, or after 30 days.

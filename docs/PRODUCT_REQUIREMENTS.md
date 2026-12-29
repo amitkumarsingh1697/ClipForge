@@ -48,5 +48,5 @@ An agency registers, onboards its clients and their brands, turns long videos in
 | YouTube links and live clipping in the hosted edition | YouTube's rules put the permission to upload at risk (D-1). They stay in the local edition |
 | LinkedIn, X, Threads, Pinterest | After the milestone. LinkedIn needs a registered company |
 | Reports that go out on their own, history, dashboards | Stage 6 |
-| Payments | Stage 7. Plan limits already hold, but their numbers are assumptions |
+| Payments | Built with a stand-in for Razorpay. Prices and limits are assumptions |
 | Real accounts on YouTube, Meta, TikTok and Drive | Tested against stand-ins only. Needs the business entity and a domain (D-3): [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md) |

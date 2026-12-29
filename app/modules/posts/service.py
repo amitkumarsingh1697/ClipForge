@@ -18,6 +18,7 @@ from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, tenant_session, workspaces_from
 from app.modules.audit.service import record
+from app.modules.billing import service as billing
 from app.modules.clients import service as clients
 from app.modules.clients.models import Client
 from app.modules.content.models import Clip, ClipVersion, ContentProject
@@ -137,6 +138,7 @@ def plan(ctx: Context, clip_id: uuid.UUID, version: int, at: datetime | None, wa
     """The approved version of a clip, for some accounts. All or nothing."""
     when = _time(ctx, at)
     with ctx.session() as s:
+        billing.need_open(s)  # what was planned before still goes out
         clip = s.scalar(select(Clip).where(Clip.id == clip_id, Clip.client_id.in_(clients.visible_ids(ctx))).with_for_update())
         if clip is None:
             raise ApiError(404, "not_found", "This clip was not found.")
@@ -220,6 +222,7 @@ def retry(ctx: Context, post_id: uuid.UUID, at: datetime | None) -> None:
     """A failed one is surely not posted, so it starts from nothing, with the version that is approved now."""
     when = _time(ctx, at)
     with ctx.session() as s:
+        billing.need_open(s)
         seen = s.scalar(select(Post.clip_id).where(Post.id == post_id, Post.client_id.in_(clients.visible_ids(ctx))))
         clip = s.scalar(select(Clip).where(Clip.id == seen).with_for_update())  # the clip first, as everywhere
         row = _load(s, ctx, post_id)

@@ -22,6 +22,7 @@ class User(HasId, Base):
     totp_secret_enc: Mapped[bytes | None] = mapped_column(BYTEA)
     is_platform_admin: Mapped[bool] = mapped_column(server_default=false())
     disabled_at: Mapped[datetime | None]
+    trial_used_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = now_column()
     updated_at: Mapped[datetime] = now_column()
 

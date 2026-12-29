@@ -1,4 +1,4 @@
-"""What a workspace's plan allows, and what it has used. Payment comes in stage 7.
+"""What a workspace's plan allows, and what it has used. Buying a plan is in subscriptions.py.
 
 Every check first locks the workspace's row. A second request waits there until the first has committed, and then sees
 what the first one added, so two requests at the same moment can't both take the last place.
@@ -79,14 +79,22 @@ COUNT = {"clients": _clients, "seats": _seats, "processing_minutes": _processing
 
 
 # ---------------------------------------------------------------- limits
-def _limit(s: TenantSession, what: str) -> float | None:
-    s.execute(select(Organization.id).with_for_update(key_share=True))
-    return s.scalar(select(Plan.limits).join(Organization, Organization.plan_id == Plan.id)).get(what)
+def _limits(s: TenantSession) -> dict:
+    return s.scalar(select(Plan.limits).join(Organization, Organization.plan_id == Plan.id))
+
+
+def need_open(s: TenantSession) -> dict:
+    """402 when the workspace is paused, for work that no limit counts. Reading, downloading and deleting always work."""
+    limits = _limits(s)
+    if limits.get("closed"):
+        raise ApiError(402, "plan_paused", "This workspace is paused, because it has no plan. An owner can choose one in Settings, Billing.")
+    return limits
 
 
 def need(s: TenantSession, what: str, more: float = 1) -> None:
     """402 when `more` does not fit. Call it in the transaction that adds: before adding, or after it with 0."""
-    limit = _limit(s, what)
+    s.execute(select(Organization.id).with_for_update(key_share=True))
+    limit = need_open(s).get(what)
     if limit is not None and COUNT[what](s) + more > limit:
         raise ApiError(402, "plan_limit", f"Your plan includes {LIMITS[what].format(limit)}.")
 
