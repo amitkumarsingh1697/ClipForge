@@ -67,7 +67,7 @@ Rules that cannot be switched off:
 | Learning | One model per client. No sharing between clients or agencies |
 | AI prompts | Built from one client's data only |
 | Logs | Carry workspace and job ids, never media, transcripts or tokens |
-| Admins | See usage and job health. Opening customer media needs a time-limited grant from the workspace, and is audited |
+| Admins | See usage, accounts, payments and job health, through `admin_…` database functions that check for an open administrator session. There is no way for them to open customer media. If support ever needs one, it has to be a time-limited grant from the workspace, and audited |
 
 ## 4. Tests that keep it true
 

@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.core.db import global_session
+from app.core.running import switched_on
 from app.modules.billing import invoices
 from app.modules.billing.models import Plan
 from app.modules.billing.provider import active
@@ -28,6 +29,7 @@ class Site(BaseModel):
     email: str
     terms_version: str  # empty: the terms and the privacy page are drafts
     selling: bool  # false: payments are not set up, and everybody uses it for free
+    open: bool  # new accounts can be made
     trial_days: int
     tax_percent: int
     plans: list[PublicPlan]
@@ -39,6 +41,6 @@ def get_site() -> Site:
     with global_session() as s:
         plans = list(s.scalars(select(Plan).where(Plan.active, Plan.price.is_not(None)).order_by(Plan.position)))
     return Site(seller=c.seller_name, address=c.seller_address, email=c.seller_email, terms_version=c.terms_version if c.seller_name else "",
-                selling=active() is not None, trial_days=c.trial_days, tax_percent=invoices.tax_percent(),
+                selling=active() is not None, open=switched_on("registration"), trial_days=c.trial_days, tax_percent=invoices.tax_percent(),
                 plans=[PublicPlan(id=p.id, name=p.name, net=p.price, total=invoices.with_tax(p.price),
                                   limits={k: v for k, v in p.limits.items() if v is not None}) for p in plans])

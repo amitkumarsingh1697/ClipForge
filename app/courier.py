@@ -6,12 +6,15 @@ those is busy with a single video for minutes, and this has to be on time. One i
 from __future__ import annotations
 
 import logging
+import os
 import signal
+import socket
 import threading
 import time
 from collections.abc import Callable
 
 from app.config import get_settings
+from app.core.running import report_running
 from app.core.tenancy import workspaces_from
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.analytics import collect, learn
@@ -62,6 +65,7 @@ def run(stopping: threading.Event) -> None:
     others.append(threading.Thread(target=repeat, args=(stopping, lambda: export.make_due(stopping)), name="exports"))
     for t in others:
         t.start()
+    others.append(report_running(f"{socket.gethostname()}-{os.getpid()}", "courier", stopping))
     log.info("the courier is ready")
     while not stopping.is_set():
         try:

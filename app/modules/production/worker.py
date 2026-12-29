@@ -16,6 +16,7 @@ import time
 
 from app.config import get_settings
 from app.core import storage
+from app.core.running import report_running
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.content import service as content
 from app.modules.production import files, jobs, run
@@ -99,6 +100,7 @@ class Worker:
             jobs.remove_unused_files()
 
     def forever(self) -> None:
+        beat = report_running(self.name, "worker", self.stopping)
         log.info("worker %s is ready", self.name)
         while not self.stopping.is_set():
             try:
@@ -111,6 +113,7 @@ class Worker:
                 log.exception("worker problem; trying again")
                 self.stopping.wait(5)
             self.stopping.wait(POLL_S)
+        beat.join(5)
         log.info("worker %s stopped", self.name)
 
 

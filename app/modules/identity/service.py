@@ -26,6 +26,7 @@ from app.core import rate_limit
 from app.core.db import global_session
 from app.core.errors import ApiError
 from app.core.mail import require_mail
+from app.core.running import switched_on
 from app.core.passwords import check_new_password, hash_password, needs_rehash, verify_password
 from app.modules.identity.models import User, UserSession, UserToken
 
@@ -137,6 +138,8 @@ def _limit_mail(email: str, visitor: Visitor) -> None:
 def register(email: str, name: str, password: str, visitor: Visitor) -> Mail:
     """The page asked them to accept the terms. Which ones is kept with the account."""
     require_mail()
+    if not switched_on("registration"):
+        raise ApiError(403, "registration_closed", "New accounts can't be made at the moment. Please try again later.")
     _limit_mail(email, visitor)
     check_new_password(password, email)
     hashed = hash_password(password)

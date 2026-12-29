@@ -42,7 +42,7 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 | Analytics | `GET /analytics/overview` (the agency's work, for its own people) · `GET /analytics/clients/{id}?days&campaign_id` (per platform, never added up) · `GET /analytics/clients/{id}/insights` and `GET /analytics/insights` (what works, for the agency's own people) · `GET /analytics/posts/{id}` (with its history). `null` means that the platform did not give the number, `known` from how many posts a sum is | 6 |
 | Billing | `GET /usage` · `GET /billing` · `PUT /billing/buyer` · `POST /billing/checkout`, `/refresh`, `/cancel` (each answers with the new state) · `GET /billing/invoices/{id}/pdf` · outside a workspace: `POST /webhooks/{provider}`, checked by its signature. A paused workspace answers changes with 402 `plan_paused` | 7 |
 | Leaving | `GET, POST /exports` · `POST /exports/{id}/link` · `POST /deletion` (the workspace) · for a person: `GET /me/deleted-workspaces`, `POST /me/deleted-workspaces/{id}/restore`, `POST /me/deletion` · for anybody: `GET /site` (who sells ClipForge, and its prices) | 7 |
-| Admin | `/admin/…`, platform administrators with MFA only | 7 |
+| Admin | `POST /admin/open` with a code, then `GET /admin/overview`, `workspaces`, `people`, `payments`, `jobs`, `log`, `PUT /admin/people/{id}/blocked`, `PUT /admin/switches/{id}`. 404 for everybody else | 7 |
 
 ## 3. Three flows in detail
 
