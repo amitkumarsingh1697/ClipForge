@@ -20,6 +20,7 @@ from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.mail import require_mail
 from app.core.tenancy import TenantSession, tenant_session, workspaces_from
+from app.modules.analytics.collect import keep
 from app.modules.audit.service import record
 from app.modules.brands.models import Brand
 from app.modules.campaigns.models import Campaign
@@ -29,7 +30,7 @@ from app.modules.content.models import Clip, ContentProject
 from app.modules.identity.service import Mail
 from app.modules.posts.models import Post
 from app.modules.reports import numbers
-from app.modules.reports.models import Report, ReportLink, Snapshot
+from app.modules.reports.models import Report, ReportLink
 from app.modules.reports.numbers import COUNTS, LABEL, Numbers
 from app.modules.social import service as social
 from app.modules.social.models import SocialAccount
@@ -204,6 +205,7 @@ def _fill(org_id: uuid.UUID, report_id: uuid.UUID, claim: uuid.UUID, last: bool)
             return
         rows = [tuple(r) for r in s.execute(_posts(row))]
     said: dict[Post, numbers.Said] = {}
+    unanswered: set[Post] = set()  # the platform was down: the regular round asks again
     for account_id in dict.fromkeys(a.id for _, a in rows):
         some = [p for p, a in rows if a.id == account_id]
         platform = next(a.platform for _, a in rows if a.id == account_id)
@@ -220,15 +222,14 @@ def _fill(org_id: uuid.UUID, report_id: uuid.UUID, claim: uuid.UUID, last: bool)
                     s.execute(update(Report).where(*mine).values(next_try_at=_now() + AGAIN))
                 return
             said |= {p: str(e) for p in some}
+            unanswered |= set(some)
     at = _now()
     with tenant_session(org_id) as s:
         row = s.scalar(select(Report).where(*mine).with_for_update())
         if row is None:
             return
-        there = set(s.scalars(select(Post.id).where(Post.id.in_([p.id for p, _ in rows]))))
-        for p, n in said.items():
-            if isinstance(n, Numbers) and p.id in there:
-                s.add(Snapshot(org_id=org_id, post_id=p.id, captured_at=at, **asdict(n)))
+        for platform in dict.fromkeys(a.platform for _, a in rows):
+            keep(s, {p: said[p] for p, a in rows if a.platform == platform and p not in unanswered}, platform, at)
         row.data = {"posts": [_line(p, a, said[p]) for p, a in rows]}
         row.status, row.captured_at, row.claim = "ready", at, None
 
@@ -311,9 +312,9 @@ def as_csv(p: Page) -> bytes:
     zone, out = ZoneInfo(p.report.timezone), io.StringIO()
     w = csv.writer(out)
     w.writerow(["Title", "Platform", "Account", f"Posted ({p.report.timezone})", "Views", "Likes", "Comments", "Shares", "Saves",
-                "Average seconds watched", "Link", "Why numbers are missing"])
+                "Average seconds watched", "Average percent watched", "Link", "Why numbers are missing"])
     for x in p.posts:
         w.writerow([_safe(x["title"]), LABEL[x["platform"]], _safe(x["account"]),
                     datetime.fromisoformat(x["published_at"]).astimezone(zone).strftime("%Y-%m-%d %H:%M"),
-                    *("" if x[k] is None else x[k] for k in (*COUNTS, "avg_watch_s")), x["link"] or "", x["missing"] or ""])
+                    *("" if x.get(k) is None else x[k] for k in (*COUNTS, "avg_watch_s", "avg_view_pct")), x["link"] or "", x["missing"] or ""])
     return "\ufeff".encode() + out.getvalue().encode()  # the mark tells Excel that it is UTF-8

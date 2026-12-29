@@ -63,6 +63,7 @@ export function ClientLayout() {
   const tabs: (Tab | false)[] = [
     { label: 'Projects', to: '/w/$slug/clients/$clientId', exact: true },
     can('sources.create', 'review.internal') && { label: 'Campaigns', to: '/w/$slug/clients/$clientId/campaigns' },
+    can('analytics.view') && { label: 'Analytics', to: '/w/$slug/clients/$clientId/analytics' },
     { label: 'Brands', to: '/w/$slug/clients/$clientId/brands' },
     can('sources.create', 'review.internal', 'accounts.connect') && { label: 'Accounts', to: '/w/$slug/clients/$clientId/accounts' },
     can('clients.manage') && { label: 'Team', to: '/w/$slug/clients/$clientId/team' },

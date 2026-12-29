@@ -4,7 +4,7 @@ import io
 import re
 import uuid
 import zlib
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -53,6 +53,12 @@ def page(boss, report_id):
     return boss.get(f"/reports/{report_id}")["page"]
 
 
+def views(p, what="views"):
+    """Of all its posts together. The page itself never adds platforms up."""
+    known = [x[what] for x in p["posts"] if x[what] is not None]
+    return sum(known), len(known)
+
+
 def drawing(content):
     """What the PDF draws, unpacked."""
     return b"".join(zlib.decompress(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", content, re.S) if m[:1] == b"\x78")
@@ -65,9 +71,8 @@ def test_numbers_are_the_platforms_own(posted):
     assert by["instagram"] | {"views": 300, "saves": 1, "avg_watch_s": 7.5} == by["instagram"]
     assert by["facebook"] | {"views": 50, "likes": 5, "comments": 0, "shares": 2, "saves": None} == by["facebook"]
     assert by["tiktok"] | {"views": 10, "likes": 1, "shares": 0} == by["tiktok"]
-    t = p["totals"]
-    assert t["posts"] == 4 and t["views"] == {"value": 1560, "known": 4} and t["likes"] == {"value": 36, "known": 3}
-    assert t["saves"] == {"value": 1, "known": 1}
+    assert p["totals"] is None  # YouTube's rules: its numbers are not added to those of others
+    assert page(posted, make(posted, platform="instagram"))["totals"]["views"] == {"value": 300, "known": 1}
     youtube = next(x for x in p["platforms"] if x["platform"] == "youtube")
     assert youtube["likes"] == {"value": None, "known": 0}  # not zero
 
@@ -82,7 +87,7 @@ def test_missing_numbers_say_why(posted, world, db):  # noqa: F811
     why = {x["platform"]: x["missing"] for x in p["posts"]}
     assert "can't be seen" in why["youtube"] and "no numbers for it yet" in why["instagram"]
     assert "not connected" in why["facebook"] and "everyone can see" in why["tiktok"]
-    assert p["totals"]["views"] == {"value": None, "known": 0}
+    assert views(p) == (0, 0)
     rows = list(csv.DictReader(io.StringIO(posted("GET", f"/reports/{make(posted)}/csv").text.lstrip("\ufeff"))))
     assert len(rows) == 4 and all(r["Views"] == "" and r["Why numbers are missing"] for r in rows)
 
@@ -107,7 +112,7 @@ def test_a_platform_that_is_down_is_asked_again(posted, world, db):  # noqa: F81
     world.down.clear()
     sql(db, "UPDATE reports SET next_try_at = now()")
     service.fill_due()
-    assert page(posted, r)["totals"]["views"]["value"] == 1560
+    assert views(page(posted, r)) == (1560, 4)
     # In the end the report comes without them, and says so
     world.down.add("graph.facebook.com")
     r = make(posted)
@@ -115,33 +120,33 @@ def test_a_platform_that_is_down_is_asked_again(posted, world, db):  # noqa: F81
         sql(db, "UPDATE reports SET next_try_at = now()")
         service.fill_due()
     p = page(posted, r)
-    assert p["status"] == "ready" and p["totals"]["views"] == {"value": 1210, "known": 2}
+    assert p["status"] == "ready" and views(p) == (1210, 2)
 
 
 def test_a_report_never_changes_after_it_was_made(posted, world, db):  # noqa: F811
     r = make(posted)
     world.numbers = {}
     make(posted)
-    assert page(posted, r)["totals"]["views"]["value"] == 1560
+    assert views(page(posted, r)) == (1560, 4)
     assert sql(db, "SELECT count(*) FROM analytics_snapshots")[0][0] > 4
 
 
 def test_only_the_days_the_campaign_and_the_platform_that_were_asked_for(posted, db):  # noqa: F811
-    assert page(posted, make(posted, platform="youtube"))["totals"]["posts"] == 1
+    assert len(page(posted, make(posted, platform="youtube"))["posts"]) == 1
     c = posted.ok("POST", "/campaigns", brand_id=posted.ids["brand_id"], name="Launch")["id"]
     empty = page(posted, make(posted, campaign_id=c))
-    assert empty["campaign"] == "Launch" and empty["totals"]["posts"] == 0
+    assert empty["campaign"] == "Launch" and empty["posts"] == [] and empty["totals"]["posts"] == 0
     sql(db, "UPDATE content_projects SET campaign_id = :c", c=c)
-    assert page(posted, make(posted, campaign_id=c))["totals"]["posts"] == 4
+    assert len(page(posted, make(posted, campaign_id=c))["posts"]) == 4
     # A day begins and ends on the client's clock
     posted.ok("PATCH", f"/clients/{posted.client}", timezone="Asia/Kolkata")
     sql(db, "UPDATE posts SET published_at = '2026-06-01T18:29:59Z' WHERE id IN (SELECT id FROM posts LIMIT 1)")
     first = {"first_day": "2026-06-01", "last_day": "2026-06-01"}
     second = {"first_day": "2026-06-02", "last_day": "2026-06-02"}
-    assert page(posted, make(posted, **first))["totals"]["posts"] == 1
-    assert page(posted, make(posted, **second))["totals"]["posts"] == 0
+    assert len(page(posted, make(posted, **first))["posts"]) == 1
+    assert len(page(posted, make(posted, **second))["posts"]) == 0
     sql(db, "UPDATE posts SET published_at = '2026-06-01T18:30:00Z' WHERE published_at < '2026-07-01'")
-    assert page(posted, make(posted, **second))["totals"]["posts"] == 1
+    assert len(page(posted, make(posted, **second))["posts"]) == 1
 
 
 def test_what_cannot_be_a_report(posted):
@@ -163,7 +168,7 @@ def test_a_link_shows_one_report_without_an_account(posted, browser, outbox, db)
     guest = browser("203.0.113.9")
     key = {"X-Report-Link": token}
     p = guest.get("/api/v1/report", headers=key)
-    assert p.status_code == 200 and p.json()["note"] == "A good week." and p.json()["totals"]["views"]["value"] == 1560
+    assert p.status_code == 200 and p.json()["note"] == "A good week." and views(p.json()) == (1560, 4)
     f = guest.get("/api/v1/report/pdf", headers=key)
     assert f.content[:5] == b"%PDF-" and f.headers["content-disposition"] == 'attachment; filename="Weekly report.pdf"'
     assert guest.get("/api/v1/report/csv", headers=key).status_code == 200
@@ -253,10 +258,12 @@ def test_questions_are_asked_in_groups(monkeypatch):
     asked = []
 
     def ask(method, url, name, **kw):
+        if url.endswith("/reports"):
+            return 403, {}
         ids = kw["params"]["id"].split(",")
         asked.append(len(ids))
         return 200, {"items": [{"id": i, "statistics": {"viewCount": "1"}} for i in ids]}
     monkeypatch.setattr(numbers, "ask", ask)
-    some = [numbers.Post(external_id=f"v{n}", progress={}) for n in range(120)]
+    some = [numbers.Post(external_id=f"v{n}", progress={}, published_at=datetime.now(UTC)) for n in range(120)]
     said = numbers.read("youtube", some, numbers.Tokens("t"))
     assert asked == [50, 50, 20] and all(said[p].views == 1 for p in some)

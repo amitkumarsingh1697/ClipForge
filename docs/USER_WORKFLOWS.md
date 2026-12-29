@@ -57,7 +57,15 @@ flowchart LR
 2. When the time comes, ClipForge checks the approval once more. **An edit after the approval stops the post**, and the calendar says "Will not be posted".
 3. If a platform is away, it is asked again after 1, 2, 5 and 10 minutes. If nobody can say whether a post is out, the post says **Check the account**, and a person decides.
 
-## 6. Report
+## 6. Analytics
+
+*Everyone except editors. People of the client see only their own posts.*
+
+1. From the moment a post is out, its platform is asked for the numbers by itself. The first ones come after about an hour.
+2. **Analytics** shows the agency's work. **A client → Analytics** and a campaign's **Results** show one platform at a time: sums, how the views grew, which kinds of clips got more of them, and the posts from best to worst.
+3. A dash is not a zero: the platform did not give this number. The post says why, and older numbers stay with their date.
+
+## 7. Report
 
 *Account manager and up*
 

@@ -150,6 +150,14 @@ async def google(request: Request, path: str) -> Response:
     if path == "upload/youtube/v3/thumbnails/set":
         w.calls["youtube.thumbnail"] += 1
         return JSONResponse({"items": [{}]})
+    if path == "v2/reports":  # YouTube Analytics
+        if "yt-analytics.readonly" not in w.scopes.get(login, "yt-analytics.readonly"):
+            return _google_error(403, "insufficientPermissions")
+        names = ["video", *request.query_params["metrics"].split(",")]
+        ids = request.query_params["filters"].removeprefix("video==").split(",")
+        return JSONResponse({"columnHeaders": [{"name": n} for n in names], "rows": [
+            [p["id"], *(w.numbers[p["id"]].get(n, 0) for n in names[1:])]
+            for p in w.posts if p["login"] == login and p["id"] in ids and "views" in w.numbers.get(p["id"], {})]})
     if path == "youtube/v3/videos":
         ids = request.query_params["id"].split(",")
         return JSONResponse({"items": [{
@@ -442,7 +450,7 @@ async def tiktok(request: Request, path: str) -> Response:
 
 
 # ---------------------------------------------------------------- one server for all
-HOSTS = {"accounts.google.com": google, "oauth2.googleapis.com": google, "www.googleapis.com": google,
+HOSTS = {"accounts.google.com": google, "oauth2.googleapis.com": google, "www.googleapis.com": google, "youtubeanalytics.googleapis.com": google,
          "docs.google.com": picker,
          "www.facebook.com": meta, "graph.facebook.com": meta, "rupload.facebook.com": rupload,
          "www.tiktok.com": tiktok, "open.tiktokapis.com": tiktok, "open-upload.tiktokapis.com": tiktok}

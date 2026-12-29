@@ -68,9 +68,9 @@ export function ReportNumbers({ page: p }: { page: ReportPage }) {
   return (
     <>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Tile name="Posts" total={{ value: totals.posts, known: totals.posts }} posts={totals.posts} />
-        {(['views', 'likes', 'comments', 'shares'] as const).map((c) => (
-          <Tile key={c} name={NAMES[c]} total={totals[c]} posts={totals.posts} />
+        <Tile name="Posts" total={{ value: posts.length, known: posts.length }} posts={posts.length} />
+        {totals && (['views', 'likes', 'comments', 'shares'] as const).map((c) => (
+          <Tile key={c} name={NAMES[c]} total={totals[c]} posts={posts.length} />
         ))}
       </dl>
       <Panel flush title="By platform">

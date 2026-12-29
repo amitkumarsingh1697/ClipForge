@@ -52,6 +52,26 @@ test('a client gets a report with their own look and only real numbers', async (
   await shot(page, 'report')
   await onPhone(page, 'report')
 
+  // The report asked the platforms, so the numbers are in the analytics too
+  const reportPage = page.url()
+  await main(page).getByRole('link', { name: 'Analytics' }).click()
+  await expect(page.getByRole('row', { name: /Acme/ })).toContainText('2')
+  await accessible(page, 'analytics')
+  await shot(page, 'analytics-agency')
+  await page.getByRole('row', { name: /Acme/ }).getByRole('link').click()
+  await expect(page.getByRole('region', { name: 'Numbers of each post' })).toContainText('12,345')
+  await expect(page.getByText('does not allow tools to calculate an engagement rate')).toBeVisible()
+  await accessible(page, 'client analytics')
+  await shot(page, 'analytics-client')
+  await onPhone(page, 'analytics-client')
+  await page.getByRole('button', { name: 'TikTok' }).click()
+  await expect(page.getByText('12,345')).toHaveCount(0) // one platform at a time
+  await page.getByRole('region', { name: 'Numbers of each post' }).getByRole('link').first().click()
+  await page.getByRole('region', { name: 'Posts' }).getByRole('button', { name: /TV/ }).click()
+  await expect(page.getByRole('region', { name: 'Numbers' })).toContainText('12,345')
+  await accessible(page, 'numbers of a post')
+  await page.goto(reportPage)
+
   const email = `priya.${Date.now()}@example.com`
   await page.getByRole('button', { name: 'Send to the client' }).click()
   const send = page.getByRole('dialog')

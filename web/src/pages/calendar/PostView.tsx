@@ -9,6 +9,7 @@ import { dateTime } from '@/lib/format'
 import { postStatus, useMove, VISIBILITY, type Post } from '@/lib/posts'
 import { useWorkspace } from '@/lib/session'
 import { PLATFORM } from '@/lib/social'
+import { PostNumbers } from '@/pages/analytics/PostNumbers'
 import { ClientName } from '@/pages/content/ClientName'
 import { Button } from '@/ui/Button'
 import { Dialog } from '@/ui/Dialog'
@@ -115,6 +116,7 @@ export function PostDetails({ post, onDone }: { post: Post; onDone: () => void }
         )}
       </dl>
       {post.link && <a href={post.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 justify-self-start text-accent-text underline">Open the post <ExternalLink size={14} aria-hidden /></a>}
+      {post.status === 'published' && can('analytics.view') && <PostNumbers postId={post.id} zone={zone} />}
       {post.status === 'needs_check' && <Look post={post} onDone={onDone} />}
       {post.status === 'scheduled' && may && <Move key={post.at} post={post} zone={zone} onDone={onDone} />}
       <FormError error={act.error} />

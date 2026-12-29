@@ -269,6 +269,17 @@ const calendar = createRoute({
   }),
   component: lazyRouteComponent(() => import('./pages/calendar/Calendar'), 'Calendar'),
 })
+const analytics = createRoute({
+  getParentRoute: () => workspace,
+  path: '/analytics',
+  validateSearch: (s: Record<string, unknown>): { client?: string; days?: number } => ({ client: id(s.client), days: [7, 30, 90, 366].find((d) => d === Number(s.days)) }),
+  component: lazyRouteComponent(() => import('./pages/analytics/Analytics'), 'Analytics'),
+})
+const clientAnalytics = createRoute({
+  getParentRoute: () => client,
+  path: '/analytics',
+  component: lazyRouteComponent(() => import('./pages/analytics/Analytics'), 'ClientAnalytics'),
+})
 const reports = createRoute({
   getParentRoute: () => workspace,
   path: '/reports',
@@ -341,7 +352,7 @@ export const router = createRouter({
       workspace.addChildren([
         home,
         clients,
-        client.addChildren([clientProjects, clientCampaigns, brands, clientAccounts, clientTeam, clientSettings]),
+        client.addChildren([clientProjects, clientCampaigns, clientAnalytics, brands, clientAccounts, clientTeam, clientSettings]),
         brand,
         work,
         campaigns,
@@ -354,6 +365,7 @@ export const router = createRouter({
         review,
         approvals,
         calendar,
+        analytics,
         reports,
         report,
         clientReview,

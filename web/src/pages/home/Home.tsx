@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearch, type LinkProps } from '@tanstac
 import { ArrowRight, CircleAlert, CircleCheck, CircleCheckBig, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api, get } from '@/api/client'
+import { overviewQuery, successRate } from '@/lib/analytics'
 import { dashboardQuery, MANUAL_STAGES, STAGES, type Project } from '@/lib/content'
 import { clientsQuery, usageQuery } from '@/lib/data'
 import { date, isPast, number, plural } from '@/lib/format'
@@ -131,6 +132,27 @@ function Due({ projects }: { projects: Project[] }) {
   )
 }
 
+/** What went out, and what is about to. */
+function Publishing() {
+  const { id, slug } = useWorkspace()
+  const o = useQuery(overviewQuery(id, 30)).data
+  if (!o || !(o.published + o.failed + o.scheduled + o.active_campaigns)) return null
+  const rate = successRate(o)
+  const rows = [
+    ['Posts published', number(o.published)], ['Publishing success', rate === null ? '–' : `${rate}%`], ['Posts scheduled', number(o.scheduled)],
+    ['Active campaigns', number(o.active_campaigns)],
+  ]
+  return (
+    <Panel title="Publishing, last 30 days" action={<ButtonLink look="ghost" to="/w/$slug/analytics" params={{ slug }} className="-mr-3">Analytics</ButtonLink>}>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+        {rows.map(([name, value]) => (
+          <div key={name}><dt className="text-text-2">{name}</dt><dd className="tabular font-display text-2xl font-bold">{value}</dd></div>
+        ))}
+      </dl>
+    </Panel>
+  )
+}
+
 function Recent() {
   const { id } = useWorkspace()
   const events = useQuery({
@@ -194,6 +216,7 @@ function Work() {
               <Pipeline stages={d.stages} />
               <Due projects={d.due} />
             </div>
+            {can('analytics.view') && <Publishing />}
             {d.recent_clips.length > 0 && (
               <section>
                 <div className="mb-3 flex items-center justify-between">

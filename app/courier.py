@@ -14,6 +14,7 @@ from collections.abc import Callable
 from app.config import get_settings
 from app.core.tenancy import workspaces_from
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
+from app.modules.analytics import collect
 from app.modules.notifications import service as notifications
 from app.modules.posts import service as posts
 from app.modules.reports import service as reports
@@ -44,6 +45,7 @@ def run(stopping: threading.Event) -> None:
     others = [threading.Thread(target=repeat, args=(stopping, lambda: posts.publish_due(stopping)), name=f"publisher-{i}")
               for i in range(PUBLISHERS)]
     others.append(threading.Thread(target=repeat, args=(stopping, reports.fill_due), name="reports"))
+    others.append(threading.Thread(target=repeat, args=(stopping, lambda: collect.ask_due(stopping)), name="numbers"))
     for t in others:
         t.start()
     log.info("the courier is ready")
@@ -56,6 +58,7 @@ def run(stopping: threading.Event) -> None:
                 cleaned = time.monotonic()
                 notifications.forget_old()
                 social.forget_old()
+                collect.forget_unconfirmed()
         except Exception:  # the database is away
             log.exception("courier problem; trying again")
             stopping.wait(5)
