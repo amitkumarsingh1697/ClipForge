@@ -1,9 +1,9 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 28 December 2026, during stage 4.
+**Read this first when picking up work.** Last updated 29 December 2026, during stage 4.
 
 **Now:** stage 4 (agency workflows). From stage 2, F-11 (staging) waits for the choice of host.
-**Next:** W-9 and W-10. After W-10 the result is shown to Amit before stage 5 starts.
+**Next:** W-10. After it the result is shown to Amit before stage 5 starts.
 
 ## How to pick up a piece
 
@@ -77,7 +77,7 @@ Written code alone is never "Tested".
 | W-6 | Connect accounts per client | F-6 | Tested with stand-ins. **Requires external configuration** | `app/modules/social/`, `scripts/platform_double.py`, `tests/test_social.py`, `web/e2e/social.spec.ts`: an account manager signs in at YouTube, Meta or TikTok and picks which accounts belong to this client. Tokens are encrypted and renewed by the server. Every account is checked every 6 hours: a withdrawn or expired permission is shown and its people are told, a platform that is only down alarms nobody, and a permission that ends soon is announced a week before. No real platform has been tried: that needs registered apps, a domain and the platforms' approval, see [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md). Disconnecting deletes our copy of the permission and does not withdraw it at the platform |
 | W-7 | Scheduling, calendar, publishing with retry and "needs check" | W-5, W-6, F-8 | Tested with stand-ins. **Requires external configuration** | `app/modules/posts/`, `web/src/pages/calendar/`, `tests/test_posts.py`, `web/e2e/calendar.spec.ts`: an approved clip is planned for several accounts of its client, at a time on the client's clock or at once. Month, week and list, filters, dragging with Undo, and the same by keyboard. Approval is checked when planning, when the time has come, and just before the step that makes the post appear. **No double post:** the crash tests break off after every single request to each of the four platforms, once as a crash and once as a lost answer, and exactly one post exists each time. Where a platform can't say whether a post is out, a person is asked to look, and nothing is tried again by itself. Posts more than two hours late are not sent by surprise. The texts are the approved ones; to change them, the clip goes through approval again. No real platform has been tried |
 | W-8 | Notifications in the app and by email | W-4 | Tested | `app/modules/notifications/`, `app/courier.py`, `tests/test_notifications.py`, `web/e2e/review.spec.ts`: people hear of reviews, decisions, the client's answers, mentions, comments, work they were given and videos that failed. One event reaches a person once, by the most fitting kind, and never the person who did it. Events of the same minute share one email, and what was read or answered by then is not sent. Each kind can be turned off, in the app and by email. When it is unclear whether an email left, it is not sent again. The emails need the new courier process, and were tested with a local mailbox, not with a real provider |
-| W-9 | Branded report from real platform numbers, link and PDF | W-7 | Planned |  |
+| W-9 | Branded report from real platform numbers, link and PDF | W-7 | Tested with stand-ins. **Requires external configuration** | `app/modules/reports/`, `web/src/report/`, `web/src/pages/reports/`, `tests/test_reports.py`, `web/e2e/reports.spec.ts`: last week, last month or other days, for a client, a campaign or one platform. The courier asks each platform once and freezes the answer. A number that a platform doesn't give is shown as missing, with the reason, and never as zero. Page, PDF and CSV carry the client's logo and colour and the agency's logo. The client opens it with a link that can be withdrawn. Left for stage 6: reports that go out on their own, history, dashboards |
 | W-10 | Five-client test and demo | all above | Planned |  |
 
 ## Stages 5 to 8

@@ -16,9 +16,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, update
 
 from app.config import get_settings
-from app.core import rate_limit
+from app.core import rate_limit, storage
 from app.core.context import Context
 from app.core.errors import ApiError
+from app.core.pictures import check_logo
 from app.core.mail import require_mail
 from app.core.tenancy import TenantSession, own_workspaces_session, tenant_session
 from app.modules.audit.service import record
@@ -97,6 +98,24 @@ def change(ctx: Context, values: dict) -> Organization:
             setattr(org, k, v)
         record(s, ctx, "workspace.changed", "workspace", org.id, **values)
         return org
+
+
+def set_logo(ctx: Context, data: bytes | None) -> None:
+    """On reports, and on the pages that clients get. None removes it."""
+    key = None
+    if data is not None:
+        check_logo(data)
+        key = storage.agency_key(ctx.org_id, "logo")
+        storage.put_bytes(key, data, "image/png")
+    try:
+        with ctx.session() as s:
+            org = s.scalars(select(Organization).with_for_update()).one()
+            org.logo_key = key  # the database notes the old file in unused_files
+            record(s, ctx, "workspace.logo_changed" if key else "workspace.logo_removed", "workspace", org.id)
+    except BaseException:
+        if key:
+            storage.delete(key)
+        raise
 
 
 # ---------------------------------------------------------------- roles

@@ -85,3 +85,38 @@ export async function connect(page: Page, button: string, login: string, names: 
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   for (const name of names) await expect(page.getByRole('listitem').filter({ hasText: name })).toBeVisible()
 }
+
+/** A colleague's yes, for a client who isn't asked. The clip is open in its dialog. */
+export async function approveHere(page: Page) {
+  await page.getByRole('dialog').getByRole('link', { name: 'Review and comments' }).click()
+  await page.getByRole('button', { name: 'Send for review' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Approve' }).click()
+  await expect(page).toHaveURL(/\/approvals/) // on to the next one
+}
+export async function clientIsNotAsked(page: Page) {
+  await page.getByLabel('The client', { exact: true }).uncheck()
+  await page.locator('section').filter({ has: page.getByRole('heading', { name: 'Who approves a clip' }) }).getByRole('button', { name: 'Save who approves' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+}
+
+type Posted = { id: string; login: string; platform: string; title: string }
+/** The stand-in for the platforms, which runs next to the app. */
+const control = (page: Page, path: string) => `http://localhost:${Number(new URL(page.url()).port) + 2}/control/${path}`
+export const postedAs = async (page: Page, login: string) =>
+  ((await (await page.request.get(control(page, 'posts'))).json()) as Posted[]).filter((p) => p.login === login)
+/** What the platform will say about this post, in its own words. */
+export const reached = (page: Page, post: string, numbers: Record<string, number | string>) => page.request.post(control(page, `numbers?post=${post}`), { data: numbers })
+
+/** Posts the only clip in the library now, on these accounts. */
+export async function postNow(page: Page, accounts: string[]) {
+  await main(page).getByRole('link', { name: 'Video Library' }).click()
+  await page.getByRole('main').getByRole('listitem').getByRole('link').first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Schedule' }).click()
+  const form = page.getByRole('dialog').last()
+  for (const name of accounts) await form.getByLabel(name).check()
+  if (accounts.some((name) => name.endsWith('on TikTok'))) await form.getByLabel('Who can see it on TikTok').selectOption({ label: 'Everyone' })
+  await form.getByRole('button', { name: 'Now', exact: true }).click()
+  await form.getByRole('button', { name: 'Post now' }).click()
+  await expect(page.getByRole('region', { name: 'Posts' }).getByText('Posted', { exact: true })).toHaveCount(accounts.length, { timeout: 60_000 })
+}

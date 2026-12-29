@@ -4,6 +4,12 @@ import type { Schemas } from '@/api/client'
 export const ACTIONS: Record<string, string> = {
   'account.connected': 'connected a social account',
   'account.disconnected': 'disconnected a social account',
+  'report.created': 'made a report',
+  'report.sent': 'sent a report to the client',
+  'report.deleted': 'deleted a report',
+  'report_link.revoked': 'withdrew the link to a report',
+  'workspace.logo_changed': 'changed the agency logo',
+  'workspace.logo_removed': 'removed the agency logo',
   'drive.connected': 'connected their Google Drive',
   'drive.disconnected': 'disconnected their Google Drive',
   'post.cancelled': 'cancelled a post',

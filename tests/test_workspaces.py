@@ -1,7 +1,7 @@
 """F-5 and F-9: roles, members, invitations, clients and the audit log, through the API."""
 import re
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -148,7 +148,8 @@ def test_every_route_checks_the_session_and_the_workspace(api):
               "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset", "/{path:path}",
               # These need the secret of a link instead (tests/test_portal.py)
               "/api/v1/portal", "/api/v1/portal/code", "/api/v1/portal/confirm",
-              "/api/v1/portal/requests/{request_id}/decisions", "/api/v1/portal/requests/{request_id}/comments"}  # the last: the web app, when built
+              "/api/v1/portal/requests/{request_id}/decisions", "/api/v1/portal/requests/{request_id}/comments",
+              "/api/v1/report", "/api/v1/report/pdf", "/api/v1/report/csv"}  # the same, tests/test_reports.py  # the last: the web app, when built
     from app.modules.identity.deps import signed_in
 
     def uses(dependant, fn):
@@ -174,7 +175,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "role_id": a.roles["editor"],
               "provider": "claude", "number": 1, "invitation_id": a.get("/invitations")["items"][0]["id"]}
     from app.core.tenancy import tenant_session
-    from app.modules.all_models import Post, SocialAccount, SocialConnection
+    from app.modules.all_models import Post, Report, SocialAccount, SocialConnection
 
     with tenant_session(a.org_uuid) as s:
         account = SocialAccount(id=uuid.uuid4(), client_id=uuid.UUID(c), platform="youtube", external_id="UC1", display_name="x",
@@ -197,6 +198,12 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
     to = {"clips": [{"clip_id": other, "version": 1}], "reviewer_name": "Priya", "reviewer_email": "priya@example.com"}
     theirs["link_id"] = a.ok("POST", f"/clients/{c}/approval-links", **to)["link"]["id"]
     c = theirs["client_id"]
+    with tenant_session(a.org_uuid) as s:
+        done = Report(id=uuid.uuid4(), client_id=uuid.UUID(c), title="x", first_day=date(2026, 1, 1), last_day=date(2026, 1, 2),
+                      timezone="UTC", status="ready", captured_at=datetime.now(UTC))
+        s.add(done)
+    sent_to = a.ok("POST", f"/reports/{done.id}/links", name="Priya", email="priya@example.com")
+    theirs |= {"report_id": str(done.id), "report_link_id": sent_to["link"]["id"]}
     theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
     bodies = {"/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
               "/brands": {"name": "x"}, "/projects": {"brand_id": theirs["brand_id"], "name": "x"},
@@ -209,7 +216,8 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/posts": {"clip_id": theirs["clip_id"], "version": 1, "accounts": [{"account_id": theirs["account_id"]}]},
               "/{post_id}": {"publish_at": (datetime.now(UTC) + timedelta(days=2)).isoformat()}, "/resolve": {"posted": True},
-              "/drive": {}, "/drive/files": {"file_ids": ["x"]}, "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
+              "/reports": {"client_id": c, "title": "x", "first_day": "2026-01-01", "last_day": "2026-01-02"},
+              "/links": {"name": "x", "email": "x@example.com"}, "/drive": {}, "/drive/files": {"file_ids": ["x"]}, "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
               "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
@@ -228,7 +236,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
             sent = {"content": b"x", "headers": {"Content-Type": "image/png"}} if inner.endswith("/logo") else {"json": body}
             r = b.c.request(method, url, **(sent if method in ("POST", "PATCH", "PUT") else {}))
             assert code(r) == (404, "not_found"), (method, url, r.text)
-    for path in ("campaigns", "projects", "sources", "clips", "approvals", "approval-links", "jobs", "audit-events"):
+    for path in ("campaigns", "projects", "sources", "clips", "approvals", "approval-links", "jobs", "audit-events", "reports"):
         assert b.c.get(f"/api/v1/orgs/{b.org}/{path}?client_id={c}").json()["items"] == []
     # Nothing changed, and B can't pull A's people or roles into its own workspace
     assert names(a) == ["Acme", "Bolt"] and len(a.get("/members")["items"]) == 2

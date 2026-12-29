@@ -1,6 +1,6 @@
 """Sends what leaves the house:  python -m app.courier
 
-Emails, and posts on the clients' accounts. Apart from the workers, because one of those is busy with a single video for
+Emails, posts on the clients' accounts, and questions about how those are doing. Apart from the workers, because one of those is busy with a single video for
 minutes, and this has to be on time. One is enough. Two can run at the same time.
 """
 from __future__ import annotations
@@ -9,12 +9,14 @@ import logging
 import signal
 import threading
 import time
+from collections.abc import Callable
 
 from app.config import get_settings
 from app.core.tenancy import workspaces_from
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.notifications import service as notifications
 from app.modules.posts import service as posts
+from app.modules.reports import service as reports
 from app.modules.social import service as social
 from app.utils.logs import setup_logging
 
@@ -23,12 +25,12 @@ POLL_S, HOUSEKEEPING_S = 2.0, 3600.0
 PUBLISHERS = 3  # uploads take a while, and wait mostly for the network
 
 
-def publish(stopping: threading.Event) -> None:
+def repeat(stopping: threading.Event, what: Callable[[], object]) -> None:
     while not stopping.is_set():
         try:
-            posts.publish_due(stopping)
+            what()
         except Exception:  # the database is away
-            log.exception("publishing problem; trying again")
+            log.exception("courier problem; trying again")
             stopping.wait(5)
         stopping.wait(POLL_S)
 
@@ -39,9 +41,11 @@ def run(stopping: threading.Event) -> None:
     if not mail:
         log.warning("MAIL_URL, MAIL_FROM and PUBLIC_URL are not all set: notifications are only shown in the app")
     cleaned = float("-inf")
-    publishers = [threading.Thread(target=publish, args=(stopping,), name=f"publisher-{i}") for i in range(PUBLISHERS)]
-    for p in publishers:
-        p.start()
+    others = [threading.Thread(target=repeat, args=(stopping, lambda: posts.publish_due(stopping)), name=f"publisher-{i}")
+              for i in range(PUBLISHERS)]
+    others.append(threading.Thread(target=repeat, args=(stopping, reports.fill_due), name="reports"))
+    for t in others:
+        t.start()
     log.info("the courier is ready")
     while not stopping.is_set():
         try:
@@ -56,8 +60,8 @@ def run(stopping: threading.Event) -> None:
             log.exception("courier problem; trying again")
             stopping.wait(5)
         stopping.wait(POLL_S)
-    for p in publishers:
-        p.join()
+    for t in others:
+        t.join()
     log.info("the courier stopped")
 
 

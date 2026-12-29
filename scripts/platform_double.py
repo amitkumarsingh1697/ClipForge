@@ -358,7 +358,7 @@ async def meta(request: Request, path: str) -> Response:
             up["post"] = _publish("facebook", login, page, form.get("description", ""), "public", up["data"])
             up["post"]["id"] = form["video_id"]
         return _step("facebook.publish", JSONResponse({"success": True}))
-    if path.endswith("/insights"):
+    if path.endswith(("/insights", "/video_insights")):
         n = w.numbers.get(path.split("/")[0], {})
         return JSONResponse({"data": [{"name": k, "values": [{"value": v}]} for k, v in n.items() if k in form["metric"].split(",")]})
     if found := next((p for p in w.posts if p["id"] == path), None):
@@ -456,6 +456,9 @@ async def every(request: Request) -> Response:
             return JSONResponse(add_to_drive(q["login"], q["name"], await request.body()))
         if path == "posts":
             return JSONResponse(w.posts)
+        if path == "numbers":  # what this post has reached
+            w.numbers[request.query_params["post"]] = await request.json()
+            return JSONResponse({})
         if path == "lose":  # the next answer of this step
             w.lose_answer.add(request.query_params["step"])
             return Response(status_code=204)

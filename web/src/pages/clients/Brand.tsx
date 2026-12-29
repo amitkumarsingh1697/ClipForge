@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useBlocker, useParams } from '@tanstack/react-router'
-import { ImageUp, RotateCcw, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { RotateCcw } from 'lucide-react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, get, type Schemas } from '@/api/client'
 import { brandQuery, CAPTIONS, FORMATS, type Brand, type Format } from '@/lib/content'
 import { queryClient } from '@/lib/query'
@@ -10,6 +10,7 @@ import { ClientSwitcher } from '@/shell/ClientSwitcher'
 import { Button, IconButton } from '@/ui/Button'
 import { Confirm } from '@/ui/Dialog'
 import { Checkbox, fieldError, FormError, Select, TextArea, TextField } from '@/ui/Field'
+import { asPng, LogoPicker } from '@/ui/LogoPicker'
 import { Loaded, Page, Panel, Trail } from '@/ui/Page'
 import { Progress } from '@/ui/Progress'
 import { toast } from '@/ui/toast'
@@ -91,7 +92,6 @@ function ColorField({ name, value, onChange }: { name: ColorKey; value: string |
 
 function LogoPanel({ brand }: { brand: Brand }) {
   const { id, can } = useWorkspace()
-  const picker = useRef<HTMLInputElement>(null)
   const path = { params: { path: { org_id: id, brand_id: brand.id } } }
   const done = (b: Brand) => {
     queryClient.setQueryData(brandQuery(id, brand.id).queryKey, b)
@@ -99,45 +99,13 @@ function LogoPanel({ brand }: { brand: Brand }) {
   }
   const set = useMutation({
     mutationFn: (file: File) =>
-      get(api.PUT('/api/v1/orgs/{org_id}/brands/{brand_id}/logo', {
-        ...path, body: file as unknown as string, bodySerializer: (b) => b as unknown as BodyInit, headers: { 'Content-Type': 'image/png' },
-      })),
+      get(api.PUT('/api/v1/orgs/{org_id}/brands/{brand_id}/logo', { ...path, ...asPng(file) })),
     onSuccess: done,
   })
   const remove = useMutation({ mutationFn: () => get(api.DELETE('/api/v1/orgs/{org_id}/brands/{brand_id}/logo', path)), onSuccess: done, onError: toast.bad })
   return (
     <Panel title="Logo">
-      <div className="flex flex-wrap items-center gap-5">
-        <div className="flex h-24 w-40 items-center justify-center rounded-control border border-line bg-surface-3 p-3">
-          {brand.logo_url ? <img src={brand.logo_url} alt={`Logo of ${brand.name}`} className="max-h-full max-w-full object-contain" /> : <span className="text-sm text-text-2">No logo</span>}
-        </div>
-        <div className="grid gap-3">
-          <p className="max-w-sm text-text-2">A PNG picture up to 2 MB, best with a transparent background. It appears in the top left corner of every clip.</p>
-          <div className={can('brands.manage') ? 'flex gap-2' : 'hidden'}>
-            <input
-              ref={picker}
-              type="file"
-              accept="image/png"
-              aria-label="Logo file"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) set.mutate(file)
-                e.target.value = ''
-              }}
-            />
-            <Button icon={ImageUp} busy={set.isPending} onClick={() => picker.current?.click()}>
-              {brand.logo_url ? 'Replace' : 'Choose a file'}
-            </Button>
-            {brand.logo_url && (
-              <Button look="ghost" icon={Trash2} busy={remove.isPending} onClick={() => remove.mutate()}>
-                Remove
-              </Button>
-            )}
-          </div>
-          <FormError error={set.error} />
-        </div>
-      </div>
+      <LogoPicker url={brand.logo_url} alt={`Logo of ${brand.name}`} about="It appears in the top left corner of every clip, and on reports." set={set} remove={remove} disabled={!can('brands.manage')} />
     </Panel>
   )
 }
