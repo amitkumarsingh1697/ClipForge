@@ -1,7 +1,7 @@
 import { accessible, expect, newAgency, onPhone, shot, test } from './app'
-import { addBrand, addClient, connect, projectWithClip } from './steps'
+import { addBrand, addClient, approveHere, clientIsNotAsked, connect, postedAs, projectWithClip } from './steps'
 
-test('an approved clip is planned, moved, and posted', async ({ page, request }) => {
+test('an approved clip is planned, moved, and posted', async ({ page }) => {
   test.setTimeout(300_000)
   const home = await newAgency(page, 'On Time')
   await addClient(page, home, 'Acme')
@@ -10,9 +10,7 @@ test('an approved clip is planned, moved, and posted', async ({ page, request })
   await page.getByRole('main').getByRole('link', { name: 'Acme' }).first().click()
   const tabs = page.getByRole('navigation', { name: 'Acme' })
   await tabs.getByRole('link', { name: 'Settings' }).click()
-  await page.getByLabel('The client', { exact: true }).uncheck()
-  await page.locator('section').filter({ has: page.getByRole('heading', { name: 'Who approves a clip' }) }).getByRole('button', { name: 'Save who approves' }).click()
-  await expect(page.getByText('Saved.')).toBeVisible()
+  await clientIsNotAsked(page)
   await tabs.getByRole('link', { name: 'Accounts' }).click()
   const login = `cal${Date.now()}`
   for (const [button, name] of [['YouTube', `${login} TV`], ['TikTok', `${login} on TikTok`]] as const) await connect(page, button, login, [name])
@@ -22,11 +20,7 @@ test('an approved clip is planned, moved, and posted', async ({ page, request })
   const clip = page.getByRole('dialog')
   await expect(clip.getByRole('link', { name: 'Review and comments' })).toBeVisible()
   await expect(clip.getByRole('button', { name: 'Schedule' })).toHaveCount(0) // not approved yet
-  await clip.getByRole('link', { name: 'Review and comments' }).click()
-  await page.getByRole('button', { name: 'Send for review' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Send' }).click()
-  await page.getByRole('button', { name: 'Approve' }).click()
-  await expect(page.getByText('Approved', { exact: true }).first()).toBeVisible()
+  await approveHere(page)
 
   // The first of next month, so that every day of the test has room to move it
   await page.goto(`${home}/calendar`)
@@ -80,8 +74,7 @@ test('an approved clip is planned, moved, and posted', async ({ page, request })
   await page.getByRole('dialog').last().getByLabel(`${login} TV`).check()
   await page.getByRole('dialog').last().getByRole('button', { name: 'Now', exact: true }).click()
   await page.getByRole('dialog').last().getByRole('button', { name: 'Post now' }).click()
-  await expect(page.getByRole('region', { name: 'Posts' }).getByText('Posted')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('region', { name: 'Posts' }).getByText('Posted', { exact: true })).toBeVisible({ timeout: 30_000 })
   await shot(page, 'clip-posts')
-  const there = await (await request.get(`http://localhost:${Number(new URL(page.url()).port) + 2}/control/posts`)).json() as { login: string; platform: string }[]
-  expect(there.filter((p) => p.login === login).map((p) => p.platform)).toEqual(['youtube'])
+  expect((await postedAs(page, login)).map((p) => p.platform)).toEqual(['youtube'])
 })

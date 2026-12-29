@@ -16,7 +16,7 @@ def add_pages(app: FastAPI, dist: Path = DIST) -> None:
     """Call it after the API's routes: every other address belongs to the web app, which has its own pages."""
     dist = dist.resolve()
     index = dist / "index.html"
-    others = {name: dist / f"{name}.html" for name in ("portal", "drive")}  # pages of their own
+    others = {name: dist / f"{name}.html" for name in ("portal", "report", "drive")}  # pages of their own
     if not index.is_file():
         log.warning("the web app is not built, so only the API is served. Run: cd web && npm ci && npm run build")
         return

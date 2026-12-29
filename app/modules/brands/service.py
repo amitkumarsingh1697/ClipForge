@@ -1,7 +1,6 @@
 """Brand kits: how a client's clips look and how the AI writes for them. Each render notes the kit version it used."""
 from __future__ import annotations
 
-import struct
 import uuid
 from datetime import UTC, datetime
 
@@ -11,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
+from app.core.pictures import check_logo
 from app.core.tenancy import TenantSession
 from app.modules.audit.service import record
 from app.modules.brands.models import Brand
@@ -18,7 +18,6 @@ from app.modules.clients import service as clients
 from app.modules.production import jobs
 from app.modules.production.models import Job
 
-MAX_LOGO = 2 * storage.MB
 NAME_TAKEN = ApiError(409, "name_taken", "This client already has a brand with this name.", fields={"name": "taken"})
 
 
@@ -75,20 +74,9 @@ def change(ctx: Context, brand_id: uuid.UUID, base_version: int, values: dict) -
         raise NAME_TAKEN from None
 
 
-def _check_png(data: bytes) -> None:
-    """Reads the header only. The picture itself is opened by the worker, not by the web server."""
-    if len(data) > MAX_LOGO:
-        raise ApiError(413, "too_large", "Logos can be up to 2 MB.")
-    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
-        raise ApiError(415, "unsupported_type", "Use a PNG picture for the logo.")
-    width, height = struct.unpack(">II", data[16:24])
-    if not (16 <= width <= 4000 and 16 <= height <= 4000):
-        raise ApiError(422, "invalid", "The logo must be between 16 and 4000 pixels wide and high.")
-
-
 def set_logo(ctx: Context, brand_id: uuid.UUID, data: bytes) -> Brand:
     client_id = get(ctx, brand_id).client_id
-    _check_png(data)
+    check_logo(data)
     key = storage.new_key(ctx.org_id, client_id, "logo", ".png")
     storage.put_bytes(key, data, "image/png")
     try:

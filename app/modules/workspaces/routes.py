@@ -3,8 +3,9 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Body, Depends
 
+from app.core import storage
 from app.core.context import Context
 from app.core.mail import send_later
 from app.modules.identity.deps import From, SignedInUser
@@ -21,7 +22,7 @@ def _workspace(ctx: Context) -> schemas.WorkspaceOut:
     org = service.get(ctx)
     return schemas.WorkspaceOut(
         id=org.id, name=org.name, slug=org.slug, timezone=org.timezone, retention_days=org.retention_days,
-        created_at=org.created_at,
+        logo_url=org.logo_key and storage.link(org.logo_key, "image/png"), created_at=org.created_at,
         me=schemas.Me(membership_id=ctx.membership_id, role=ctx.role_key, permissions=sorted(ctx.permissions),
                       all_clients=ctx.all_clients, is_external=ctx.is_external))
 
@@ -51,6 +52,18 @@ def get_workspace(ctx: Member) -> schemas.WorkspaceOut:
 @router.patch("/orgs/{org_id}")
 def change_workspace(body: schemas.WorkspacePatch, ctx: ManageOrg) -> schemas.WorkspaceOut:
     service.change(ctx, body.model_dump(exclude_none=True))
+    return _workspace(ctx)
+
+
+@router.put("/orgs/{org_id}/logo")
+def set_workspace_logo(picture: Annotated[bytes, Body(media_type="image/png")], ctx: ManageOrg) -> schemas.WorkspaceOut:
+    service.set_logo(ctx, picture)
+    return _workspace(ctx)
+
+
+@router.delete("/orgs/{org_id}/logo")
+def remove_workspace_logo(ctx: ManageOrg) -> schemas.WorkspaceOut:
+    service.set_logo(ctx, None)
     return _workspace(ctx)
 
 

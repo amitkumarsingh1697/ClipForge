@@ -129,6 +129,7 @@ class PortalItem(BaseModel):
 
 class PortalPage(BaseModel):
     agency: str
+    agency_logo_url: str | None
     items: list[PortalItem]
 
 
@@ -164,7 +165,8 @@ def _page(who: portal.Reader) -> dict:
             decision=d and PortalDecision(decision=d.decision, reason=d.reason, by=d.on_behalf_of or person(d.actor_label), at=d.decided_at),
             comments=[PortalComment(id=c.id, parent_id=c.parent_id, version=n, at_s=c.at_s, body=c.body,
                                     author=person(c.actor_label), mine=who.mine(c), created_at=c.created_at) for c, n in said]))
-    return {"agency": portal.agency_name(who), "items": out}
+    org = portal.agency(who)
+    return {"agency": org.name, "agency_logo_url": org.logo_key and storage.link(org.logo_key, "image/png"), "items": out}
 
 
 def _cookie(link: ApprovalLink) -> str:

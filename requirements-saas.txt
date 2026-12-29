@@ -7,3 +7,4 @@ argon2-cffi>=23.1
 cryptography>=43
 boto3>=1.36
 email-validator>=2.2
+typst>=0.15        # reports as PDF

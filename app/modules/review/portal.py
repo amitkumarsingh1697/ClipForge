@@ -189,9 +189,9 @@ def confirm(who: Reader, code: str) -> str:
 
 
 # ---------------------------------------------------------------- looking and deciding
-def agency_name(who: Reader) -> str:
+def agency(who: Reader) -> Organization:
     with who.session() as s:
-        return s.scalars(select(Organization.name)).one()
+        return s.scalars(select(Organization)).one()
 
 
 def items(who: Reader) -> list[tuple[ApprovalRequest, Clip, ClipVersion, ApprovalDecision | None, str, list[tuple[Comment, int]]]]:

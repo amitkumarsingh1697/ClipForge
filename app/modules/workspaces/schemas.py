@@ -65,6 +65,7 @@ class Me(BaseModel):
 
 class WorkspaceOut(WorkspaceItem):
     timezone: str
+    logo_url: str | None
     retention_days: int
     created_at: datetime
     me: Me

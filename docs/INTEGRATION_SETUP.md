@@ -60,6 +60,19 @@ People pick videos in Google's own window. ClipForge asks for `drive.file`, the 
 
 `scripts/dev_hosted.py` starts the stand-ins by itself, and the pages say "Test platforms". A server uses them only when `PLATFORMS_TEST_URL` is set, and only at an address on the same computer.
 
+## Numbers for reports
+
+A report asks for views, likes, comments and so on with the same permission as posting. What each platform gives:
+
+| Platform | Numbers | Needs |
+|---|---|---|
+| YouTube | views, likes, comments. A channel can hide its likes | `youtube.readonly` |
+| Instagram | views, likes, comments, shares, saves, average watch time, [up to 48 hours late](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md) | `instagram_manage_insights` |
+| Facebook | plays, reactions, comments, shares, average watch time | `read_insights` |
+| TikTok | views, likes, comments, shares, for posts that everyone can see | `video.list` |
+
+An account that was connected without one of these permissions still posts. Its reports say why the numbers are missing, and connecting it again fixes that. None of this was tried with real accounts yet.
+
 ## What happens to a permission
 
 - Tokens are encrypted with `CREDENTIAL_KEYS`, and only the server reads them. No page or log shows them.

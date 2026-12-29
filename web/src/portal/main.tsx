@@ -78,7 +78,7 @@ function Portal() {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
       <header className="mb-6 border-b border-line pb-5">
-        <p className="font-display text-lg font-bold">{p.agency}</p>
+        {p.agency_logo_url ? <img src={p.agency_logo_url} alt={p.agency} className="max-h-12 max-w-48 object-contain" /> : <p className="font-display text-lg font-bold">{p.agency}</p>}
       </header>
       <main>
         <h1 className="text-2xl">Hello {p.reviewer}</h1>

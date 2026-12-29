@@ -58,6 +58,11 @@ def new_key(org_id: uuid.UUID, client_id: uuid.UUID, kind: str, ext: str) -> str
     return f"org/{org_id}/client/{client_id}/{kind}/{uuid.uuid4()}{ext}"
 
 
+def agency_key(org_id: uuid.UUID, kind: str) -> str:
+    """For a picture that belongs to the workspace itself."""
+    return f"org/{org_id}/{kind}/{uuid.uuid4()}.png"
+
+
 def result_key(org_id: uuid.UUID, client_id: uuid.UUID, job_id: uuid.UUID, attempt: int, name: str) -> str:
     """Each attempt at a job has its own place, so two can't mix, and the leftovers of a failed one can be found."""
     return f"org/{org_id}/client/{client_id}/result/{job_id}/{attempt}/{name}"
