@@ -232,18 +232,22 @@ def check(org_id: uuid.UUID, account_id: uuid.UUID) -> None:
             row.warned_at = None
 
 
-def check_now(ctx: Context, account_id: uuid.UUID) -> SocialAccount:
-    q = select(SocialAccount).where(SocialAccount.id == account_id, SocialAccount.client_id.in_(clients.visible_ids(ctx)),
-                                    SocialAccount.status != "disconnected")
+def load(ctx: Context, account_id: uuid.UUID) -> SocialAccount:
     with ctx.session() as s:
-        row = s.scalar(q)
+        row = s.scalar(select(SocialAccount).where(
+            SocialAccount.id == account_id, SocialAccount.client_id.in_(clients.visible_ids(ctx)),
+            SocialAccount.status != "disconnected"))
     if row is None:
         raise ApiError(404, "not_found", "This account was not found.")
+    return row
+
+
+def check_now(ctx: Context, account_id: uuid.UUID) -> SocialAccount:
+    row = load(ctx, account_id)
     rate_limit.hit("social-check", str(account_id), 10, 600)
     if row.status == "connected":
         check(ctx.org_id, account_id)
-    with ctx.session() as s:
-        return s.scalars(q).one()
+    return load(ctx, account_id)
 
 
 def check_due() -> None:

@@ -25,6 +25,7 @@ from app.modules.clients import service as clients
 from app.modules.content import captions
 from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
 from app.modules.notifications import service as notifications
+from app.modules.posts.models import Post
 from app.modules.production import jobs
 from app.modules.review import state as review
 from app.modules.uploads import service as uploads
@@ -234,11 +235,13 @@ def _clips(ctx: Context) -> Select:
             .add_columns(ClipVersion))
 
 
-def clip_list(ctx: Context, limit: int, after: After, mine: bool = False, **filters: Any
+def clip_list(ctx: Context, limit: int, after: After, mine: bool = False, unplanned: bool = False, **filters: Any
               ) -> list[tuple[Clip, ClipVersion | None]]:
     q = _page(_clips(ctx), Clip, limit, after, **filters)
     if mine:
         q = q.where(Clip.editor_membership_id == ctx.membership_id)
+    if unplanned:
+        q = q.where(~select(Post.id).where(Post.clip_id == Clip.id, Post.status != "cancelled").exists())
     with ctx.session() as s:
         return [tuple(r) for r in s.execute(q)]
 

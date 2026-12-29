@@ -34,7 +34,7 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 | Review | `GET, POST /clips/{id}/approval-requests` · `DELETE /approval-requests/{id}` · `POST /approval-requests/{id}/decisions` · `GET /approvals` · `GET /approval-links` · `POST /clients/{id}/approval-links` · `DELETE /approval-links/{id}` · `POST /clips/{id}/client-decision` (an answer heard on the phone) | 4 |
 | Client portal | `GET /portal` · `POST /portal/code`, `/confirm` · `POST /portal/requests/{id}/decisions`, `/comments`. The secret of the link comes in the header `X-Approval-Link`, so that no log has it · for client approvers with an account: `GET /client-review`, `POST /client-review/{id}/decisions`, `/comments` | 4 |
 | Social accounts | `GET /social-accounts` (`?client_id=`; also which platforms are set up) · `POST /clients/{id}/social-accounts/sign-in` answers with the platform's address · the platform returns people to the page `/connect`, which sends `POST /social-connections/finish` · `POST /social-connections/{id}/choose` · `POST /social-accounts/{id}/check` · `DELETE /social-accounts/{id}` | 4 |
-| Publishing | `GET /calendar` · `POST /posts` · `PATCH /posts/{id}` (reschedule) · `POST /posts/{id}/cancel`, `/retry`, `/resolve` | 4 |
+| Publishing | `GET /posts?start=&end=` (the calendar; also `clip_id`, `client_id`, `campaign_id`, `platform`, `status`) · `POST /posts` (a clip for several accounts, all or none) · `PATCH /posts/{id}` (another time) · `POST /posts/{id}/cancel`, `/retry`, `/resolve` (a person says whether it is there) · `GET /social-accounts/{id}/posting` (what TikTok allows this account) · `GET /clips?review_status=approved&unplanned=true` | 4 |
 | Reports | `GET /analytics/{scope}` · `POST /reports` · `GET /reports/{id}` | 4 basic, 6 full |
 | Live | `POST /live` · `GET /live/{id}` · `POST /live/{id}/stop` | 5 |
 | Billing | `GET /subscription` · `POST /subscription/checkout` · `POST /webhooks/{provider}` | 7 |
@@ -46,7 +46,7 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 
 **Approve.** `POST /approval-requests/{id}/decisions` with `{decision, reason?, content_hash}`. The hash is the one the reviewer was shown. If a newer version exists, the answer is 409 `version_changed` and nothing is recorded. The decision, the clip status, the audit event and the notifications are written in one transaction.
 
-**Publish.** `POST /posts` with a version, accounts, time and copy per platform. The server checks, in this order: permission, required approvals for exactly this version, account health, platform rules (length, size, text limits), plan limits. The approval is checked again at the moment of publishing, because it may have been withdrawn since.
+**Publish.** `POST /posts` with a clip, its version, accounts, a time and the settings each platform has. The texts are the approved version's. The server checks: permission, approval of exactly this version, the client is active, account health, platform rules (length, size, text limits). The courier takes a due post under a lease of five minutes, checks again, and sends it. The platform's ids are saved as soon as they are known. Just before the one request that makes the post appear, the approval is checked a last time and `sent` is saved. If the courier dies or an answer is lost after that, the platform is asked what became of the post before anything is sent again. If it can't say, the post becomes `needs_check`.
 
 ## 4. Limits
 

@@ -1,7 +1,9 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from '@tanstack/react-router'
 import { CAMPAIGN_STATUS, type Campaign } from './lib/campaigns'
 import { REVIEW, STAGES, type Clip, type Source } from './lib/content'
+import { POST_STATUS, type PostStatus } from './lib/posts'
 import { meQuery, workspaceQuery, workspacesQuery } from './lib/session'
+import { PLATFORM, type Platform } from './lib/social'
 import { queryClient } from './lib/query'
 import { Shell } from './shell/Shell'
 import { ButtonLink } from './ui/ButtonLink'
@@ -252,6 +254,16 @@ const notices = createRoute({
   path: '/notifications',
   component: lazyRouteComponent(() => import('./pages/notices/Choices'), 'Choices'),
 })
+export type CalendarSearch = { view?: 'week' | 'list'; day?: string; client?: string; campaign?: string; platform?: Platform; status?: PostStatus; post?: string }
+const calendar = createRoute({
+  getParentRoute: () => workspace,
+  path: '/calendar',
+  validateSearch: (s: Record<string, unknown>): CalendarSearch => ({
+    view: one(s.view, ['week', 'list']), day: typeof s.day === 'string' && /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s.day) ? s.day : undefined,
+    client: id(s.client), campaign: id(s.campaign), platform: one(s.platform, Object.keys(PLATFORM) as Platform[]), status: one(s.status, Object.keys(POST_STATUS) as PostStatus[]), post: id(s.post),
+  }),
+  component: lazyRouteComponent(() => import('./pages/calendar/Calendar'), 'Calendar'),
+})
 type ApprovalSearch = { show?: 'ready' | 'client'; client?: string; after?: string }
 const approvals = createRoute({
   getParentRoute: () => workspace,
@@ -324,6 +336,7 @@ export const router = createRouter({
         clipEditor,
         review,
         approvals,
+        calendar,
         clientReview,
         notices,
         team.addChildren([members, roles]),

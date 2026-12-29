@@ -12,6 +12,15 @@ export const PROVIDER: Record<Provider, { button: string; about: string }> = {
   tiktok: { button: 'TikTok', about: 'Sign in with the TikTok account itself.' },
 }
 
+/** What TikTok allows this account at the moment. It wants to be asked each time. */
+export const postingQuery = (id: string, account_id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'posting', account_id],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/social-accounts/{account_id}/posting', { params: { path: { org_id: id, account_id } } })),
+    staleTime: 60_000,
+    retry: false,
+  })
+
 /** All accounts of a client, or of every client this member sees. */
 export const accountsQuery = (id: string, client_id?: string) =>
   queryOptions({

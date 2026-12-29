@@ -4,6 +4,11 @@ import type { Schemas } from '@/api/client'
 export const ACTIONS: Record<string, string> = {
   'account.connected': 'connected a social account',
   'account.disconnected': 'disconnected a social account',
+  'post.cancelled': 'cancelled a post',
+  'post.checked': 'checked whether a clip was posted',
+  'post.moved': 'moved a post',
+  'post.retried': 'tried a post again',
+  'post.scheduled': 'scheduled a post',
   'ai_key.removed': 'removed an AI key',
   'ai_key.saved': 'saved an AI key',
   'ai_model.chosen': 'chose the AI model',

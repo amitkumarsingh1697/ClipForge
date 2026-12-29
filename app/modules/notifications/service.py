@@ -48,6 +48,8 @@ KINDS = {
     "video_ready": Kind(None, False),  # the job itself is shown in the app
     "failed": Kind(None, True),
     "account_broken": Kind(True, True),
+    "posted": Kind(True, False),
+    "post_failed": Kind(True, True),
     "client_asked": Kind(True, True, client=True),
     "agency_wrote": Kind(True, True, client=True),
 }
