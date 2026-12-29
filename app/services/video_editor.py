@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
+from app.services import reframe
 from app.utils.media import MediaInfo, probe, run
 
 log = logging.getLogger(__name__)
@@ -146,17 +147,19 @@ def zoom_filter(times: list, out_w: int, out_h: int, amount: float = 0.12) -> st
     return (f"zoompan=z='{z}':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={out_w}x{out_h}:fps=30,setsar=1")
 
 
-def frame_filter(info: MediaInfo, crop_x: int, out_w: int, out_h: int) -> str:
+def frame_filter(info: MediaInfo, crop_x: int, out_w: int, out_h: int, follow: str | None = None) -> str:
     """Filter that turns any source shape into out_w x out_h.
 
     * source wider than target  -> crop the sides at crop_x (smart position)
+      (`follow` names a file with the moves of the crop, see reframe.commands)
     * source a bit taller       -> crop top/bottom evenly (e.g. 9:16 -> 4:5)
     * source much taller        -> fit over a blurred copy (e.g. 9:16 -> 16:9)
     """
     target = out_w / out_h
     if info.aspect > target * 1.01:
         cw = crop_width(info, target)
-        return f"crop={cw}:{even(info.height)}:{crop_x}:0,scale={out_w}:{out_h}:flags=lanczos,setsar=1"
+        crop = f"sendcmd=f={follow},crop@follow" if follow else "crop"
+        return f"{crop}={cw}:{even(info.height)}:{crop_x}:0,scale={out_w}:{out_h}:flags=lanczos,setsar=1"
     if info.aspect >= target * 0.7:
         ch = min(even(info.width / target), even(info.height))
         return f"crop={even(info.width)}:{ch}:0:(ih-{ch})/2,scale={out_w}:{out_h}:flags=lanczos,setsar=1"
@@ -173,7 +176,7 @@ vertical_filter = frame_filter  # backwards-compatible name
 
 def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path | None = None,
                 out_w: int = 1080, out_h: int = 1920, max_mb: float | None = None,
-                crop_x: int | None = None, progress_bar: bool = False,
+                crop_x: int | None = None, crop_path: list | None = None, progress_bar: bool = False,
                 bar_color: str = "FFE600", max_kbps: int = 8000,
                 keep: list[tuple[float, float]] | None = None,
                 zoom_times: list | None = None,
@@ -182,6 +185,7 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
                 on_progress=None) -> Path:
     """Render the final clip.
 
+    crop_path   where the picture is cut, moment by moment (see reframe); wins over crop_x.
     keep        the (start, end[, speed]) spans, relative to the clip, played in this order.
                 Used for jump cuts (dead air removed), the payoff tease at the start and
                 the slow-motion replay at the end. Each span is its own seeked input joined
@@ -199,7 +203,7 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
     info = probe(src)
     duration = max(0.5, min(end, info.duration) - start)
     target = out_w / out_h
-    if crop_x is None:
+    if crop_x is None and not crop_path:
         crop_x = find_crop_x(src, start, duration, info, target_aspect=target) if info.aspect > target * 1.01 else 0
     spans = []
     for sp in keep or []:
@@ -210,18 +214,22 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
     if not spans:
         spans = [(0.0, duration, 1.0)]
     out_dur = sum((b - a) / sp for a, b, sp in spans)
-    vf = frame_filter(info, crop_x, out_w, out_h)
+    # ffmpeg runs in the folder of the files that its filters read, and gets their bare names: this sidesteps the
+    # escaping of ':' '\\' and spaces in paths, a classic cause of "Unable to open subtitles" failures.
+    cwd = ass_file.parent if ass_file is not None else dst.parent
+    follow = None
+    if crop_path and info.aspect > target * 1.01:
+        crop_x, moves = reframe.commands(crop_path, spans, even(info.width) - crop_width(info, target))
+        if moves:
+            follow = cwd / f"{dst.stem}_crop.txt"
+            follow.write_text(moves)
+    vf = frame_filter(info, crop_x or 0, out_w, out_h, follow.name if follow else None)
     if zoom_times:
         vf += "," + zoom_filter(zoom_times, out_w, out_h)
-    cwd = None
     if ass_file is not None and not can_burn_captions():
         log.warning("ffmpeg has no 'ass' filter (built without libass); rendering %s without captions", dst.name)
         ass_file = None
     if ass_file is not None:
-        # Run ffmpeg *in* the subtitle's folder and pass a bare file name: this
-        # sidesteps the filtergraph escaping of ':' '\\' and spaces in paths,
-        # a classic cause of "Unable to open subtitles" failures.
-        cwd = ass_file.parent
         vf += f",ass={ass_file.name}"
 
     cmd = ["ffmpeg", "-y", "-v", "error", "-nostdin"]
@@ -287,8 +295,12 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
     if has_audio_out:
         cmd += ["-map", "[aout]"] + aenc
     cmd += enc + ["-t", f"{out_dur:.3f}", "-movflags", "+faststart", body.resolve()]
-    run(cmd, cwd=cwd, timeout=max(300.0, out_dur * 30),
-        on_progress=(lambda pct: on_progress(pct * 0.97)) if on_progress else None, total_s=out_dur)
+    try:
+        run(cmd, cwd=cwd, timeout=max(300.0, out_dur * 30),
+            on_progress=(lambda pct: on_progress(pct * 0.97)) if on_progress else None, total_s=out_dur)
+    finally:
+        if follow:
+            follow.unlink(missing_ok=True)
     if intro:
         _prepend_intro(intro_image, body, dst, out_w, out_h, intro_s, has_audio_out, enc, aenc)
         body.unlink(missing_ok=True)
@@ -568,8 +580,8 @@ def score_cover_frame(frame, crop: tuple[float, float] | None = None) -> dict:
 
 
 def pick_cover_frame(src: Path, start: float, end: float, samples: int = 12,
-                     crop: tuple[float, float] | None = None) -> tuple[float, dict]:
-    """Best cover moment and why: (time, scores). With faces on screen the biggest, smiling/reacting face
+                     crop=None) -> tuple[float, dict]:
+    """`crop(t)` is the part of the width that shows at t, from and to, as shares. Best cover moment and why: (time, scores). With faces on screen the biggest, smiling/reacting face
     wins (sharpness still counts); without faces it is the sharpest, well-lit frame."""
     import cv2
 
@@ -581,7 +593,7 @@ def pick_cover_frame(src: Path, start: float, end: float, samples: int = 12,
         ok, f = cap.read()
         if not ok:
             continue
-        cands.append((t, score_cover_frame(f, crop)))
+        cands.append((t, score_cover_frame(f, crop(t) if crop else None)))
     cap.release()
     if not cands:
         return start + (end - start) * 0.3, {}
@@ -601,7 +613,7 @@ def pick_cover_frame(src: Path, start: float, end: float, samples: int = 12,
 
 
 def pick_cover_time(src: Path, start: float, end: float, samples: int = 12,
-                    crop: tuple[float, float] | None = None) -> float:
+                    crop=None) -> float:
     """Best cover moment in [start, end] (see pick_cover_frame)."""
     return pick_cover_frame(src, start, end, samples, crop)[0]
 

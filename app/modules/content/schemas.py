@@ -213,6 +213,12 @@ class Line(Input):
 Share = Annotated[float, Field(ge=0, le=1)]
 
 
+class CropMove(Input):
+    """From this second of the original on, the clip shows this part of the picture."""
+    at_s: Annotated[float, Field(ge=0)]
+    crop: Share | None  # null: it follows by itself again
+
+
 class NewVersion(Effects):
     """The changes to make. Only a new title or caption is ready at once; everything else renders the clip again."""
     base_version: Annotated[int, Field(ge=0)]  # the version that was edited
@@ -222,6 +228,7 @@ class NewVersion(Effects):
     cover_text: Short | None = None  # empty: chosen automatically
     cover_time: Annotated[float, Field(ge=0)] | None = None  # seconds into the clip; null: chosen automatically
     crop: Share | None = None  # 0 shows the left edge of the video, 1 the right one; null: chosen automatically
+    crop_moves: Annotated[list[CropMove], Field(max_length=50)] | None = None  # all the places chosen for a part of the clip
     lines: Annotated[list[Line], Field(max_length=2000)] | None = None  # all the captions, corrected
     start_s: Annotated[float, Field(ge=0)] | None = None
     end_s: Annotated[float, Field(gt=0)] | None = None
@@ -270,7 +277,10 @@ class Editing(BaseModel):
     end_s: float
     format: Format
     crop: float | None  # what a person chose
-    crop_at: float | None  # where it is now; null: the whole width is shown
+    crop_at: float | None  # where it starts now; null: the whole width is shown
+    crop_moves: list[CropMove]
+    crop_path: list[list[float]]  # [second, place]: where it is now at every second of the clip: it glides between two points
+    crop_people: int  # how many people it follows at most in one scene
     lines: list[Line]
     effects: Effects
     source: EditSource

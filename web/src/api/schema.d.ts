@@ -2467,6 +2467,16 @@ export interface components {
             resolved: boolean;
         };
         /**
+         * CropMove
+         * @description From this second of the original on, the clip shows this part of the picture.
+         */
+        CropMove: {
+            /** At S */
+            at_s: number;
+            /** Crop */
+            crop: number | null;
+        };
+        /**
          * Dashboard
          * @description Every number is the length of a list that the API also gives, with the same filter.
          */
@@ -2622,6 +2632,12 @@ export interface components {
             crop: number | null;
             /** Crop At */
             crop_at: number | null;
+            /** Crop Moves */
+            crop_moves: components["schemas"]["CropMove"][];
+            /** Crop Path */
+            crop_path: number[][];
+            /** Crop People */
+            crop_people: number;
             effects: components["schemas"]["Effects"];
             /** End S */
             end_s: number;
@@ -3374,6 +3390,8 @@ export interface components {
             cover_time?: number | null;
             /** Crop */
             crop?: number | null;
+            /** Crop Moves */
+            crop_moves?: components["schemas"]["CropMove"][] | null;
             /** End S */
             end_s?: number | null;
             /** Hook */

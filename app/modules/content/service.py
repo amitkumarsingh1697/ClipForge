@@ -38,8 +38,10 @@ PROJECT_OVER = "published", "archived"
 CLIP_OVER = "approved", "rejected"
 CLIP_S = 5, 300  # shortest and longest clip
 SPEC_FIELDS = ("format", "captions", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
-               "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text", "crop", "cover_time")
-STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at")  # what else it takes to go on from an older version
+               "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text", "crop", "crop_moves",
+               "cover_time")
+STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at", "crop_path",
+                "crop_people")  # what else it takes to go on from an older version
 
 
 def _visible(ctx: Context, model: type) -> Select:
@@ -372,6 +374,8 @@ def editing(ctx: Context, clip_id: uuid.UUID) -> dict:
         "cover_text": meta.get("cover_text"), "cover_time": meta.get("cover_time"),
         "start_s": row.start_s, "end_s": row.end_s, "format": row.format,
         "crop": meta.get("crop"), "crop_at": meta.get("crop_at"),
+        "crop_moves": meta.get("crop_moves") or [], "crop_path": meta.get("crop_path") or [],
+        "crop_people": meta.get("crop_people") or 0,
         "lines": captions.lines((meta.get("words") or {}).get("items") or []),
         "effects": pipeline.job_options({"meta": {"options": meta}}),
         "source": {"available": source.object_key is not None, "duration_s": source.duration_s, "width": source.width,
@@ -396,7 +400,7 @@ WITHOUT_WORK_COPY = dict.fromkeys(("work_key", "strip_key", "work_start_s", "wor
 def _notes(changes: dict) -> dict:
     """An edit in the names the engine keeps in `meta`."""
     out = {k: changes[k] for k in ("captions", "caption_style", "progress_bar", "jump_cuts", "zoom", "cover_intro",
-                                   "tease", "replay", "beat", "cover_time", "crop") if k in changes}
+                                   "tease", "replay", "beat", "cover_time", "crop", "crop_moves") if k in changes}
     if "title" in changes:
         out["title_locked"] = True
     if "caption" in changes:

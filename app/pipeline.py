@@ -14,8 +14,8 @@ from pathlib import Path
 
 from app.config import get_settings
 from app.engine.context import carry, current
-from app.services import (highlight_ai, ingest, learning, llm, moments, music, rights, scoring, seo, telegram_bot,
-                          transcriber, video_editor)
+from app.services import (highlight_ai, ingest, learning, llm, moments, music, reframe, rights, scoring, seo,
+                          telegram_bot, transcriber, video_editor)
 from app.utils import campaigns, progress, runtime_settings
 from app.utils.errors import public_error, report
 from app.utils.job_store import get_store
@@ -608,9 +608,9 @@ def zoom_times(words: list, keywords: set[str], duration: float) -> list[tuple[f
     return [(a, b) for a, b in merged][:12]
 
 
-def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out_h: int, crop_x,
-               text: str | None, payoff: float | None = None, highlight: str | None = None,
-               src_width: int | None = None) -> tuple[Path, float, dict]:
+def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out_h: int,
+               crop_path: list | None, text: str | None, payoff: float | None = None,
+               highlight: str | None = None) -> tuple[Path, float, dict]:
     """Cover image: the user's own picture, or their chosen moment, or the sharpest frame around the
     payoff (the reaction everyone wants to see: biggest smiling/reacting face, else the sharpest frame), with
     a short line in big outlined capitals and one word in yellow. Returns (image, time, why-this-frame)."""
@@ -626,10 +626,14 @@ def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out
         if custom and Path(custom).exists():
             return video_editor.cover_from_image(Path(custom), dst, out_w, out_h, cover_ass), start, {}
         crop = None
-        if crop_x is not None and src_width:
+        crop_x = 0
+        if crop_path:
             info = video_editor.probe(raw)
-            cw = video_editor.crop_width(info, out_w / out_h)
-            crop = (crop_x / src_width, min(1.0, (crop_x + cw) / src_width))
+            share = video_editor.crop_width(info, out_w / out_h) / info.width
+
+            def crop(t: float) -> tuple[float, float]:
+                left = reframe.place(crop_path, t - start) * (1 - share)
+                return left, left + share
         t, why = meta.get("cover_time"), {}
         if t is not None and 0 <= float(t) <= end - start:
             t = start + float(t)
@@ -639,6 +643,8 @@ def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out
                                                    start + min(end - start, payoff + 1.5), samples=10, crop=crop)
         else:
             t, why = video_editor.pick_cover_frame(raw, start, end, crop=crop)
+        if crop_path:
+            crop_x = video_editor.even(reframe.place(crop_path, t - start) * (1 - share) * info.width)
         return video_editor.make_cover(raw, dst, t, out_w, out_h, crop_x, cover_ass), t, why
     finally:
         if cover_ass:
@@ -688,6 +694,28 @@ def plan_edit(words: list, duration: float, keep, payoff: float | None, tease: b
             spans.insert(0, (a, b, 1.0))
             info["tease"] = (a, b)
     return spans, info
+
+
+def _crop_path(job_id: str, meta: dict, raw: Path, start: float, duration: float, info, aspect: float,
+               words: list) -> list:
+    """Where the picture is cut, moment by moment: as a person chose it, else on whoever speaks (see reframe)."""
+    moves = meta.get("crop_moves") or []
+    people = 0
+    if meta.get("crop") is not None:  # one place for the whole clip
+        path = [[0.0, max(0.0, min(1.0, float(meta["crop"])))]]
+    else:
+        wide = video_editor.crop_width(info, aspect)
+        x = video_editor.find_crop_x(raw, start, duration, info, target_aspect=aspect)
+        still = min(1.0, x / max(1, info.width - wide))
+        try:
+            path, people = reframe.find(raw, start, duration, info, wide / info.width, words, still)
+        except Exception as e:  # a still picture is better than no clip
+            log.warning("following faces failed for %s: %s", job_id, e)
+            path = [[0.0, round(still, 4)]]
+    if moves:
+        path = reframe.corrected(path, moves, start, duration)
+    get_store().update(job_id, meta={"crop_at": round(path[0][1], 3), "crop_path": path, "crop_people": people})
+    return path
 
 
 def render_clip(job_id: str) -> Path | None:
@@ -841,22 +869,17 @@ def render_clip(job_id: str) -> Path | None:
 
         out = s.processed_dir / f"{job_id}.mp4"
         info_src = video_editor.probe(raw)
-        crop_x = None
+        crop_path = None
         if info_src.aspect > (out_w / out_h) * 1.01:
-            room = info_src.width - video_editor.crop_width(info_src, out_w / out_h)
-            if meta.get("crop") is not None:  # chosen by a person: 0 is the left edge, 1 the right one
-                crop_x = video_editor.even(max(0.0, min(1.0, float(meta["crop"]))) * room)
-            else:
-                crop_x = video_editor.find_crop_x(raw, start, duration, info_src, target_aspect=out_w / out_h)
-            store.update(job_id, meta={"crop_at": round(crop_x / room, 3)})
+            crop_path = _crop_path(job_id, meta, raw, start, duration, info_src, out_w / out_h, words)
         # Cover first: it is also the clip's opening frames, so every platform shows it as the thumbnail.
         P("cover", detail="Picking the most expressive frame and adding bold text…")
         cover, cover_t = None, start
         try:
             cover_text = meta.get("cover_text") or md.get("cover_text") or hook
             cover_word = None if meta.get("cover_text") else md.get("cover_word")
-            cover, cover_t, why = make_cover(job_id, raw, start, end, out_w, out_h, crop_x, cover_text,
-                                             payoff=payoff, highlight=cover_word, src_width=info_src.width)
+            cover, cover_t, why = make_cover(job_id, raw, start, end, out_w, out_h, crop_path, cover_text,
+                                             payoff=payoff, highlight=cover_word)
             bits = [f"Frame at {cover_t - start:.1f} s"]
             if why.get("face"):
                 bits.append("biggest face" + (" (smiling)" if why.get("smile") else ""))
@@ -874,7 +897,7 @@ def render_clip(job_id: str) -> Path | None:
             except Exception as e:
                 log.warning("no background track: %s", e)
         P("render", detail=f"Encoding {out_dur:.0f} s at {out_w}x{out_h}" + (f" with beat '{track.stem}'" if track else ""), pct=0)
-        video_editor.render_clip(raw, out, start, end, ass_file=ass, out_w=out_w, out_h=out_h, crop_x=crop_x,
+        video_editor.render_clip(raw, out, start, end, ass_file=ass, out_w=out_w, out_h=out_h, crop_path=crop_path,
                                  progress_bar=meta.get("progress_bar", s.progress_bar), keep=spans,
                                  zoom_times=zooms, intro_image=intro, music=track,
                                  bar_color=brand["highlight"].lstrip("#"), logo=brand["logo"],

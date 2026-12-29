@@ -1,5 +1,5 @@
 import { useState, type PointerEvent, type RefObject } from 'react'
-import { cropWidth, type Draft, type Editing } from '@/lib/editing'
+import { cropWidth, placeAt, type Draft, type Editing } from '@/lib/editing'
 
 /**
  * The original with the part that the clip shows. The texts only show what is said when: the finished video has them
@@ -16,9 +16,9 @@ export function Stage({ editing: e, draft, video, src, now, onTime, onPlaying, o
   onCrop: (crop: number) => void
   onBroken: () => void
 }) {
-  const [grab, setGrab] = useState<{ x: number; crop: number } | null>(null)
+  const [grab, setGrab] = useState<{ x: number; crop: number; at: number } | null>(null)
   const share = cropWidth(e)
-  const crop = draft.crop ?? e.crop_at ?? 0.5
+  const crop = grab ? grab.at : placeAt(e, draft, now)
   const left = share ? crop * (1 - share) : 0
   const inside = now >= draft.start && now < draft.end
   const line = inside && draft.effects.captions && draft.effects.caption_style !== 'none' ? draft.lines.find((l) => now >= l.start_s && now < l.end_s)?.text : null
@@ -27,7 +27,9 @@ export function Stage({ editing: e, draft, video, src, now, onTime, onPlaying, o
   const move = (ev: PointerEvent<HTMLDivElement>) => {
     if (!grab || !share) return
     const width = ev.currentTarget.parentElement!.clientWidth
-    onCrop(Math.round(Math.min(1, Math.max(0, grab.crop + (ev.clientX - grab.x) / (width * (1 - share)))) * 1000) / 1000)
+    const at = Math.round(Math.min(1, Math.max(0, grab.crop + (ev.clientX - grab.x) / (width * (1 - share)))) * 1000) / 1000
+    setGrab({ ...grab, at })
+    onCrop(at)
   }
   return (
     <div className="relative mx-auto max-h-[56dvh] max-w-full overflow-hidden rounded-control bg-black" style={{ aspectRatio: `${e.source.width ?? 16} / ${e.source.height ?? 9}` }}>
@@ -59,7 +61,7 @@ export function Stage({ editing: e, draft, video, src, now, onTime, onPlaying, o
         // The slider under "Picture" does the same with the keyboard
         onPointerDown={(ev) => {
           ev.currentTarget.setPointerCapture(ev.pointerId)
-          setGrab({ x: ev.clientX, crop })
+          setGrab({ x: ev.clientX, crop, at: crop })
         }}
         onPointerMove={move}
         onPointerUp={() => setGrab(null)}
