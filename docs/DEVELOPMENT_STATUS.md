@@ -1,6 +1,6 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 29 December 2026, during stage 6.
+**Read this first when picking up work.** Last updated 29 December 2026, during stage 7.
 
 **Now:** stage 7 (Commercialization). Stage 6 (Analytics) is built, and tested with stand-ins for the platforms.
 **Next:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3.
@@ -100,6 +100,16 @@ Written code alone is never "Tested".
 | N-3 | Learning per client | N-1 | Tested | `app/modules/analytics/learn.py`, `tests/test_insights.py`. Once a day, for each client and platform on its own: hook, length, captions, goal, format, time of day and weekend, with the views a clip had after about a week. The account's own growth is taken out. A hook that is proven to do better is used for about 7 of 10 new clips of this client. Only tested with made-up numbers. YouTube is left out until it approves derived metrics (`YOUTUBE_INSIGHTS`). There are no data on the audience, and the subject of a clip is not compared |
 | N-4 | Recommendations | N-3 | Tested | "What works" in a client's analytics and on the dashboard. Nothing is said below 20 clips on a platform and 8 on each side of a comparison, or when chance could easily explain it (5%, stricter the more is compared). Each piece of advice has its number of clips, its confidence and the likely range |
 | N-5 | Scheduled reports | N-1 | Tested | `app/modules/reports/schedules.py`, `tests/test_schedules.py`, **Reports → Regular reports**. Every Monday or on the 1st at 8:00 on the client's clock, for a client, a campaign or a platform, with the PDF, CSV and look of every report. It waits for a person, or goes to up to 10 people by itself. An incomplete or empty report is never sent by itself, and nothing is sent twice when it is unclear if an email left |
+
+## Stage 7: Commercialization
+
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| C-1 | Subscriptions and invoices | F-12 | Tested with stand-ins. **Requires external configuration** | `app/modules/billing/`, `tests/test_billing.py`, `web/e2e/billing.spec.ts`. Razorpay behind an interface (`provider.py`), so that Stripe can be added. The payment provider's answer is the only truth, and the app's login can't choose a plan. No real Razorpay account has been tried: [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md#razorpay). Prices are assumptions |
+| C-2 | Trials, changes of plan, failed payments | C-1 | Tested with stand-ins. **Requires external configuration** | 14 days free for a person's first workspace, larger plans at once for the difference, smaller ones at the end of the paid month, 7 days to make a failed payment good, then paused with nothing deleted: [SAAS_PLANS_AND_ENTITLEMENTS.md](SAAS_PLANS_AND_ENTITLEMENTS.md). Left out until prices are decided: extra minutes and storage, yearly payment. Refunds are made by hand |
+| C-3 | Admin panel | C-1 | Planned | |
+| C-4 | Terms, privacy, export and deletion | F-9 | Planned | |
+| C-5 | Landing page, production setup | C-1 | Planned | |
 
 ## Stages 7 and 8
 

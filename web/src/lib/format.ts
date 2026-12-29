@@ -11,6 +11,8 @@ export function ago(iso: string, now = Date.now()): string {
 
 export const isPast = (iso: string) => new Date(iso).getTime() < Date.now()
 
+export const daysLeft = (iso: string) => (new Date(iso).getTime() - Date.now()) / 86_400_000
+
 export function dateTime(iso: string, timeZone?: string): string {
   return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))
 }

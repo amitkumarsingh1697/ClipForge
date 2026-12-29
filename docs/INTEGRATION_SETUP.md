@@ -56,6 +56,20 @@ People pick videos in Google's own window. ClipForge asks for `drive.file`, the 
 - Before TikTok's audit, at most 5 people a day can post, their accounts must be private, and every post is visible only to themselves.
 - **The audit may fail.** TikTok's [guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) do not accept tools for uploading to accounts that "you or your team manage". They also ask that people choose the visibility of each post by hand, without a preset. Plan the launch so that it does not depend on TikTok.
 
+## Razorpay
+
+Needs a business with a bank account in India, and later its documents for real payments. Test mode works right after signing up.
+
+1. In the Razorpay dashboard, turn on **Subscriptions**.
+2. **Account & Settings, API Keys:** make a key in test mode. Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. **Webhooks:** address `<PUBLIC_URL>/api/v1/webhooks/razorpay`, a long random secret that you also set as `RAZORPAY_WEBHOOK_SECRET`, and all events that begin with `subscription.`. ClipForge makes the plans there by itself.
+4. Set the `SELLER_…` values, restart the API and the courier, and try everything in [SAAS_PLANS_AND_ENTITLEMENTS.md](SAAS_PLANS_AND_ENTITLEMENTS.md#to-check-before-selling).
+5. For real payments: finish Razorpay's check of the business, then do steps 2 and 3 again in live mode. Subscriptions from test mode don't move over.
+
+If messages fail for 24 hours, Razorpay turns the webhook off. ClipForge still notices everything, but up to a day later. Turn it on again in the dashboard.
+
+Stripe takes new businesses in India only by invitation, so it isn't built. It would be a second class like `app/modules/billing/razorpay.py`.
+
 ## Trying it without any platform
 
 `scripts/dev_hosted.py` starts the stand-ins by itself, and the pages say "Test platforms". A server uses them only when `PLATFORMS_TEST_URL` is set, and only at an address on the same computer.

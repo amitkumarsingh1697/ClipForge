@@ -90,6 +90,12 @@ export const aiUsageQuery = (id: string) =>
     queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/ai/usage', org(id))),
   })
 
+export const billingQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'billing'],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/billing', org(id))),
+  })
+
 export const usageQuery = (id: string) =>
   queryOptions({
     queryKey: ['org', id, 'usage'],
