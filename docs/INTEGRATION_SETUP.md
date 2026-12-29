@@ -11,7 +11,7 @@ The rules were read on 28 December 2026. They change often, so follow the linked
 - A public address with HTTPS. It is `PUBLIC_URL`, and the platforms send people back to **`<PUBLIC_URL>/connect`**. Register exactly this address, without a slash at the end.
 - A business entity, a domain, a privacy policy and terms on that domain (decision D-3, open).
 
-The settings below go to the API **and** the courier. Keep them in the host's secret store.
+The settings below go to the API **and** the courier, and those of Google also to the workers, which copy videos from Google Drive. Keep them in the host's secret store.
 
 ## YouTube
 
@@ -23,6 +23,18 @@ The settings below go to the API **and** the courier. Keep them in the host's se
 - While the consent screen is in "Testing", only listed test users can sign in and their permission [ends after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). ClipForge reports that like any lost permission.
 - Since 2 November 2026, videos from unverified projects [are no longer locked to private](https://developers.google.com/youtube/data/revision_history).
 - The daily number of uploads is shared by **all** agencies on this server. Ask Google for more before it gets tight.
+
+## Google Drive
+
+People pick videos in Google's own window. ClipForge asks for `drive.file`, the narrowest permission there is: it opens the picked files and nothing else, and [Google does not count it as sensitive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Each person signs in with their own Google account, and nobody else in the workspace can use it.
+
+1. In the same Google Cloud project as for YouTube, turn on the **Google Drive API** and the **Google Picker API**, and add `drive.file` to the consent screen.
+2. Add **`<PUBLIC_URL>/drive`** to the redirect addresses of the OAuth client.
+3. Make an API key. Allow it only for the Google Picker API, and only on the websites `<PUBLIC_URL>/*` and `https://docs.google.com/*` ([Google's guide](https://developers.google.com/workspace/drive/picker/guides/web-picker)). Browsers see this key, so these limits matter.
+4. Set `GOOGLE_PICKER_KEY`, next to `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from above.
+
+- The client and the key must be of the same project. Its number, with which every client id begins, is what opens the picked files to ClipForge.
+- **Not tried with Google's real window yet.** Only the page `/drive` may load Google's script (`drive_policy` in `app/core/http_security.py`). When the window stays empty, the browser's console names the address that is missing there.
 
 ## Instagram and Facebook
 
@@ -52,4 +64,5 @@ The settings below go to the API **and** the courier. Keep them in the host's se
 
 - Tokens are encrypted with `CREDENTIAL_KEYS`, and only the server reads them. No page or log shows them.
 - Each account is checked every 6 hours. When a platform says no, everyone who can connect accounts for this client is told once. When a platform is only down, nobody is alarmed and it is asked again after 20 minutes.
+- A Google Drive permission belongs to one person. It is deleted when they disconnect it or leave the workspace.
 - **Disconnect** deletes ClipForge's copy. It does not withdraw the permission at the platform: the owner of the account can do that in its security settings.

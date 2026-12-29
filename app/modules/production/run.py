@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from sqlalchemy import delete, select, update
@@ -30,10 +31,14 @@ from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
 from app.modules.content import service as content
 from app.modules.content.models import Clip, ContentProject, SourceVideo
+from app.modules.drive import service as drive
 from app.modules.production import files, jobs
 from app.modules.production.models import Job
 from app.modules.production.store import HostedJobStore
+from app.modules.social.platforms.base import NeedsReconnect
+from app.modules.social.platforms.base import Refused as DriveRefused
 from app.services import video_editor
+from app.utils import progress
 from app.utils.errors import public_error
 from app.utils.logs import setup_logging
 from app.utils.media import MediaError, probe
@@ -105,11 +110,37 @@ def _load(lease: jobs.Lease, model: type, row_id: uuid.UUID) -> tuple:
 
 
 # ---------------------------------------------------------------- find the moments
+def _bring(ctx: context.EngineContext, source: SourceVideo) -> Callable[[str, Path], None] | None:
+    """How to copy it from the Google Drive of whoever picked it, if it is not in our storage yet."""
+    if source.drive_file_id is None or storage.size(source.object_key) == source.bytes:
+        return None
+
+    def copy(key: str, path: Path) -> None:
+        job_id = source.id.hex
+        with context.use(ctx):
+            ctx.jobs.update(job_id, status="downloading")
+            progress.start(job_id, progress.SOURCE_STAGES)
+            tell = progress.Stepper(job_id)
+            tell("download", detail="Copying from Google Drive")
+            try:
+                drive.copy(source.org_id, source.created_by, source.drive_file_id, source.bytes, path,
+                           lambda done: tell("download", pct=100 * done / source.bytes))
+            except NeedsReconnect:
+                why = "Google Drive has to be connected again by the person who picked this video. After that, try again."
+                progress.fail_active(job_id, why)
+                raise Refused("drive_sign_in", why) from None
+            except DriveRefused as e:
+                progress.fail_active(job_id, str(e))
+                raise Refused("drive_refused", str(e)) from None
+            storage.put(key, path, "video/mp4")
+    return copy
+
+
 def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
     source, _, brand = _load(lease, SourceVideo, source_id)
     next_steps: list[tuple[str, str]] = []
     ctx = _context(lease, source, brand, folder, next_steps)
-    raw = files.source(source.object_key, source.bytes, folder)
+    raw = files.source(source.object_key, source.bytes, folder, _bring(ctx, source))
     limit = get_settings().hosted_max_video_hours
     try:
         files.check_video(raw)

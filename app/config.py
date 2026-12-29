@@ -47,8 +47,9 @@ class Settings(BaseSettings):
     # Master keys for stored credentials, newest first: id:base64 of 32 bytes, separated by commas
     credential_keys: str = ""
     # ClipForge's own registration at each company, for connecting the clients' accounts. Empty: that platform is off
-    google_client_id: str = ""        # of type "Web application", with <PUBLIC_URL>/connect as redirect address
+    google_client_id: str = ""        # of type "Web application", with <PUBLIC_URL>/connect and /drive as redirect addresses
     google_client_secret: str = ""
+    google_picker_key: str = ""       # an API key for the Google Picker, for videos from Google Drive. Browsers see it
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_login_config_id: str = ""    # Facebook Login for Business: the configuration with the permissions

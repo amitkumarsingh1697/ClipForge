@@ -7,8 +7,10 @@ Anyone can sign in with any name. "acme" then has the channel "acme TV", the Pag
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import itertools
+import json
 import re
 import threading
 import time
@@ -18,7 +20,7 @@ from urllib.parse import urlencode
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 
@@ -39,6 +41,9 @@ class World:
         self.lose_answer: set[str] = set()           # steps that work, but whose answer never arrives
         self.refuse: dict[str, tuple[int, dict]] = {}  # steps that answer this instead
         self.numbers: dict[str, dict] = {}           # post id: views and so on
+        self.drive: dict[str, dict] = {}             # file id: {login, name, mimeType, data, canDownload}
+        self.picked: set[tuple[str, str]] = set()    # (login, file id): all that the permission drive.file opens
+        self.cut: list[int] = []                     # the next downloads break off after so many bytes
 
     def new(self, kind: str) -> str:
         return f"{kind}{next(self.n)}"
@@ -115,15 +120,17 @@ async def google(request: Request, path: str) -> Response:
         form = dict(await request.form())
         if form["grant_type"] == "refresh_token":
             login = (w.live.get(form["refresh_token"]) or (None, None))[1]
-            more = {}
+            more, asked = {}, ""
         else:
+            asked = w.codes.get(form["code"], {}).get("scope", "")
             login = _use_code(form, "google")
             more = {"refresh_token": w.token("refresh", "google", login)} if login else {}
         if not login or login in w.revoked:
             return JSONResponse({"error": "invalid_grant"}, 400)
-        every = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
         return JSONResponse({"access_token": w.token("access", "google", login), "expires_in": 3599, "token_type": "Bearer",
-                             "scope": w.scopes.get(login, every), **more})
+                             "scope": w.scopes.get(login, asked), **more})
+    if path.startswith("drive/v3/"):
+        return _drive(request, path.removeprefix("drive/v3/"))
 
     upload = path == "upload/youtube/v3/videos"
     if upload and (sid := request.query_params.get("upload_id")):
@@ -181,6 +188,101 @@ def _publish(platform: str, login: str, account: str, title: str, visibility: st
             "visibility": visibility, "bytes": len(data), "at": time.time(), **more}
     w.posts.append(post)
     return post
+
+
+# ---------------------------------------------------------------- Google Drive
+def _drive(request: Request, path: str) -> Response:
+    login = _login(request, "google")
+    if not login:
+        return _google_error(401, "authError")
+    if path == "about":
+        return JSONResponse({"user": {"emailAddress": f"{login}@gmail.com"}})
+    file_id = path.removeprefix("files/")
+    f = w.drive.get(file_id)
+    if f is None or (login, file_id) not in w.picked:
+        return _google_error(404, "notFound")
+    if r := _refused("drive.file"):
+        return r
+    if request.query_params.get("alt") != "media":
+        return JSONResponse({"id": file_id, "name": f["name"], "mimeType": f["mimeType"], "size": str(len(f["data"])),
+                             "md5Checksum": hashlib.md5(f["data"], usedforsecurity=False).hexdigest(),
+                             "capabilities": {"canDownload": f["canDownload"]}})
+    if not f["canDownload"]:
+        return _google_error(403, "cannotDownloadFile")
+    start = int(re.fullmatch(r"bytes=(\d+)-", request.headers["range"])[1])
+    w.calls["drive.bytes"] += 1
+    data = f["data"][start:]
+    headers = {"Content-Range": f"bytes {start}-{len(f['data']) - 1}/{len(f['data'])}"}
+    if not w.cut:
+        return Response(data, 206, headers)
+    part = data[:w.cut.pop(0)]
+
+    async def breaks_off():
+        yield part
+        raise ConnectionError("on purpose")
+    return StreamingResponse(breaks_off(), 206, {**headers, "Content-Length": str(len(data))})
+
+
+def add_to_drive(login: str, name: str, data: bytes, kind: str = "video/mp4", can_download: bool = True) -> str:
+    file_id = w.new(f"file-{login}-")
+    w.drive[file_id] = {"login": login, "name": name, "mimeType": kind, "data": data, "canDownload": can_download}
+    return file_id
+
+
+# As much of the script as web/src/drive uses. The window itself is a page of docs.google.com in a frame, as in reality.
+PICKER_SCRIPT = """
+window.gapi = { load: (name, then) => setTimeout(typeof then === 'function' ? then : then.callback, 10) }
+class View { constructor(id) { this.id = id } setIncludeFolders() { return this } setSelectFolderEnabled() { return this }
+  setMode() { return this } setEnableDrives() { return this } setMimeTypes(m) { this.kinds = m; return this } }
+class PickerBuilder {
+  addView(v) { this.kinds ??= v.kinds; return this } enableFeature() { return this } setOrigin() { return this }
+  setTitle(t) { return this } setSize() { return this } setOAuthToken(t) { this.token = t; return this }
+  setDeveloperKey(k) { this.key = k; return this } setAppId(a) { this.app = a; return this }
+  setCallback(f) { this.then = f; return this }
+  build() {
+    const frame = document.createElement('iframe'), origin = new URL(PLACE).origin
+    frame.title = 'Google Drive stand-in'
+    frame.style.cssText = 'position:fixed;inset:10%;width:80%;height:80%;background:#fff;border:1px solid #888;z-index:9'
+    frame.src = PLACE + 'docs.google.com/picker?' + new URLSearchParams({ token: this.token, key: this.key, app: this.app, kinds: this.kinds })
+    addEventListener('message', (e) => {
+      if (e.origin !== origin || e.source !== frame.contentWindow) return
+      frame.remove()
+      this.then(e.data)
+    })
+    return { setVisible: () => document.body.append(frame), dispose: () => frame.remove() }
+  }
+}
+window.google = { picker: { PickerBuilder, DocsView: View, ViewId: { DOCS_VIDEOS: 'v' }, DocsViewMode: { LIST: 'list' },
+  Feature: { MULTISELECT_ENABLED: 1, SUPPORT_DRIVES: 2 }, Action: { PICKED: 'picked', CANCEL: 'cancel' } } }
+"""
+
+
+def picker_script(request: Request) -> Response:
+    return Response(PICKER_SCRIPT.replace("PLACE", json.dumps(str(request.base_url))), media_type="text/javascript")
+
+
+async def picker(request: Request, path: str) -> Response:
+    q = {**request.query_params}
+    login = (w.live.get(q["token"]) or (0, None))[1]
+    if path == "picked":
+        ids = [i for i in q["ids"].split(",") if i in w.drive]
+        if q["app"] == SETTINGS["GOOGLE_CLIENT_ID"].split("-")[0]:  # without the app's id nothing is opened to it
+            w.picked |= {(login, i) for i in ids}
+        return JSONResponse([{"id": i, "name": w.drive[i]["name"]} for i in ids])
+    if not login or q["key"] != SETTINGS["GOOGLE_PICKER_KEY"]:
+        return HTMLResponse("The API developer key is invalid.")
+    kinds = q["kinds"].split(",")
+    rows = "".join(f'<p><label><input type="checkbox" value="{i}"> {html.escape(f["name"])}</label></p>'
+                   for i, f in w.drive.items() if f["login"] in (login, "everyone") and f["mimeType"] in kinds)
+    args = json.dumps({"token": q["token"], "app": q["app"]}).replace("<", "\\u003c")
+    return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><title>Google Drive (stand-in)</title><h1>Drive of {html.escape(login)}</h1>
+        {rows or "<p>No videos</p>"}<button id="ok">Select</button> <button id="no">Cancel</button><script>
+        ok.onclick = async () => {{
+          const ids = [...document.querySelectorAll(':checked')].map((x) => x.value).join()
+          const docs = await (await fetch('/docs.google.com/picked?' + new URLSearchParams({{ ids, ...{args} }}))).json()
+          parent.postMessage({{ action: 'picked', docs }}, '*')
+        }}
+        no.onclick = () => parent.postMessage({{ action: 'cancel' }}, '*')</script></html>""")
 
 
 # ---------------------------------------------------------------- Meta
@@ -341,6 +443,7 @@ async def tiktok(request: Request, path: str) -> Response:
 
 # ---------------------------------------------------------------- one server for all
 HOSTS = {"accounts.google.com": google, "oauth2.googleapis.com": google, "www.googleapis.com": google,
+         "docs.google.com": picker,
          "www.facebook.com": meta, "graph.facebook.com": meta, "rupload.facebook.com": rupload,
          "www.tiktok.com": tiktok, "open.tiktokapis.com": tiktok, "open-upload.tiktokapis.com": tiktok}
 
@@ -348,6 +451,9 @@ HOSTS = {"accounts.google.com": google, "oauth2.googleapis.com": google, "www.go
 async def every(request: Request) -> Response:
     host, _, path = request.path_params["rest"].partition("/")
     if host == "control":  # for the browser tests
+        if path == "drive":  # a file in this person's Drive
+            q = request.query_params
+            return JSONResponse(add_to_drive(q["login"], q["name"], await request.body()))
         if path == "posts":
             return JSONResponse(w.posts)
         if path == "lose":  # the next answer of this step
@@ -355,6 +461,8 @@ async def every(request: Request) -> Response:
             return Response(status_code=204)
         {"revoke": w.revoked.add}[path](request.query_params["login"])
         return Response(status_code=204)
+    if host == "apis.google.com":
+        return picker_script(request)
     if host in w.down or host not in HOSTS:
         return Response("down", 503)
     with w.lock:
@@ -373,5 +481,5 @@ def serve(port: int) -> uvicorn.Server:
     return server
 
 
-SETTINGS = {"GOOGLE_CLIENT_ID": "g-id", "GOOGLE_CLIENT_SECRET": "g-secret", "META_APP_ID": "m-id", "META_APP_SECRET": "m-secret",
+SETTINGS = {"GOOGLE_CLIENT_ID": "123456-id", "GOOGLE_PICKER_KEY": "g-key", "GOOGLE_CLIENT_SECRET": "g-secret", "META_APP_ID": "m-id", "META_APP_SECRET": "m-secret",
             "TIKTOK_CLIENT_KEY": "t-key", "TIKTOK_CLIENT_SECRET": "t-secret"}

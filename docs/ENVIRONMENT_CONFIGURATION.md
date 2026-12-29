@@ -86,7 +86,8 @@ How to get these values is in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md). The 
 
 | Setting | Meaning |
 |---|---|
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | YouTube |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | YouTube and Google Drive. For Drive the workers need them too |
+| `GOOGLE_PICKER_KEY` | Google Drive. An API key that browsers see |
 | `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` | Instagram and Facebook. The last one only with a configuration of Facebook Login for Business |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | TikTok |
 | `PLATFORMS_TEST_URL` | Stand-ins for all platforms, for development. Only an address on the same computer is accepted |

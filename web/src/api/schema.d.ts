@@ -908,6 +908,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/drive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Drive */
+        get: operations["get_drive_api_v1_orgs__org_id__drive_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect Drive
+         * @description Forget your Google account here. Files that wait to be copied can then not be copied.
+         */
+        delete: operations["disconnect_drive_api_v1_orgs__org_id__drive_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/drive/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Drive Sign In */
+        post: operations["finish_drive_sign_in_api_v1_orgs__org_id__drive_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/invitations": {
         parameters: {
             query?: never;
@@ -1225,6 +1263,47 @@ export interface paths {
         head?: never;
         /** Change Project */
         patch: operations["change_project_api_v1_orgs__org_id__projects__project_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/projects/{project_id}/drive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Drive Window
+         * @description `drive_sign_in` when Google wants you to sign in again.
+         */
+        get: operations["get_drive_window_api_v1_orgs__org_id__projects__project_id__drive_get"];
+        put?: never;
+        /**
+         * Open Drive
+         * @description Send the browser to `url`: Google's sign-in, or our page /drive when you are signed in there already.
+         */
+        post: operations["open_drive_api_v1_orgs__org_id__projects__project_id__drive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/projects/{project_id}/drive/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Drive Files */
+        post: operations["add_drive_files_api_v1_orgs__org_id__projects__project_id__drive_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/roles": {
@@ -2125,6 +2204,81 @@ export interface components {
             on_behalf_of: string | null;
             /** Reason */
             reason: string | null;
+        };
+        /** DriveAdded */
+        DriveAdded: {
+            /** Refused */
+            refused: components["schemas"]["DriveRefused"][];
+            /** Source Ids */
+            source_ids: string[];
+        };
+        /** DriveAddress */
+        DriveAddress: {
+            /** Url */
+            url: string;
+        };
+        /** DriveFiles */
+        DriveFiles: {
+            /** File Ids */
+            file_ids: string[];
+        };
+        /** DriveRefused */
+        DriveRefused: {
+            /** Name */
+            name: string;
+            /** Why */
+            why: string;
+        };
+        /** DriveReturn */
+        DriveReturn: {
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
+        };
+        /** DriveStart */
+        DriveStart: {
+            /**
+             * Switch
+             * @default false
+             */
+            switch: boolean;
+        };
+        /** DriveStatus */
+        DriveStatus: {
+            /** Configured */
+            configured: boolean;
+            /** Email */
+            email: string | null;
+            /** Test Mode */
+            test_mode: boolean;
+        };
+        /**
+         * DriveWindow
+         * @description For Google's own window, in which people pick files.
+         */
+        DriveWindow: {
+            /** App Id */
+            app_id: string;
+            /** Back */
+            back: string;
+            /** Email */
+            email: string;
+            /** Key */
+            key: string;
+            /** Kinds */
+            kinds: string[];
+            /** Project */
+            project: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Script */
+            script: string;
+            /** Token */
+            token: string;
         };
         /** EditSource */
         EditSource: {
@@ -6141,6 +6295,101 @@ export interface operations {
             };
         };
     };
+    get_drive_api_v1_orgs__org_id__drive_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_drive_api_v1_orgs__org_id__drive_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_drive_sign_in_api_v1_orgs__org_id__drive_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveReturn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveWindow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_invitations_api_v1_orgs__org_id__invitations_get: {
         parameters: {
             query?: never;
@@ -6900,6 +7149,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_drive_window_api_v1_orgs__org_id__projects__project_id__drive_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveWindow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_drive_api_v1_orgs__org_id__projects__project_id__drive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveAddress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_drive_files_api_v1_orgs__org_id__projects__project_id__drive_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveFiles"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveAdded"];
                 };
             };
             /** @description Validation Error */

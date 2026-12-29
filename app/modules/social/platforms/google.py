@@ -24,7 +24,7 @@ def sign_in_url(state: str, challenge: str, redirect: str) -> str:
         "code_challenge": challenge, "code_challenge_method": "S256"})
 
 
-def _token(**form: str) -> dict:
+def token(**form: str) -> dict:
     s = get_settings()
     status, d = ask("POST", "https://oauth2.googleapis.com/token", "Google", data={
         "client_id": s.google_client_id, "client_secret": s.google_client_secret, **form})
@@ -37,7 +37,7 @@ def _token(**form: str) -> dict:
 
 
 def finish(code: str, verifier: str, redirect: str) -> list[Found]:
-    d = _token(grant_type="authorization_code", code=code, code_verifier=verifier, redirect_uri=redirect)
+    d = token(grant_type="authorization_code", code=code, code_verifier=verifier, redirect_uri=redirect)
     if not {UPLOAD, READ} <= set(d.get("scope", "").split()) or not d.get("refresh_token"):
         raise Refused("Google was not given all permissions. Try again, and tick every box that Google shows.")
     tokens = Tokens(d["access_token"], d["refresh_token"], until(d.get("expires_in")))
@@ -67,7 +67,7 @@ def check_answer(status: int, d: dict) -> None:
 
 
 def refresh(tokens: Tokens) -> tuple[Tokens, str | None]:
-    d = _token(grant_type="refresh_token", refresh_token=tokens.refresh)
+    d = token(grant_type="refresh_token", refresh_token=tokens.refresh)
     return (Tokens(d["access_token"], d.get("refresh_token") or tokens.refresh, until(d.get("expires_in"))),
             until(d.get("refresh_token_expires_in")))
 

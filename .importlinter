@@ -30,6 +30,7 @@ source_modules =
     app.modules.social
     app.modules.posts
     app.modules.credentials
+    app.modules.drive
     app.modules.ai_gateway
     app.modules.uploads
     app.modules.production
