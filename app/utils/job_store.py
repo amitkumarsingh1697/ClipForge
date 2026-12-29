@@ -89,7 +89,14 @@ class JobStore:
 
     def children(self, job_id: str) -> list[dict[str, Any]]:
         with self._conn() as c:
-            rows = c.execute("SELECT * FROM jobs WHERE parent_id=? ORDER BY start_s", (job_id,)).fetchall()
+            rows = c.execute("SELECT * FROM jobs WHERE parent_id=? AND kind<>'moment' ORDER BY start_s", (job_id,)).fetchall()
+        return [self._row(r) for r in rows]
+
+    def moments(self, job_id: str | None = None) -> list[dict[str, Any]]:
+        """Moments saved from a live stream (kind 'moment', status waiting | made | dropped), of one stream or of all."""
+        with self._conn() as c:
+            rows = c.execute("SELECT * FROM jobs WHERE kind='moment' AND parent_id=coalesce(?, parent_id) ORDER BY created_at",
+                             (job_id,)).fetchall()
         return [self._row(r) for r in rows]
 
     def list_sources(self, limit: int = 50) -> list[dict[str, Any]]:
@@ -104,7 +111,8 @@ class JobStore:
         return [self._row(r) for r in rows]
 
     def mark_interrupted(self) -> int:
-        """After a restart in thread mode, in-flight work is gone: mark it failed so it can be retried."""
+        """After a restart in thread mode, in-flight work is gone: mark it failed so it can be retried.
+        (app.live.resume() goes on with live streams before this.)"""
         with self._conn() as c:
             cur = c.execute("UPDATE jobs SET status='failed', error='interrupted by restart', updated_at=? "
                             "WHERE status IN ('downloading','recording','analyzing','rendering','publishing','queued')",

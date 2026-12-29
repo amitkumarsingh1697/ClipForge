@@ -222,6 +222,23 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
   .side-foot { display: none; }
   .edit-grid { grid-template-columns: 1fr; } .edit-grid img { max-width: 200px; }
 }
+/* live studio */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.tile span { font-size: 12px; color: var(--muted); display: block; } .tile b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.tile .bar { height: 5px; border-radius: 9px; background: var(--chip); margin-top: 6px; overflow: hidden; } .tile .bar i { display: block; height: 100%; background: var(--ok); }
+.tile.low b { color: var(--warn); } .tile.low .bar i { background: var(--warn); }
+#wave { width: 100%; height: 110px; display: block; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.log { max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.log li { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .log li:first-child { border-top: 0; }
+.log time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; min-width: 52px; }
+.log .lost, .log .problem { color: var(--warn); } .log .moment { font-weight: 600; }
+.moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.moment-c { border: 1px solid var(--line); border-radius: 14px; background: var(--panel2); padding: 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.moment-c video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 10px; }
+.moment-c .ends { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 6px; align-items: end; }
+.status.recording, .status.waiting { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 @media (max-width: 520px) { .card { padding: 16px; } .hero { padding: 18px; } .pills { display: none; } }
 </style>
 </head>
@@ -243,6 +260,7 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
   <nav class="side" id="nav">
     <button data-go="create" class="active"><span class="ico">✦</span>Create</button>
     <button data-go="clips"><span class="ico">▶</span>Clips <span class="count hidden" id="reviewCount"></span></button>
+    <button data-go="live"><span class="ico">◉</span>Live <span class="count hidden" id="liveCount"></span></button>
     <button data-go="earn"><span class="ico">$</span>Earn</button>
     <button data-go="publish"><span class="ico">↗</span>Publishing</button>
     <button data-go="ai"><span class="ico">✺</span>AI &amp; brand</button>
@@ -274,7 +292,12 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
           <div class="inline"><input type="url" id="url" placeholder="https://..."><button class="btn" id="checkBtn" type="button">🛡 Check copyright</button></div></div>
         <div id="src-upload" class="hidden"><label class="field">Video file (.mp4 .mov .mkv .webm)</label><input type="file" id="file" accept="video/*"></div>
         <div id="src-live" class="hidden"><label class="field">Live channel or stream URL. ClipForge watches the live chat (and the sound) for spikes and saves only those moments; just the last 5 minutes are kept on disk. An ended stream is clipped from its Most replayed parts</label>
-          <div class="inline"><input type="url" id="live" placeholder="https://www.twitch.tv/channel"><button class="btn" id="checkLiveBtn" type="button">🛡 Check copyright</button></div></div>
+          <div class="inline"><input type="url" id="live" placeholder="https://www.twitch.tv/channel"><button class="btn" id="checkLiveBtn" type="button">🛡 Check copyright</button></div>
+          <div class="toggles mt">
+            <label class="tg"><input type="checkbox" id="pickFirst"><div><b>Let me choose the moments</b><span>They wait on the Live page, where you set start and end. Off: they become clips at once</span></div></label>
+            <label class="tg"><input type="checkbox" id="liveText"><div><b>Write down what is said</b><span>Uses more of this computer while the stream runs</span></div></label>
+          </div>
+          <div class="mt hidden" id="listenBox"><label class="field" for="listenFor">Words that mark a moment (optional)</label><input type="text" id="listenFor" placeholder="goal, world record, giveaway"></div></div>
         <div id="riskBox" class="mt hidden"></div>
       </div>
 
@@ -329,6 +352,29 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
           <button class="primary" id="go">✦ Make clips</button>
           <span class="msg" id="formMsg"></span>
         </div>
+      </div>
+    </section>
+
+    <!-- ================= LIVE ================= -->
+    <section class="view hidden" id="view-live">
+      <div class="card">
+        <div class="card-h"><h2>Live Studio</h2><span class="sub">What ClipForge sees in a stream, and the moments it saved</span>
+          <div class="right"><select id="liveJob" aria-label="Stream" style="width:auto;max-width:260px"></select></div></div>
+        <div class="empty" id="liveEmpty">No stream yet. <a href="#" id="liveStart">Follow a live stream</a></div>
+        <div id="liveBox" class="hidden">
+          <div class="job-head" id="liveHead"></div>
+          <div class="tiles mt" id="liveTiles"></div>
+          <h3>Sound of the last ten minutes</h3>
+          <canvas id="wave" role="img" aria-label="Loudness of the stream, with the saved moments"></canvas>
+          <div class="two mt">
+            <div><h3 style="margin-top:0">Timeline</h3><ul class="log" id="liveEvents" tabindex="0" aria-label="Timeline"></ul></div>
+            <div><h3 style="margin-top:0">What is said</h3><ul class="log" id="liveLines" tabindex="0" aria-label="Transcript"></ul></div>
+          </div>
+        </div>
+      </div>
+      <div class="card hidden" id="momentsCard">
+        <div class="card-h"><h2>Moments</h2><span class="sub" id="momentsSub"></span></div>
+        <div class="moments" id="moments"></div>
       </div>
     </section>
 
@@ -580,6 +626,7 @@ function go(view) {
   document.querySelectorAll("section.view").forEach((s) => s.classList.toggle("hidden", s.id !== "view-" + view));
   try { localStorage.setItem("clipView", view); } catch (e) {}
   if (view === "earn") loadCampaigns();
+  if (view === "live") loadLive();
   if (view === "publish") initPublishing();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -641,6 +688,8 @@ $("go").onclick = async () => {
   const formats = chosenFormats(), msg = $("formMsg");
   if (!formats.length) return setMsg(msg, "Pick a shape.", "err");
   const style = $("capStyle").value;
+  const live = source === "live" ? { pick_first: $("pickFirst").checked, live_transcript: $("liveText").checked,
+    listen_for: ($("liveText").checked && $("listenFor").value.trim()) || null } : {};
   const common = { formats, clips: +$("clips").value, clip_seconds: +$("len").value, captions: style !== "none",
     caption_style: style, hook: $("hook").checked, progress_bar: $("pbar").checked, jump_cuts: $("cuts").checked,
     zoom: $("zoom").checked, cover_intro: $("intro").checked, campaign: $("campaign").value || null,
@@ -660,14 +709,142 @@ $("go").onclick = async () => {
     } else {
       const url = (source === "live" ? $("live") : $("url")).value.trim();
       if (!url) throw new Error("Paste a link first.");
-      res = await api(source === "live" ? "/ingest/live" : "/ingest/url", { method: "POST", json: { url, ...common } });
+      res = await api(source === "live" ? "/ingest/live" : "/ingest/url", { method: "POST", json: { url, ...common, ...live } });
     }
-    setMsg(msg, `Started. Your clips will appear under Clips (job ${res.job_id}).`, "good");
+    const to = source === "live" ? "live" : "clips";
+    if (to === "live") liveId = res.job_id;
+    setMsg(msg, `Started. ${to === "live" ? "Follow it on the Live page" : "Your clips will appear under Clips"} (job ${res.job_id}).`, "good");
     $("url").value = ""; $("live").value = ""; $("file").value = ""; $("title").value = "";
-    refresh(); setTimeout(() => go("clips"), 900);
+    refresh(); setTimeout(() => go(to), 900);
   } catch (e) { setMsg(msg, e.message, "err"); }
   $("go").disabled = false;
 };
+
+/* ---------- live studio ---------- */
+let liveId = null, liveTimer = null, liveLoading = false;
+const clockTime = (s) => { const n = Math.max(0, Math.round(s)), h = Math.floor(n / 3600); return (h ? h + ":" : "") + String(Math.floor(n / 60) % 60).padStart(h ? 2 : 1, "0") + ":" + String(n % 60).padStart(2, "0"); };
+const LIVE_STATE = { watching: "watching", reconnecting: "connecting again", ended: "ended", failed: "stopped by a problem" };
+$("liveText").onchange = () => $("listenBox").classList.toggle("hidden", !$("liveText").checked);
+$("liveStart").onclick = (e) => { e.preventDefault(); go("create"); document.querySelector('#srcTabs [data-src="live"]').click(); $("live").focus(); };
+$("liveJob").onchange = () => { liveId = $("liveJob").value; $("moments").innerHTML = ""; loadLive(); };
+const liveOpen = () => !$("view-live").classList.contains("hidden");
+function liveJobs() {
+  const all = jobsCache.filter((j) => j.source_type === "live"), sel = $("liveJob");
+  const n = all.reduce((a, j) => a + (j.moments_waiting || 0), 0);
+  $("liveCount").textContent = n; $("liveCount").classList.toggle("hidden", !n);
+  if (all.length && !all.some((j) => j.id === liveId)) liveId = (all.find((j) => j.status === "recording") || all[0]).id;
+  const html = all.map((j) => `<option value="${j.id}">${j.status === "recording" ? "● " : ""}${esc(j.title || j.source)}</option>`).join("");
+  if (sel.dataset.k !== html) { sel.innerHTML = html; sel.dataset.k = html; }
+  sel.value = liveId || ""; sel.classList.toggle("hidden", all.length < 2);
+  $("liveEmpty").classList.toggle("hidden", !!all.length); $("liveBox").classList.toggle("hidden", !all.length);
+  $("momentsCard").classList.toggle("hidden", !all.length);
+}
+async function loadLive() {
+  clearTimeout(liveTimer);
+  if (!liveOpen() || liveLoading) return;
+  liveLoading = true;
+  let wait = 10000;
+  try {
+    jobsCache.length || (jobsCache = await api("/api/jobs"));
+    liveJobs();
+    if (liveId && !$("liveBox").classList.contains("hidden")) {
+      const id = liveId, d = await api("/api/live/" + id);
+      if (id === liveId) { renderLive(d); wait = ["recording", "queued"].includes(d.status) ? 2000 : 6000; }
+      else wait = 0;
+    }
+  } catch (e) { /* the next try is in a few seconds */ }
+  liveLoading = false;
+  liveTimer = setTimeout(loadLive, document.hidden ? 15000 : wait);
+}
+const put = (el, html) => { if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; } };
+function tile(label, value, low, share) {
+  return `<div class="tile ${low ? "low" : ""}"><span>${esc(label)}</span><b>${esc(value)}</b>${share === undefined ? "" : `<div class="bar"><i style="width:${Math.round(Math.min(1, share) * 100)}%"></i></div>`}</div>`;
+}
+function renderLive(d) {
+  const v = d.live, on = d.status === "recording", b = (v || {}).buffer || {}, late = v ? d.now - v.seen_at : 0;
+  const state = d.stopping && on ? "stopping" : on && v ? LIVE_STATE[v.state] : LABEL[d.status] || d.status;
+  put($("liveHead"), `<span class="job-title">${esc(d.title || d.source)}</span><span class="status ${esc(d.status)}">${esc(state)}</span>
+    ${on && !d.stopping ? `<button class="btn ok" data-live="mark" title="Saves what just happened">✂ Clip this now</button><button class="btn bad" data-act="stop" data-id="${d.id}">■ Stop watching</button>` : ""}
+    ${d.status === "failed" ? `<button class="btn" data-act="retry" data-id="${d.id}">Go on watching</button>` : ""}
+    ${d.status === "queued" ? '<span class="meta">Waits for a free place</span>' : ""}<span class="msg" id="liveMsg" role="status"></span>
+    ${d.error && d.status === "failed" ? `<div class="err-text" style="flex-basis:100%">${esc(d.error.split("\n")[0])}</div>` : ""}`);
+  if (!v) { put($("liveTiles"), tile("Stream", d.status === "failed" ? "Not reached" : "Connecting…")); put($("liveEvents"), "<li>Nothing yet.</li>"); put($("liveLines"), "<li>Nothing yet.</li>"); drawWave(null); }
+  else {
+    const c = v.chat, gone = v.state === "reconnecting", slow = on && (gone || b.last_piece_s + late > 40);
+    put($("liveTiles"), tile("Watched", clockTime(v.watched_s))
+      + (on ? tile("Connection", gone ? "Trying again" : slow ? `Nothing for ${Math.round(b.last_piece_s + late)} s` : "Good", slow)
+        + tile(`Buffer, ${(b.bytes / 1e6).toFixed(0)} MB on disk`, `${clockTime(b.held_s)} of ${clockTime(b.keep_s)}`, slow, b.held_s / b.keep_s)
+        + tile(c ? c.name : "Chat", !c ? "Not at this site" : c.error ? "Not readable" : c.messages ? `${c.per_min}/min, normal ${c.normal_per_min}` : "Quiet", c && c.error) : "")
+      + tile("Missed", v.missed_s ? `${clockTime(v.missed_s)} in ${v.gaps.length} gap${v.gaps.length > 1 ? "s" : ""}` : "Nothing", v.missed_s > 0)
+      + tile("Free on disk", `${(v.disk_free / 1e9).toFixed(0)} GB`, v.disk_free < 5e9));
+    put($("liveEvents"), v.events.slice().reverse().sort((a, b2) => b2.at - a.at).map((e) => `<li class="${esc(e.kind)}"><time>${clockTime(e.at)}</time><span>${esc(e.kind === "moment" ? "Moment: " + e.text : e.text)}</span></li>`).join("") || "<li>Nothing yet.</li>");
+    const t = v.transcript, off = !(d.options || {}).live_transcript;
+    put($("liveLines"), (t && t.error ? `<li class="problem">Speech recognition: ${esc(t.error)}</li>` : "") + (t && t.left_out ? `<li class="problem">${t.left_out} pieces were left out, because this computer is busy.</li>` : "")
+      + (v.lines.slice().reverse().map((e) => `<li><time>${clockTime(e.at)}</time><span>${esc(e.text)}</span></li>`).join("")
+      || `<li>${off ? "Off for this stream. Switch on “Write down what is said” when you start one." : "Nothing yet."}</li>`));
+    drawWave(v);
+  }
+  renderMoments(d);
+}
+function drawWave(v) {
+  const c = $("wave"), w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!w) return;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext("2d"), css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+  g.scale(dpr, dpr);
+  if (!v || !v.levels.length) { g.fillStyle = col("--muted"); g.font = "13px sans-serif"; g.fillText(v ? "No sound measured since the last connection." : "Appears with the first pieces of the stream.", 14, h / 2); return; }
+  const last = v.levels[v.levels.length - 1][0], from = last - 600, x = (t) => (t - from) / 600 * w;
+  const top = Math.max(0.02, ...v.levels.map((l) => l[1]));
+  g.fillStyle = col("--warn"); g.globalAlpha = 0.18;
+  v.gaps.forEach((p) => g.fillRect(x(p.at), 0, Math.max(2, p.s / 600 * w), h));
+  g.globalAlpha = 1; g.fillStyle = col("--accent");
+  const bar = Math.max(1, w / 600 - 0.4);
+  v.levels.forEach(([t, l]) => { const y = Math.max(1, l / top * (h - 26)); g.fillRect(x(t), (h + 14 - y) / 2, bar, y); });
+  v.events.filter((e) => ["moment", "mark"].includes(e.kind) && e.at >= from).forEach((e) => {
+    g.fillStyle = col("--ok"); g.fillRect(x(e.at), 0, 2, h); g.beginPath(); g.arc(x(e.at) + 1, 6, 5, 0, 7); g.fill();
+  });
+}
+function renderMoments(d) {
+  const root = $("moments"), shown = d.moments.filter((m) => m.status !== "dropped").reverse();
+  const n = shown.filter((m) => m.status === "waiting").length;
+  $("momentsSub").textContent = n ? `${n} wait${n === 1 ? "s" : ""} for you. Watch, set start and end, then make the clip.` : shown.length ? "Nothing waits for you." : "None yet. They appear here as soon as something happens.";
+  const ids = new Set(shown.map((m) => "moment-" + m.id));
+  [...root.children].forEach((el) => { if (!ids.has(el.id)) el.remove(); });
+  shown.forEach((m, i) => {
+    let el = document.getElementById("moment-" + m.id);
+    if (!el) {  // made once, so that a playing video and typed numbers stay
+      el = document.createElement("div"); el.className = "moment-c"; el.id = "moment-" + m.id;
+      const name = `${m.title} at ${clockTime(m.at_s)}`;
+      el.innerHTML = `${m.has_video ? `<video src="/media/moment/${m.id}.mp4${tq()}#t=${m.start_s}" controls preload="metadata" playsinline aria-label="${esc(name)}"></video>` : ""}
+        <div class="job-head"><b>${esc(name)}</b><span class="mstatus"></span></div>
+        <div class="meta">${esc(m.reason)}</div>${m.said ? `<div class="meta">“${esc(m.said.slice(0, 220))}”</div>` : ""}
+        ${m.has_video ? `<div class="ends"><div><label class="field" for="a-${m.id}">Start (s)</label><input type="number" min="0" step="0.1" id="a-${m.id}" value="${m.start_s}"></div><button class="btn" data-live="from" data-id="${m.id}" title="Start where the video is now">Here</button>
+          <div><label class="field" for="b-${m.id}">End (s)</label><input type="number" min="0" step="0.1" max="${m.length_s}" id="b-${m.id}" value="${m.end_s}"></div><button class="btn" data-live="to" data-id="${m.id}" title="End where the video is now">Here</button></div>
+        <div class="btns" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn solid" data-live="clip" data-id="${m.id}">Make the clip</button><button class="btn bad mdrop" data-live="drop" data-id="${m.id}">Drop</button></div>
+        <span class="msg" id="mm-${m.id}" role="status"></span>` : '<div class="meta">Its video was deleted to save space.</div>'}<div class="mclips meta"></div>`;
+    }
+    if (root.children[i] !== el) root.insertBefore(el, root.children[i] || null);
+    put(el.querySelector(".mstatus"), m.status === "waiting" ? '<span class="status waiting">your choice</span>' : "");
+    el.querySelector(".mdrop")?.classList.toggle("hidden", m.status !== "waiting");
+    put(el.querySelector(".mclips"), m.clips.map((c) => `<div>${esc(clockTime(c.start_s))} to ${esc(clockTime(c.end_s))}, ${esc(c.format)}: ${esc(LABEL[c.status] || c.status)}</div>`).join("") + (m.clips.length ? '<a href="#" data-go="clips">See your clips</a>' : ""));
+  });
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-live]");
+  if (!b) return;
+  const { live: what, id } = b.dataset, video = document.querySelector(`#moment-${id} video`);
+  if (what === "from" || what === "to") { $((what === "from" ? "a-" : "b-") + id).value = video.currentTime.toFixed(1); return; }
+  const msg = what === "mark" ? $("liveMsg") : $("mm-" + id);
+  b.disabled = true;
+  try {
+    if (what === "mark") { await api(`/api/live/${liveId}/mark`, { method: "POST" }); setMsg($("liveMsg") || msg, "Marked. It appears below in a few seconds.", "good"); }
+    if (what === "clip") { await api(`/api/live/moments/${id}/clip`, { method: "POST", json: { start_s: +$("a-" + id).value, end_s: +$("b-" + id).value } }); setMsg(msg, "The clip is being made.", "good"); }
+    if (what === "drop") await api(`/api/live/moments/${id}/drop`, { method: "POST" });
+  } catch (err) { setMsg(msg, err.message, "err"); }
+  b.disabled = false;
+  if (what !== "mark") refresh();
+  loadLive();
+});
 
 /* ---------- clips ---------- */
 const LABEL = { awaiting_approval: "ready for review", downloading: "downloading", analyzing: "finding highlights",
@@ -868,7 +1045,7 @@ document.addEventListener("click", async (e) => {
 });
 
 async function refresh() {
-  try { jobsCache = await api("/api/jobs"); renderJobs(jobsCache); heroStats(jobsCache); visibilityBanner(jobsCache); } catch (e) {}
+  try { jobsCache = await api("/api/jobs"); renderJobs(jobsCache); heroStats(jobsCache); liveJobs(); visibilityBanner(jobsCache); } catch (e) {}
 }
 const findClip = (id) => jobsCache.flatMap((j) => j.clips).find((c) => c.id === id);
 

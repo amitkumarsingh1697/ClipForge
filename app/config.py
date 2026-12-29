@@ -116,6 +116,12 @@ class Settings(BaseSettings):
     live_segment_s: int = 10  # buffer piece length
     live_buffer_s: int = 300
     live_max_hours: float = 6.0
+    live_max_streams: int = 2  # watched at the same time; more wait for a free place
+    live_reconnect_min: float = 10  # keep trying this long when the connection is lost
+    live_resume_min: float = 30  # after a restart, go on with streams that were watched this recently
+    live_keep_days: int = 7  # moments nobody chose are deleted after this
+    live_max_waiting: int = 40  # per stream; the weakest one makes room
+    live_min_free_gb: float = 2  # save no more moments when the disk is this full
     live_chat: bool = True  # watch YouTube/Twitch live chat for spikes
     live_chat_ratio: float = 2.5  # chat speed vs its recent median that counts as a spike
     live_highlight_ratio: float = 1.6  # fallback: segment audio peak vs rolling median

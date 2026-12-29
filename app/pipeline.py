@@ -6,7 +6,6 @@ source job  --ingest-->  N clip jobs  --render-->  awaiting_approval
 from __future__ import annotations
 
 import logging
-import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -49,7 +48,7 @@ def _dispatch(task_name: str, job_id: str) -> None:
         fn = {"ingest_source_task": ingest_source, "render_clip_task": render_clip,
               "publish_clip_task": publish_clip, "record_live_task": record_live}[task_name]
         # one heavy video job at a time; live recorders and light work get their own pools
-        pool = _pool("live", 2) if task_name == "record_live_task" else \
+        pool = _pool("live", get_settings().live_max_streams) if task_name == "record_live_task" else \
             _pool("work", 1) if task_name in ("ingest_source_task", "render_clip_task") else _pool("publish", 1)
         pool.submit(fn, job_id)
         return
@@ -86,7 +85,7 @@ BOOL_OPTS = ("captions", "hook", "progress_bar", "jump_cuts", "zoom", "cover_int
 def clean_options(formats=None, clips=None, clip_seconds=None, captions=None, caption_style=None,
                   hook=None, progress_bar=None, jump_cuts=None, zoom=None, cover_intro=None,
                   campaign=None, tease=None, replay=None, beat=None, ranking=None, spoken_language=None,
-                  captions_language=None) -> dict:
+                  captions_language=None, pick_first=None, live_transcript=None, listen_for=None) -> dict:
     s = get_settings()
     o: dict = {}
     if formats:
@@ -121,6 +120,12 @@ def clean_options(formats=None, clips=None, clip_seconds=None, captions=None, ca
         if ranking not in scoring.STRATEGIES:
             raise ValueError(f"ranking must be one of {', '.join(scoring.STRATEGIES)}")
         o["ranking"] = ranking
+    for k, v in (("pick_first", pick_first), ("live_transcript", live_transcript)):
+        if v is not None:
+            o[k] = bool(v)
+    if listen_for:
+        words = listen_for.split(",") if isinstance(listen_for, str) else listen_for
+        o["listen_for"] = list(dict.fromkeys(w.strip().lower()[:40] for w in words if w.strip()))[:20]
     if campaign:
         if not campaigns.get(campaign):
             raise ValueError(f"unknown campaign {campaign!r}")
@@ -1560,192 +1565,8 @@ def check_text(url: str) -> str:
 
 
 # ---------------------------------------------------------------- live
-LIVE_STAGES = [
-    ("connect", "Connect to the stream"),
-    ("watch", "Watch chat & audio for spikes (only the last few minutes are kept)"),
-    ("clips", "Save the moments as clips"),
-]
-
-
 def record_live(job_id: str, realtime_input: bool = False) -> list[str]:
-    """Watch a live stream without recording all of it.
+    """Watch a live stream and save its moments: see app/live.py."""
+    from app import live
 
-    A rolling buffer keeps only the last LIVE_BUFFER_S seconds. Live chat (YouTube/Twitch) is watched for
-    spikes (sudden speed-ups, floods of "LMAO"/"💀"/"clip it"); the buffer window around each spike becomes a
-    clip and the rest is overwritten. Without readable chat, a segment much louder/busier than the recent
-    baseline is the spike. A stream that has already ended goes to the normal link path (Most replayed)."""
-    s, store = get_settings(), get_store()
-    job = store.get(job_id)
-    out_dir = s.live_dir / job_id
-    opts = job_options(job)
-    clip_ids: list[str] = []
-    clip_s = float(opts["clip_seconds"])
-    P = progress.Stepper(job_id)
-    progress.start(job_id, LIVE_STAGES)
-    buf = chat = None
-    try:
-        store.update(job_id, status="recording")
-        P("connect", detail="Looking up the stream…")
-        info: dict = {}
-        src = job["source"]
-        if str(src).startswith("http"):
-            try:
-                info = ingest.probe_url(src)
-                store.update(job_id, title=job["title"] or info.get("title"),
-                             meta={"rights": rights.check_url(src)})
-                job["title"] = job["title"] or info.get("title")
-            except Exception as e:
-                log.info("stream metadata skipped for %s: %s", job_id, e)
-            if info.get("live_status") in ("was_live", "not_live", "post_live"):
-                P("connect", "done", detail="The stream has ended: clipping the recording from its Most replayed parts")
-                store.update(job_id, source_type="url", status="queued")
-                _dispatch("ingest_source_task", job_id)
-                return []
-        urls, headers = ingest.resolve_streams(src)
-        # A moment is saved a little after it happened, so the buffer must hold at least one clip plus that delay.
-        keep_s = max(s.live_buffer_s, int(clip_s) + 60)
-        kept = f"{keep_s // 60} min" if keep_s >= 120 else f"{keep_s} s"
-        buf = moments.RollingBuffer(urls, headers, out_dir, segment_s=min(int(s.live_segment_s), 20),  # old .env: 120
-                                    keep_s=keep_s,
-                                    max_s=s.live_max_hours * 3600, realtime_input=realtime_input)
-        if s.live_chat and opts.get("live_chat", True):
-            chat = moments.chat_for(str(src), info, out_dir / "chat")
-            if chat:
-                chat.start()
-        P("connect", "done", detail=f"Connected. Keeping only the last {kept}"
-                                    + (f", watching {chat.name}" if chat else ", no chat for this site: using audio"))
-        det = moments.SpikeDetector(ratio=s.live_chat_ratio)
-        pending: list[tuple[float, float, str, float]] = []  # (from, to, reason, score) waiting for the post-roll
-        history: list[float] = []
-        t_start, last_note, n_spikes = time.time(), 0.0, 0
-
-        def stop_requested() -> bool:
-            return bool((store.get(job_id) or {}).get("meta", {}).get("stop_requested"))
-
-        def chat_usable() -> bool:
-            if not chat or chat.error:
-                return False
-            return bool(chat.messages) or time.time() - t_start < 120  # give it 2 min to show messages
-
-        saved: list[tuple[float, float]] = []
-
-        def overlap(a: float, b: float, c: float, d: float) -> float:
-            return max(0.0, min(b, d) - max(a, c)) / max(1e-6, min(b - a, d - c))
-
-        def add_pending(a: float, b: float, reason: str, score: float) -> None:
-            """Queue a window; one moment seen by both audio and chat becomes one clip, not two."""
-            if any(overlap(a, b, c, d) > 0.5 for c, d in saved):
-                return
-            for i, (c, d, r, sc) in enumerate(pending):
-                if overlap(a, b, c, d) > 0.5:
-                    why = r if reason in r else f"{r} + {reason}"
-                    pending[i] = (min(a, c), max(b, d), why, max(sc, score) + 0.25)
-                    return
-            pending.append((a, b, reason, score))
-
-        def save(a: float, b: float, reason: str, score: float) -> None:
-            nonlocal n_spikes
-            saved.append((a, b))
-            n_spikes += 1
-            got = buf.save_window(a, b, out_dir / f"moment_{n_spikes:03d}.mp4")
-            if not got:
-                return
-            f, ws, we = got
-            try:
-                h = highlight_ai.find_highlights(f, s.temp_dir, target_s=clip_s, min_s=s.clip_min_s,
-                                                 max_s=s.clip_max_s, top_n=1)[0]
-            except Exception as e:
-                log.warning("moment %s unreadable: %s", f.name, e)
-                return
-            h.score = max(h.score, score)
-            new = _make_clips(job_id, job, f, [h], job["title"], opts,
-                              name_prefix=f"{job['title'] or 'Live highlight'} #{len(clip_ids) // len(opts['formats']) + 1}")
-            t0 = buf.first_wall
-            for cid in new:
-                store.update(cid, meta={"live_reason": reason, "stream_offset_s": round(max(0.0, a - t0), 1)})
-            clip_ids.extend(new)
-            for cid in new:
-                _dispatch("render_clip_task", cid)
-            P("clips", detail=f"{len(clip_ids)} clip(s) so far · last: {reason}")
-            log.info("live %s moment %s (%s) at %.0f s into the stream", job_id, f.name, reason, a - t0)
-
-        P("watch", detail="Warming up: learning what normal chat speed looks like…")
-        levels: list[tuple[float, float]] = []  # (wall second, loudness) to line chat up with the stream
-        seg_lifts: list[tuple[float, float, float]] = []  # (wall start, wall end, loudness vs recent)
-        lag, lag_src, last_lag = float(s.live_chat_lag_s), "default", 0.0
-
-        def audio_lift_near(a: float, b: float) -> float:
-            return max([x for sa, sb, x in seg_lifts if sb > a and sa < b] or [0.0])
-
-        while True:
-            for seg in buf.poll():
-                try:  # every piece is measured: it is the fallback signal and it backs up chat spikes
-                    lv = highlight_ai.segment_levels(seg["file"], s.temp_dir)
-                except Exception as e:
-                    log.warning("segment %s unreadable: %s", seg["file"].name, e)
-                    continue
-                score = lv["peak"] * (1.0 + lv["reaction"])  # people reacting beats plain game noise
-                step = seg["dur"] / max(1, len(lv["per_s"]))
-                levels += [(seg["wall_start"] + k * step, v) for k, v in enumerate(lv["per_s"])]
-                del levels[:-600]
-                baseline = statistics.median(history[-10:]) if len(history) >= 3 else None
-                history.append(score)
-                lift = score / baseline if baseline else 0.0
-                seg_lifts.append((seg["wall_start"], seg["wall_end"], lift))
-                del seg_lifts[:-60]
-                need = s.live_audio_with_chat_ratio if chat_usable() and chat.messages else s.live_highlight_ratio
-                if baseline is not None and lift > need:
-                    mid = (seg["wall_start"] + seg["wall_end"]) / 2
-                    why = f"audio/action {lift:.1f}x louder" + (" (chat quiet)" if need != s.live_highlight_ratio else "")
-                    add_pending(mid - clip_s / 2 - 6, mid + clip_s / 2 + 6, why, lift)
-            if chat_usable() and chat.messages:
-                now = time.time()
-                if now - last_lag > 60:  # re-measure this stream's chat delay every minute
-                    last_lag = now
-                    est = moments.estimate_lag(chat.messages, levels)
-                    if est is not None:
-                        lag, lag_src = est, "measured"
-                sp = det.check(chat.messages)
-                if sp:  # chat reacts `lag` seconds after the moment, so most of the window is before it
-                    moment = sp.at - lag
-                    a, b = moment - clip_s * 0.7 - 4, max(moment + clip_s * 0.3 + 4, sp.at + 2)
-                    al = audio_lift_near(moment - 5, moment + 3)
-                    reason = sp.reason + (f" + audio {al:.1f}x" if al >= 1.3 else "")
-                    add_pending(a, b, reason, sp.score + 0.5 * max(0.0, al - 1.0))
-            ready = [p for p in pending if buf.latest_end >= p[1] or not buf.running]
-            for p in ready:
-                pending.remove(p)
-                save(*p)
-            now = time.time()
-            if now - last_note > 5:
-                last_note = now
-                sig = (f"{chat.name}: {det.last_rate * 60:.0f} msgs/min (normal {det.baseline * 60:.0f}), "
-                       f"chat delay {lag:.0f} s ({lag_src}) + audio"
-                       if chat_usable() and chat.messages else
-                       ("audio/action levels" + (f" ({chat.name} unavailable)" if chat else "")))
-                P("watch", detail=f"{(now - t_start) / 60:.0f} min watched · {sig} · {len(clip_ids)} clip(s) · "
-                                  f"only the last {kept} on disk")
-            if not buf.running:
-                if buf.count == 0:
-                    raise RuntimeError("the stream recorder stopped before any video arrived: "
-                                       + (buf.error() or "no details"))
-                break
-            if stop_requested():
-                buf.stop()
-                for p in pending:
-                    save(*p)
-                break
-            time.sleep(1.0 if not realtime_input else 0.5)
-        P("watch", "done", detail=f"Watched {(time.time() - t_start) / 60:.0f} min, {buf.total_s / 60:.0f} min of video seen")
-        P("clips", "done", detail=f"{len(clip_ids)} clip(s) from the spikes")
-        store.update(job_id, status="done", meta={"segments": buf.count, "clips": len(clip_ids),
-                                                  "moment_source": "live chat" if chat and chat.messages else "audio"})
-    except Exception as e:
-        _notify(f"❌ Live job {job_id} stopped: {_fail(job_id, 'live recording', e)}")
-    finally:
-        if chat:
-            chat.stop()
-        if buf:
-            buf.stop()
-            buf.cleanup()  # the buffer is thrown away; only the saved moments stay
-    return clip_ids
+    return live.watch(job_id, realtime_input)

@@ -94,7 +94,7 @@ One trap to handle: context variables do not follow work into new threads. The e
 
 **Publishing** cannot be made exactly-once, because platforms offer no idempotency keys. The upload session or container id is saved before the final call. If a worker dies between that call and its answer, the post becomes `needs_check`: we look for it on the platform, or ask a person, and never retry blindly.
 
-**Live** jobs save their detector state every few seconds. After a restart they reconnect and mark the gap.
+**Live** (local edition, `app/live.py`): a `Watch` writes its state into the job's `meta.live` every five seconds, with a limit on every list. The Live page shows that state, and a restart goes on from it. ffmpeg stops without an error both when a stream ends and when it is out of reach, so the site or the playlist is asked which of the two it was. Moments are rows of the kind `moment` with their own file. `tidy` deletes what nobody chose after `LIVE_KEEP_DAYS`, and the file behind clips that are published or rejected.
 
 ## 6. AI gateway
 

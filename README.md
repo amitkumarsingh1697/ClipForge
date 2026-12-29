@@ -156,6 +156,16 @@ The more clips you publish, the more their views differ, and the better the sign
 
 **Covers.** ClipForge looks at frames around the payoff and picks the biggest face that the clip actually shows, preferring a smiling or reacting face. If no face is on screen, it picks the sharpest, well-lit frame. The AI writes a separate 2-4 word cover line ("HE LOST IT") in big white capitals with a black outline, with one word in yellow, and the colours are boosted a little. You can still pick your own frame, text or image.
 
+**The Live page** shows what ClipForge sees while it watches: the connection, the rolling buffer, chat speed, the sound of the last ten minutes, a timeline and the moments it saved.
+
+<p align="center"><img src="docs/screenshots/live.jpg" alt="Live Studio: state of the stream, sound, timeline and moments to choose from" width="700"></p>
+
+- **Let me choose the moments** (when you start a stream): moments wait on the Live page. Watch one, set its start and end, and press **Make the clip**, or **Drop** it. Without this, moments become clips at once, as before.
+- **Clip this now** saves what just happened.
+- **Write down what is said** runs speech recognition along with the stream, on your computer. You can also give words that mark a moment, such as `goal`. On a slow computer some pieces are left out, and the page says so.
+- **When the connection is lost**, ClipForge tries again for 10 minutes. When you restart the app within 30 minutes, it goes on watching. What was missed is marked on the timeline.
+- **Disk:** only the buffer and the saved moments are kept. Moments you don't choose are deleted after 7 days, at most 40 wait per stream, and nothing is saved when less than 2 GB are free.
+
 The job shows what it is watching, for example *"12 min watched · YouTube chat: 340 msgs/min (normal 90) · 2 clips · only the last 5 min on disk"*, and each live clip says why it was cut. Settings: `LIVE_BUFFER_S`, `LIVE_CHAT`, `LIVE_CHAT_RATIO`, `MOST_REPLAYED` (section 10).
 
 ### Watch the progress
@@ -427,6 +437,9 @@ Most things are set in the app. `.env` holds secrets and defaults; restart after
 | `LIVE_HIGHLIGHT_RATIO` | 1.6 | Live without chat: how much louder/busier than normal counts as a spike |
 | `LIVE_AUDIO_WITH_CHAT_RATIO` | 2.2 | Live with chat: how much louder than normal a moment must be to be clipped while chat stays calm |
 | `LIVE_CHAT_LAG_S` | 8 | Seconds chat reacts after the moment, used until ClipForge has measured it for the stream (after about 2 minutes) |
+| `LIVE_MAX_STREAMS` / `LIVE_MAX_HOURS` | 2 / 6 | Live: streams watched at the same time (more wait), and the longest time for one |
+| `LIVE_RECONNECT_MIN` / `LIVE_RESUME_MIN` | 10 / 30 | Live: minutes to try again after a lost connection, and how long the app may have been closed to go on by itself |
+| `LIVE_KEEP_DAYS` / `LIVE_MAX_WAITING` / `LIVE_MIN_FREE_GB` | 7 / 40 / 2 | Live: when moments nobody chose are deleted, how many may wait per stream, and the free disk space below which nothing is saved |
 | `WHISPER_MODEL` | small | tiny, base, small, medium, large-v3 |
 | `YOUTUBE_CATEGORY_ID` | 20 | Only a fallback: each clip gets the category that matches it (1 Film & Animation, 17 Sports, 20 Gaming, 22 People & Blogs, 23 Comedy, 24 Entertainment) |
 | `PUBLISH_SPACING_MIN` | 90 | Clips from the same video are posted at least this many minutes apart; 0 turns it off |
