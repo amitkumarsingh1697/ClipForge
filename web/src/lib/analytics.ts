@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { api, get, type Schemas } from '@/api/client'
-import { CAPTIONS, RANKINGS } from './content'
+import { CAPTIONS, FORMATS, RANKINGS } from './content'
+import { number } from './format'
 
 export type Overview = Schemas['Overview']
 export type PlatformResults = Schemas['PlatformResults']
@@ -49,3 +50,43 @@ export function top(most: number): number {
   for (let unit = 1; ; unit *= 10) for (const step of [2, 4, 6, 10]) if (step * unit >= most) return step * unit
 }
 export const short = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+
+// ---------------------------------------------------------------- what works for a client
+export type Finding = Schemas['Finding']
+export type Insight = Schemas['PlatformInsights']
+
+export const insightsQuery = (id: string, client_id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'analytics', 'insights', client_id],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/analytics/clients/{client_id}/insights', { params: { path: { org_id: id, client_id } } })),
+  })
+
+export const newestInsightsQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'analytics', 'insights'],
+    queryFn: async () => (await get(api.GET('/api/v1/orgs/{org_id}/analytics/insights', { params: { path: { org_id: id } } }))).items,
+  })
+
+const HOOK_WORDS: Record<string, string> = {
+  curiosity: 'with a hook that makes curious', question: 'with a hook that asks a question', bold_claim: 'with a bold claim as the hook', own: 'with a hook in your own words', none: 'without a hook',
+}
+const TIMES: Record<string, string> = { morning: 'posted in the morning (5 to 12)', afternoon: 'posted in the afternoon (12 to 17)', evening: 'posted in the evening (17 to 22)', night: 'posted at night (22 to 5)' }
+const LENGTHS: Record<string, string> = { 'Under 20 s': 'under 20 seconds', '20 to 35 s': 'of 20 to 35 seconds', '35 to 60 s': 'of 35 to 60 seconds', '60 s or more': 'of a minute or more' }
+
+/** Which clips a finding is about: "clips with a hook that asks a question". */
+export function kind(f: Pick<Finding, 'factor' | 'value'>): string {
+  const v = f.value
+  const words: Record<Finding['factor'], () => string | undefined> = {
+    hook: () => HOOK_WORDS[v],
+    length: () => LENGTHS[v],
+    captions: () => (v === 'none' ? 'without captions' : `with captions “${groupName('captions', v)}”`),
+    goal: () => `made for “${groupName('goal', v)}”`,
+    format: () => `in the format ${FORMATS[v as keyof typeof FORMATS] ?? v}`,
+    time: () => TIMES[v],
+    day: () => (v === 'weekend' ? 'posted at the weekend' : 'posted from Monday to Friday'),
+  }
+  return `clips ${words[f.factor]() ?? v}`
+}
+/** 1.84 -> "84% more views", 2.4 -> "2.4 times the views", 0.6 -> "40% fewer views" */
+export const difference = (ratio: number) =>
+  ratio >= 2 ? `${number(ratio)} times the views` : ratio >= 1 ? `${Math.round((ratio - 1) * 100)}% more views` : `${Math.round((1 - ratio) * 100)}% fewer views`

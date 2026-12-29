@@ -6,6 +6,7 @@ from strangers, so a crash here must not take the worker down.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import signal
@@ -26,6 +27,7 @@ from app.core.tenancy import tenant_session
 from app.engine import context
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.ai_gateway import service as ai
+from app.modules.analytics import learn
 from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
@@ -93,6 +95,8 @@ def _look(brand: Brand, folder: Path) -> context.EngineContext:
 
 def _context(lease: jobs.Lease, row: SourceVideo | Clip, brand: Brand, folder: Path, next_steps: list
              ) -> context.EngineContext:
+    if learned := learn.for_engine(row.org_id, row.client_id):
+        (folder / "learned.json").write_text(json.dumps(learned))
     return context.EngineContext(_settings(folder), HostedJobStore(row.org_id, row.client_id, row.project_id, lease),
                                  _preferences(row.org_id, brand, folder), lambda task, job_id: next_steps.append((task, job_id)),
                                  ai.Ledger(row.org_id, row.client_id, lease.job_id))

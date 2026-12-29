@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
 
 from app.core.context import Context
-from app.modules.analytics import service
+from app.modules.analytics import learn, service
 from app.modules.workspaces.deps import require
 
 router = APIRouter(prefix="/orgs/{org_id}/analytics", tags=["analytics"])
@@ -138,6 +138,45 @@ class PostHistory(PostResult):
     history: list[Reading]
 
 
+class Finding(BaseModel):
+    """Clips of one kind next to all others of this client on this platform. It does not prove a cause."""
+    factor: Literal["hook", "length", "captions", "goal", "format", "time", "day"]
+    value: str
+    more: bool
+    clips: int
+    others: int
+    ratio: float  # typical views of these clips, for one view of the others
+    low: float    # with 95% certainty, the ratio is between these two
+    high: float
+    chance: float
+    confidence: Literal["high", "medium"]
+
+
+class PlatformInsights(BaseModel):
+    platform: Platform
+    status: Literal["few_clips", "few_views", "ready", "not_allowed"]
+    clips: int  # with numbers from about a week after they went out
+    findings: list[Finding]
+
+
+class ClientInsights(BaseModel):
+    learned_at: datetime | None
+    clips_needed: int
+    hook_used: str | None  # most new clips get this kind of hook
+    platforms: list[PlatformInsights]
+
+
+class ClientFinding(BaseModel):
+    client_id: uuid.UUID
+    client: str
+    platform: Platform
+    finding: Finding
+
+
+class Insights(BaseModel):
+    items: list[ClientFinding]
+
+
 NUMBERS = ("captured_at", "missing", "views", "likes", "comments", "shares", "saves", "avg_watch_s", "avg_view_pct")
 
 
@@ -164,6 +203,19 @@ def get_client_results(client_id: uuid.UUID, ctx: See, days: Days = 90, campaign
             engagement=p.engagement and Known.model_validate(p.engagement),
             views_by_day=[ViewsOnDay(day=d, views=v) for d, v in p.views_by_day],
             groups=ResultGroups(**{k: [ResultGroup.model_validate(g) for g in v] for k, v in p.groups.items()})) for p in r.platforms])
+
+
+@router.get("/clients/{client_id}/insights")
+def get_client_insights(client_id: uuid.UUID, ctx: See) -> ClientInsights:
+    """What works for this client, learned from their own posts only. For the agency's own people."""
+    model, at = learn.insights(ctx, client_id)
+    return ClientInsights(learned_at=at, clips_needed=learn.MIN_CLIPS, hook_used=learn.hook_style(model), platforms=model["platforms"])
+
+
+@router.get("/insights")
+def list_insights(ctx: See, limit: Annotated[int, Query(ge=1, le=20)] = 4) -> Insights:
+    """The surest finding of each client, in the order of their names."""
+    return Insights(items=learn.newest(ctx, limit))
 
 
 @router.get("/posts/{post_id}")

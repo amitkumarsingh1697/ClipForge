@@ -37,3 +37,15 @@ class PostNumbers(TenantOwned, Base):
     saves: Mapped[int | None] = mapped_column(BigInteger)
     avg_watch_s: Mapped[float | None] = mapped_column(Double)
     avg_view_pct: Mapped[float | None] = mapped_column(Double)
+
+
+class LearnedModel(TenantOwned, Base):
+    """What was learned from one client's own posts (learn.py). It is never used for anybody else."""
+    __tablename__ = "learned_models"
+    __table_args__ = (ForeignKeyConstraint(["org_id", "client_id"], ["clients.org_id", "clients.id"], ondelete="CASCADE"),)
+
+    org_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    model: Mapped[dict]
+    sample_size: Mapped[int]
+    trained_at: Mapped[datetime]

@@ -66,6 +66,7 @@ test('a client gets a report with their own look and only real numbers', async (
   await onPhone(page, 'analytics-client')
   await page.getByRole('button', { name: 'TikTok' }).click()
   await expect(page.getByText('12,345')).toHaveCount(0) // one platform at a time
+  await expect(page.getByText('0 of 20 clips so far')).toBeVisible() // no advice from one clip
   await page.getByRole('region', { name: 'Numbers of each post' }).getByRole('link').first().click()
   await page.getByRole('region', { name: 'Posts' }).getByRole('button', { name: /TV/ }).click()
   await expect(page.getByRole('region', { name: 'Numbers' })).toContainText('12,345')

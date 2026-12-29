@@ -99,14 +99,14 @@ def length_of(traits: dict) -> str | None:
     return None if seconds is None else next(name for below, name in LENGTHS if seconds < below)
 
 
-def _hook(traits: dict) -> str | None:
+def hook_of(traits: dict) -> str | None:
     if "hook" not in traits:
         return None
     return traits.get("hook_style") or "own" if traits["hook"] else "none"
 
 
 BY: dict[str, Callable[[Line], str | None]] = {
-    "campaign": lambda x: x.campaign, "hook": lambda x: _hook(x.post.traits), "length": lambda x: length_of(x.post.traits),
+    "campaign": lambda x: x.campaign, "hook": lambda x: hook_of(x.post.traits), "length": lambda x: length_of(x.post.traits),
     "captions": lambda x: x.post.traits.get("captions"), "goal": lambda x: x.post.traits.get("goal")}
 
 

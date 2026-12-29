@@ -82,6 +82,7 @@ YouTube is the strictest, and ClipForge keeps to its rules everywhere ([policies
 - Only sums and simple averages are made from them. There is no engagement rate for YouTube, because its likes may not be used to calculate other metrics.
 - Channels of different owners are not compared. The agency's overview counts clips and posts, not views.
 - Numbers may be kept only while the permission and the video are confirmed at least every 30 days. ClipForge asks every 14 days, for ever, and deletes what it could not confirm for 30 days.
+- Advice ("what works") is a derived metric. YouTube allows those only to tools it has audited and approved for it. Until then its numbers are left out of the learning. After the approval, set `YOUTUBE_INSIGHTS=1`.
 
 Meta keeps the numbers of a post for two years, so other platforms are not asked about older posts.
 

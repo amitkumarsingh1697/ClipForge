@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { groupName, sorted, successRate, top, type PostResult } from './analytics'
+import { difference, groupName, kind, sorted, successRate, top, type PostResult } from './analytics'
 
 const post = (id: string, views: number | null) => ({ id, views }) as PostResult
 
@@ -19,4 +19,11 @@ test('an axis ends on a round number, and groups have names for people', () => {
   expect([0, 1, 3, 11, 5001].map(top)).toEqual([2, 2, 4, 20, 6000])
   expect(groupName('hook', 'bold_claim')).toBe('Bold claim')
   expect(groupName('campaign', 'Launch')).toBe('Launch')
+})
+
+test('findings are sentences', () => {
+  expect(kind({ factor: 'hook', value: 'question' })).toBe('clips with a hook that asks a question')
+  expect(kind({ factor: 'captions', value: 'pop' })).toBe('clips with captions “Word by word”')
+  expect(kind({ factor: 'length', value: 'Under 20 s' })).toBe('clips under 20 seconds')
+  expect([1.84, 2.42, 0.6].map(difference)).toEqual(['84% more views', '2.4 times the views', '40% fewer views'])
 })

@@ -354,6 +354,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/analytics/clients/{client_id}/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Client Insights
+         * @description What works for this client, learned from their own posts only. For the agency's own people.
+         */
+        get: operations["get_client_insights_api_v1_orgs__org_id__analytics_clients__client_id__insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/analytics/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Insights
+         * @description The surest finding of each client, in the order of their names.
+         */
+        get: operations["list_insights_api_v1_orgs__org_id__analytics_insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/analytics/overview": {
         parameters: {
             query?: never;
@@ -2534,6 +2574,33 @@ export interface components {
             /** Items */
             items: components["schemas"]["Choice-Output"][];
         };
+        /** ClientFinding */
+        ClientFinding: {
+            /** Client */
+            client: string;
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            finding: components["schemas"]["Finding"];
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+        };
+        /** ClientInsights */
+        ClientInsights: {
+            /** Clips Needed */
+            clips_needed: number;
+            /** Hook Used */
+            hook_used: string | null;
+            /** Learned At */
+            learned_at: string | null;
+            /** Platforms */
+            platforms: components["schemas"]["PlatformInsights"][];
+        };
         /** ClientOut */
         ClientOut: {
             approval_policy: components["schemas"]["ApprovalPolicy"];
@@ -3051,6 +3118,38 @@ export interface components {
             /** Next Cursor */
             next_cursor: number | null;
         };
+        /**
+         * Finding
+         * @description Clips of one kind next to all others of this client on this platform. It does not prove a cause.
+         */
+        Finding: {
+            /** Chance */
+            chance: number;
+            /** Clips */
+            clips: number;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium";
+            /**
+             * Factor
+             * @enum {string}
+             */
+            factor: "hook" | "length" | "captions" | "goal" | "format" | "time" | "day";
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** More */
+            more: boolean;
+            /** Others */
+            others: number;
+            /** Ratio */
+            ratio: number;
+            /** Value */
+            value: string;
+        };
         /** ForgotPassword */
         ForgotPassword: {
             /**
@@ -3098,6 +3197,11 @@ export interface components {
              * @default []
              */
             titles: string[];
+        };
+        /** Insights */
+        Insights: {
+            /** Items */
+            items: components["schemas"]["ClientFinding"][];
         };
         /** InvitationList */
         InvitationList: {
@@ -3995,6 +4099,23 @@ export interface components {
              * @enum {string}
              */
             platform: "youtube" | "instagram" | "facebook" | "tiktok";
+        };
+        /** PlatformInsights */
+        PlatformInsights: {
+            /** Clips */
+            clips: number;
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "few_clips" | "few_views" | "ready" | "not_allowed";
         };
         /** PlatformResults */
         PlatformResults: {
@@ -6239,6 +6360,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_client_insights_api_v1_orgs__org_id__analytics_clients__client_id__insights_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientInsights"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_insights_api_v1_orgs__org_id__analytics_insights_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
                 };
             };
             /** @description Validation Error */

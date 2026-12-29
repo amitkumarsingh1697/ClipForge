@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useSearch, type LinkProps } from '@tanstack/react-router'
-import { ArrowRight, CircleAlert, CircleCheck, CircleCheckBig, type LucideIcon } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, CircleCheckBig, Lightbulb, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api, get } from '@/api/client'
-import { overviewQuery, successRate } from '@/lib/analytics'
+import { difference, kind, newestInsightsQuery, overviewQuery, successRate } from '@/lib/analytics'
 import { dashboardQuery, MANUAL_STAGES, STAGES, type Project } from '@/lib/content'
 import { clientsQuery, usageQuery } from '@/lib/data'
 import { date, isPast, number, plural } from '@/lib/format'
 import { useMe, useWorkspace } from '@/lib/session'
+import { PLATFORM } from '@/lib/social'
 import { ClientName } from '@/pages/content/ClientName'
 import { ClipCard, ClipGrid } from '@/pages/content/Clips'
 import { ClipView } from '@/pages/content/ClipView'
@@ -153,6 +154,31 @@ function Publishing() {
   )
 }
 
+/** One thing that works for each client, when there is enough to go by. */
+function Works() {
+  const { id, slug } = useWorkspace()
+  const found = useQuery(newestInsightsQuery(id)).data
+  if (!found?.length) return null
+  return (
+    <Panel flush title="What works for your clients">
+      <ul className="divide-y divide-line">
+        {found.map(({ client_id, client, platform, finding: f }) => (
+          <li key={client_id}>
+            <Link to="/w/$slug/clients/$clientId/analytics" params={{ slug, clientId: client_id }} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-2 focus-visible:outline-offset-[-2px]">
+              <Lightbulb size={18} className="shrink-0 text-accent-text" aria-hidden />
+              <span className="min-w-0 grow">
+                <span className="block"><span className="font-medium">{client}</span>: make {f.more ? 'more' : 'fewer'} {kind(f)}</span>
+                <span className="block text-sm text-text-3">{difference(f.ratio)} on {PLATFORM[platform]}, from {f.clips + f.others} clips, {f.confidence} confidence</span>
+              </span>
+              <ArrowRight size={16} className="shrink-0 text-text-3" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
 function Recent() {
   const { id } = useWorkspace()
   const events = useQuery({
@@ -216,6 +242,7 @@ function Work() {
               <Pipeline stages={d.stages} />
               <Due projects={d.due} />
             </div>
+            {can('analytics.view') && <Works />}
             {can('analytics.view') && <Publishing />}
             {d.recent_clips.length > 0 && (
               <section>
