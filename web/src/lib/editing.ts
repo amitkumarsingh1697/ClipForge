@@ -3,6 +3,7 @@ import type { Format, Switch } from './content'
 
 export type Editing = Schemas['Editing']
 export type Line = Schemas['Line']
+export type Move = Schemas['CropMove']
 type Effects = Record<Switch, boolean> & { caption_style: NonNullable<Editing['effects']['caption_style']> }
 
 /** Everything the editor can change. Times are seconds of the original video. */
@@ -14,7 +15,8 @@ export type Draft = {
   cover_at: number | null // null: the engine picks the best frame
   start: number
   end: number
-  crop: number | null // null: the engine follows what matters
+  crop: number | null // null: the engine follows whoever speaks
+  moves: Move[] // other places from a moment on
   lines: Line[]
   effects: Effects
 }
@@ -27,7 +29,7 @@ export function draftOf(e: Editing): Draft {
   const { caption_style, ...on } = e.effects
   return {
     title: e.title ?? '', caption: e.caption ?? '', hook: e.hook ?? '', cover_text: e.cover_text ?? '',
-    cover_at: e.cover_time == null ? null : e.start_s + e.cover_time, start: e.start_s, end: e.end_s, crop: e.crop, lines: e.lines,
+    cover_at: e.cover_time == null ? null : e.start_s + e.cover_time, start: e.start_s, end: e.end_s, crop: e.crop, moves: e.crop_moves, lines: e.lines,
     effects: { ...(on as Record<Switch, boolean>), caption_style: caption_style ?? 'pop' },
   }
 }
@@ -38,6 +40,30 @@ export function cropWidth(e: Editing): number | null {
   if (!width || !height) return null
   const share = SHAPES[e.format] / (width / height)
   return share < 0.99 ? share : null
+}
+
+/** The place chosen for a part of the clip, if this moment is in one. */
+export const moveAt = (d: Draft, t: number) => d.moves.findLast((m) => m.at_s <= t + 0.001)
+
+/** Where the picture is at a moment of the original. The same sum as in the engine (reframe.place). */
+export function placeAt(e: Editing, d: Draft, t: number): number {
+  const chosen = moveAt(d, t)?.crop ?? d.crop
+  if (chosen !== null) return chosen
+  const path = e.crop !== null ? [] : (e.crop_path as [number, number][]) // otherwise it is only the place that a person chose
+  const at = t - e.start_s
+  const next = path.findIndex(([s]) => s > at)
+  if (!path.length) return e.crop_at ?? 0.5
+  if (next === 0) return path[0]![1]
+  if (next < 0) return path.at(-1)![1]
+  const [[t0, a], [t1, b]] = [path[next - 1]!, path[next]!]
+  const s = (at - t0) / (t1 - t0)
+  return a + (b - a) * s * s * (3 - 2 * s)
+}
+
+/** Puts the picture somewhere else: in this part of the clip, or in all of it when there are no parts. */
+export function placed(d: Draft, t: number, crop: number): Draft {
+  const part = moveAt(d, t)
+  return part ? { ...d, moves: d.moves.map((m) => (m === part ? { ...m, crop } : m)) } : { ...d, crop }
 }
 
 /** Moves one end of the clip, and keeps its length possible. */
@@ -65,6 +91,7 @@ export function changes(base: Draft, now: Draft): Changes {
   if (now.start !== base.start) out.start_s = now.start
   if (now.end !== base.end) out.end_s = now.end
   if (now.crop !== base.crop) out.crop = now.crop
+  if (JSON.stringify(now.moves) !== JSON.stringify(base.moves)) out.crop_moves = now.moves
   // Counted from the start of the clip. The API itself moves a frame that stays the same
   if (now.cover_at !== base.cover_at) out.cover_time = now.cover_at === null ? null : Math.max(0, now.cover_at - now.start)
   if (now.lines !== base.lines) {

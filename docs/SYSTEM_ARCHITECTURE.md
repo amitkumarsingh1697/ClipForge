@@ -106,6 +106,10 @@ Built in P-1. Every request goes through `llm.chat_json()`, in both editions:
 - Then the backup model is asked, if the workspace chose one. When that fails too, the clip gets the texts made without AI.
 - The prompt version is the start of the prompt's hash, so it can't be forgotten.
 
+**Choosing moments** (P-4). `scoring.STRATEGIES` says what the clips are for. Strategies about action start from the sound, and the AI judges what is said in those parts. Strategies about speech read the whole video in pieces of 20 minutes, and the AI proposes moments. It scores five parts from 0 to 10; the strategy's weights make one score of them, in code, so the score can be explained. When the AI can't be used, or little is said, the sound decides. `python scripts/eval_ai.py claude/claude-haiku-5-5` shows how well a model does it.
+
+**Following the speaker** (P-2). `reframe.find` makes a path `[[second, place], ...]`, with a place from 0 (left) to 1 (right). Two points at the same second are a jump. The path is kept in the clip's `engine_meta.crop_path`, `reframe.commands` turns it into orders for ffmpeg's `sendcmd`, so tease, jump cuts and slow replay take it along, and `placeAt` in the web editor draws the same path. What a person chose (`crop`, `crop_moves`) wins.
+
 In the hosted edition the engine's fifth port, `EngineContext.ai`, checks the workspace's monthly limit before each request and writes an `ai_runs` row after it: purpose, model, outcome, tokens, time and cost, never the content. The cost is known only for models in `llm_prices.py`, and for OpenRouter, which reports it.
 
 ## 7. Dependency analysis

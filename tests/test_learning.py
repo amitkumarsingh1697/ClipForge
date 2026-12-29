@@ -113,7 +113,7 @@ def test_thumbnail_text_style(tmp_path):
 
 
 def test_cover_frame_scoring(sample_video):
-    t, why = pipeline.video_editor.pick_cover_frame(sample_video, 10, 20, samples=4, crop=(0.5, 1.0))
+    t, why = pipeline.video_editor.pick_cover_frame(sample_video, 10, 20, samples=4, crop=lambda t: (0.5, 1.0))
     assert 10 <= t <= 20 and why["sharp"] > 0 and why["face"] == 0.0  # no faces in the test video
 
 

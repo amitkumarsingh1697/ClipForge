@@ -13,7 +13,7 @@ long VOD / stream yields more than one clip. This module:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +31,9 @@ class Highlight:
     score: float
     reaction: float | None = None  # how much of the window is people laughing/shouting (vs game noise)
     llm_rank: float | None = None  # the AI's 0-10 score, when AI ranking ran
+    livelier_than: float | None = None  # the share of all possible windows of this video that are quieter
+    verdict: dict | None = None  # the AI's judgement: see scoring.verdict
+    words: dict | None = None  # {"from", "to", "items"}: what was heard around it, in the video's seconds
 
     @property
     def duration(self) -> float:
@@ -183,7 +186,8 @@ def _select_windows(curve: np.ndarray, duration: float, target_s: float, min_s: 
             continue
         taken.append((i, i + win))
         start = i * HOP_S
-        picks.append(Highlight(start, min(duration, start + win * HOP_S), float(means[i])))
+        picks.append(Highlight(start, min(duration, start + win * HOP_S), float(means[i]),
+                               livelier_than=round(float((means < means[i]).mean()), 3)))
         if len(picks) >= top_n:
             break
     return [_snap(h, curve, duration, min_s, max_s) for h in sorted(picks, key=lambda h: h.start)]
@@ -205,7 +209,7 @@ def _snap(h: Highlight, curve: np.ndarray, duration: float, min_s: float, max_s:
     s, e = max(0.0, s), min(duration, e)
     if not (min_s <= e - s <= max_s):
         s, e = h.start, h.end
-    return Highlight(round(s, 2), round(e, 2), h.score, h.reaction)
+    return replace(h, start=round(s, 2), end=round(e, 2))
 
 
 def find_highlights(video: Path, work_dir: Path, target_s: float = 30, min_s: float = 15,

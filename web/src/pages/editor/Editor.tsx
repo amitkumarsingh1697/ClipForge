@@ -4,7 +4,7 @@ import { Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, get } from '@/api/client'
 import { CAPTIONS, clipQuery, contentChanged, editingQuery, projectQuery, SWITCHES, type Clip, type Switch } from '@/lib/content'
-import { changes, cropWidth, draftOf, LONGEST, onlyTexts, SHORTEST, trimmed, type Draft, type Editing } from '@/lib/editing'
+import { changes, cropWidth, draftOf, LONGEST, onlyTexts, placed, SHORTEST, trimmed, type Draft, type Editing } from '@/lib/editing'
 import { plural } from '@/lib/format'
 import { queryClient } from '@/lib/query'
 import { useWorkspace } from '@/lib/session'
@@ -15,6 +15,7 @@ import { Choice } from '@/ui/Filter'
 import { Failure, Page, Skeleton, Trail } from '@/ui/Page'
 import { toast } from '@/ui/toast'
 import { Lines } from './Lines'
+import { Place } from './Place'
 import { Stage } from './Stage'
 import { clock, Timeline } from './Timeline'
 
@@ -157,7 +158,7 @@ function Editor({ clip, first }: { clip: Clip; first: Editing }) {
                   now={now}
                   onTime={(t) => !playing && setNow(t + copy.start_s)}
                   onPlaying={setPlaying}
-                  onCrop={(crop) => setDraft({ ...draft, crop })}
+                  onCrop={(crop) => setDraft(placed(draft, now, crop))}
                   onBroken={() => {
                     if (Date.now() - askedAt.current < 60_000) return
                     askedAt.current = Date.now()
@@ -215,15 +216,7 @@ function Editor({ clip, first }: { clip: Clip; first: Editing }) {
           {tab === 'picture' && (
             <>
               {share ? (
-                <div className="grid gap-2">
-                  <label htmlFor="crop" className="font-medium">Part of the picture</label>
-                  <input id="crop" type="range" min={0} max={1} step={0.01} value={draft.crop ?? editing.crop_at ?? 0.5} aria-describedby="crop-hint" aria-valuetext={`${Math.round((draft.crop ?? editing.crop_at ?? 0.5) * 100)}% from the left`}
-                    onChange={(e) => setDraft({ ...draft, crop: Number(e.target.value) })} className="w-full accent-accent" />
-                  <p id="crop-hint" className="text-sm text-text-3">
-                    {draft.crop === null ? 'Chosen automatically. Move the slider or the frame in the picture to choose it yourself.' : 'Chosen by hand.'}
-                  </p>
-                  {draft.crop !== null && <Button className="justify-self-start" onClick={() => setDraft({ ...draft, crop: null })}>Choose automatically</Button>}
-                </div>
+                <Place editing={editing} draft={draft} now={now} seek={seek} change={setDraft} />
               ) : (
                 <p className="text-text-3">The clip shows the whole width of the original.</p>
               )}

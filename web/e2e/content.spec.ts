@@ -73,6 +73,7 @@ test('a video goes up, its progress is shown, and it becomes a clip', async ({ p
   await page.getByLabel('Project name').fill('Podcast 12')
   await page.getByLabel('Clips per video').fill('1')
   await page.getByLabel('Seconds per clip').fill('15')
+  await page.getByLabel('What to look for').selectOption('Useful lessons')
   await page.getByText('Shapes and effects').click()
   for (const effect of ['Captions', 'Start with a glimpse', 'End with a slow replay', 'Cut out silent gaps', 'Zoom in', 'Background beat', 'Cover as the first'])
     await page.getByLabel(effect, { exact: effect === 'Captions' }).selectOption('off')
@@ -146,9 +147,25 @@ test('a video goes up, its progress is shown, and it becomes a clip', async ({ p
   await expect(page).toHaveURL(/clip=/)
   const player = page.locator('video')
   await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.duration)).toBeGreaterThan(10)
+  const why = page.getByRole('region', { name: 'Why this moment' })
+  await expect(why).toContainText('livelier than')
   await accessible(page, 'clip')
   await onPhone(page, 'clip')
   await shot(page, 'clip')
+  // The same clip as if an AI had chosen it. There is no real AI in these tests
+  const one = /\/api\/v1\/orgs\/[^/]+\/clips\/[^/]+$/
+  await page.route(one, async (route) => {
+    const r = await route.fetch()
+    const judged = { by: 'ai', strategy: 'educational', score: 7.9, parts: { relevance: 9, engagement: 6, completeness: 9, hook: 5.5, context: 8 }, reason: 'Explains in one minute why small batches bake better.', audience: 'Home bakers', platform: 'youtube', confidence: 'high', flags: ['medical claim'], livelier_than: null }
+    await route.fulfill({ response: r, json: { ...(await r.json()), why: judged } })
+  })
+  await page.reload()
+  await expect(why).toContainText('Check before posting: medical claim.')
+  await expect(why).toContainText('For home bakers, best on YouTube.')
+  await expect(why).toContainText('looking for: useful lessons')
+  await accessible(page, 'clip chosen by AI')
+  await shot(page, 'clip-why')
+  await page.unroute(one)
   const saved = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download' }).click()
   expect((await saved).suggestedFilename()).toMatch(/ v1\.mp4$/)

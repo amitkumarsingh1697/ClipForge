@@ -3,7 +3,7 @@ import { Link, useBlocker, useParams } from '@tanstack/react-router'
 import { RotateCcw } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, get, type Schemas } from '@/api/client'
-import { brandQuery, CAPTIONS, FORMATS, type Brand, type Format } from '@/lib/content'
+import { brandQuery, CAPTIONS, FORMATS, RANKINGS, type Brand, type Format } from '@/lib/content'
 import { queryClient } from '@/lib/query'
 import { useWorkspace } from '@/lib/session'
 import { ClientSwitcher } from '@/shell/ClientSwitcher'
@@ -141,6 +141,7 @@ function Editor({ brand }: { brand: Brand }) {
         colors,
         caption_style: (text('caption_style') || null) as Schemas['Kit']['caption_style'],
         formats: form.getAll('format') as Format[],
+        ranking: (text('ranking') || null) as Schemas['Kit']['ranking'],
         watermark: text('watermark'),
         default_hashtags: text('default_hashtags'),
         beat_volume: text('beat_volume') ? Number(text('beat_volume')) / 100 : null,
@@ -189,6 +190,11 @@ function Editor({ brand }: { brand: Brand }) {
                   <Select label="Captions" name="caption_style" defaultValue={kit.caption_style ?? ''}>
                     <option value="">Standard</option>
                     {Object.entries(CAPTIONS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </Select>
+                  <Select label="What to look for" name="ranking" defaultValue={kit.ranking ?? 'engagement'} hint="Used when AI helps to choose the moments.">
+                    {Object.entries(RANKINGS).map(([value, label]) => (
                       <option key={value} value={value}>{label}</option>
                     ))}
                   </Select>

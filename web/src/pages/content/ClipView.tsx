@@ -23,6 +23,7 @@ import { useDeleteClips, useJob, useRestore } from './jobs'
 import { SHAPE } from './shape'
 import { overall, Steps } from './Steps'
 import { Texts } from './Texts'
+import { Why } from './Why'
 
 function Player({ clip, version }: { clip: Clip; version: number }) {
   const { id } = useWorkspace()
@@ -50,7 +51,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   const [fetching, setFetching] = useState(false)
   const { stop, retry } = useJob()
   const refused = clip.review_status === 'changes_requested' || clip.review_status === 'rejected'
-  const why = useQuery({ ...requestsQuery(id, clip.id), enabled: refused }).data?.find((r) => r.decision)?.decision
+  const refusal = useQuery({ ...requestsQuery(id, clip.id), enabled: refused }).data?.find((r) => r.decision)?.decision
   const remove = useDeleteClips(onClose)
   const restore = useRestore(clip, () => setPicked(null))
   const version = picked ?? clip.version
@@ -84,10 +85,10 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
           {clip.error && !active && <p className="text-danger">{clip.error}</p>}
           {job?.status === 'running' && <Progress label="Progress of this clip" share={overall(clip.progress)} />}
         </div>
-        {refused && why && (
+        {refused && refusal && (
           <div className="rounded-control border border-warning/40 bg-warning/6 px-4 py-3">
-            <p className="text-sm text-text-2">{why.on_behalf_of ?? why.by} {why.decision === 'rejected' ? 'rejected this clip' : 'asked for changes'}</p>
-            <p className="mt-0.5 break-words whitespace-pre-wrap">{why.reason}</p>
+            <p className="text-sm text-text-2">{refusal.on_behalf_of ?? refusal.by} {refusal.decision === 'rejected' ? 'rejected this clip' : 'asked for changes'}</p>
+            <p className="mt-0.5 break-words whitespace-pre-wrap">{refusal.reason}</p>
           </div>
         )}
         {(active || job?.status === 'failed' || job?.status === 'cancelled') && (
@@ -121,6 +122,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             </>
           )}
         </dl>
+        {clip.why && <Why why={clip.why} />}
         <Assign clip={clip} />
         <ClipPosts clip={clip} />
         {versions.length > 1 && (

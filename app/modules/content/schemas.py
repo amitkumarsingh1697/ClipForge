@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.modules.brands.schemas import CaptionStyle, Format
+from app.modules.brands.schemas import CaptionStyle, Format, Ranking
 from app.modules.clients.routes import Person
 from app.modules.workspaces.schemas import Input, Name, Output
 
@@ -38,6 +38,7 @@ class Effects(Input):
 class Options(Effects):
     """How clips are made from a video. A source's own options win over its project's, and those over the brand's."""
     hook: bool | None = None
+    ranking: Ranking | None = None  # what makes a moment good
     formats: Annotated[list[Format], Field(min_length=1, max_length=4)] | None = None
     clips: Annotated[int, Field(ge=1, le=10)] | None = None
     clip_seconds: Annotated[int, Field(ge=15, le=300)] | None = None
@@ -132,6 +133,29 @@ class SourcePage(BaseModel):
 
 
 # ---------------------------------------------------------------- clips
+class Judged(BaseModel):
+    """0 to 10, each."""
+    relevance: float | None = None
+    engagement: float | None = None
+    completeness: float | None = None
+    hook: float | None = None
+    context: float | None = None
+
+
+class Why(BaseModel):
+    """Why this moment became a clip. A judgement of the moment, not a forecast of views."""
+    by: Literal["ai", "sound", "viewers", "live", "whole"]  # whole: the video was too short to choose from
+    strategy: Ranking = "engagement"
+    score: float | None = None  # 0 to 10: the parts below, weighed by the strategy
+    parts: Judged = Judged()
+    reason: str = ""
+    audience: str = ""
+    platform: str | None = None
+    confidence: Literal["low", "medium", "high"] | None = None
+    flags: list[str] = []  # what to check before it is posted
+    livelier_than: float | None = None  # the share of the video that is quieter, 0 to 1
+
+
 class ClipOut(Output):
     id: uuid.UUID
     client_id: uuid.UUID
@@ -142,6 +166,7 @@ class ClipOut(Output):
     start_s: float
     end_s: float
     score: float | None
+    why: Why | None  # null on clips from before this was kept
     render_status: Literal["queued", "rendering", "ready", "failed"]
     review_status: ReviewStatus
     assignee: Person | None
@@ -188,6 +213,12 @@ class Line(Input):
 Share = Annotated[float, Field(ge=0, le=1)]
 
 
+class CropMove(Input):
+    """From this second of the original on, the clip shows this part of the picture."""
+    at_s: Annotated[float, Field(ge=0)]
+    crop: Share | None  # null: it follows by itself again
+
+
 class NewVersion(Effects):
     """The changes to make. Only a new title or caption is ready at once; everything else renders the clip again."""
     base_version: Annotated[int, Field(ge=0)]  # the version that was edited
@@ -197,6 +228,7 @@ class NewVersion(Effects):
     cover_text: Short | None = None  # empty: chosen automatically
     cover_time: Annotated[float, Field(ge=0)] | None = None  # seconds into the clip; null: chosen automatically
     crop: Share | None = None  # 0 shows the left edge of the video, 1 the right one; null: chosen automatically
+    crop_moves: Annotated[list[CropMove], Field(max_length=50)] | None = None  # all the places chosen for a part of the clip
     lines: Annotated[list[Line], Field(max_length=2000)] | None = None  # all the captions, corrected
     start_s: Annotated[float, Field(ge=0)] | None = None
     end_s: Annotated[float, Field(gt=0)] | None = None
@@ -245,7 +277,10 @@ class Editing(BaseModel):
     end_s: float
     format: Format
     crop: float | None  # what a person chose
-    crop_at: float | None  # where it is now; null: the whole width is shown
+    crop_at: float | None  # where it starts now; null: the whole width is shown
+    crop_moves: list[CropMove]
+    crop_path: list[list[float]]  # [second, place]: where it is now at every second of the clip: it glides between two points
+    crop_people: int  # how many people it follows at most in one scene
     lines: list[Line]
     effects: Effects
     source: EditSource

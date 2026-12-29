@@ -80,22 +80,27 @@ def test_the_editor_changes_the_video(boss, clip, heard, storage, tmp_path):
 
     # A person decides what part of the picture is shown, and corrects the captions
     lines = now["lines"]
-    assert lines and all(clip["start_s"] <= x["start_s"] < x["end_s"] <= clip["end_s"] + 1 for x in lines)
+    around = pipeline.AROUND_S + 0.5  # a little more than the clip was listened to, to find the ends of sentences
+    assert lines and all(clip["start_s"] - around <= x["start_s"] < x["end_s"] <= clip["end_s"] + around for x in lines)
     lines[0]["text"] = lines[0]["text"].replace(lines[0]["text"].split()[0], "CORRECTED", 1)
     boss.ok("POST", f"{path}/versions", base_version=1, crop=0, lines=lines, zoom=False)
     assert work() == 1
     now = boss.get(f"{path}/editing")
     assert (now["version"], now["crop"], now["crop_at"]) == (2, 0, 0) and now["lines"] == lines
     assert not white(saved(boss, path, tmp_path / "2.mp4"))
+    assert now["crop_path"] == [[0, 0]] and now["crop_moves"] == []
     assert len(heard) == 1  # nothing is listened to twice
 
     # A longer clip: only what is new is added to the corrected captions
-    boss.ok("POST", f"{path}/versions", base_version=2, start_s=clip["start_s"] - 3, crop=None)
+    boss.ok("POST", f"{path}/versions", base_version=2, start_s=clip["start_s"] - 10, crop=None,
+            crop_moves=[{"at_s": clip["end_s"] - 1, "crop": 0}])
     assert work() == 1
     now = boss.get(f"{path}/editing")
     said = " ".join(x["text"] for x in now["lines"])
     assert len(heard) == 2 and said.count("CORRECTED") == 1 and now["lines"][0]["start_s"] < clip["start_s"]
     assert now["crop"] is None and now["crop_at"] > 0 and white(saved(boss, path, tmp_path / "3.mp4"))
+
+    assert now["crop_moves"] == [{"at_s": clip["end_s"] - 1, "crop": 0}] and now["crop_path"][-1][1] == 0
 
     versions = boss.get(f"{path}/versions")["items"]
     assert [v["version"] for v in versions] == [3, 2, 1] and len({v["content_hash"] for v in versions}) == 3

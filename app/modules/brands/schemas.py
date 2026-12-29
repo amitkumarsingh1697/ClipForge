@@ -12,6 +12,8 @@ Color = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f]*$")]
 Format = Literal["vertical", "portrait", "square", "landscape"]
 CaptionStyle = Literal["pop", "classic", "minimal", "none"]
+Ranking = Literal["engagement", "entertainment", "gaming", "educational", "storytelling", "thought_leadership", "promotional",
+                  "podcast", "interview"]  # app.services.scoring.STRATEGIES
 
 
 class Colors(Input):
@@ -23,10 +25,11 @@ class Colors(Input):
 
 
 class Kit(Input):
-    """Only what the renderer really draws. Own fonts are not possible yet."""
+    """Only what the engine really uses. Own fonts are not possible yet."""
     colors: Colors = Colors()
     caption_style: CaptionStyle | None = None
     formats: Annotated[list[Format], Field(max_length=4)] = []
+    ranking: Ranking | None = None  # what makes a moment good for this brand
     watermark: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40, pattern=r"^[^\x00-\x1f]*$")] = ""
     default_hashtags: Line = ""
     beat_volume: Annotated[float, Field(ge=0, le=1)] | None = None

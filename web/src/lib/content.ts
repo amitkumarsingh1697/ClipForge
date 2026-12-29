@@ -15,6 +15,11 @@ export const FORMATS: Record<Format, string> = {
 export const CAPTIONS: Record<Schemas['Kit']['caption_style'] & string, string> = {
   pop: 'Word by word', classic: 'Classic', minimal: 'Small, on a dark box', none: 'No captions',
 }
+/** What makes a moment good. The AI looks for it. */
+export const RANKINGS: Record<Schemas['Kit']['ranking'] & string, string> = {
+  engagement: 'Strong hooks and reactions', entertainment: 'Entertaining moments', gaming: 'Gaming highlights', educational: 'Useful lessons',
+  storytelling: 'Small stories', thought_leadership: 'Expert opinions', promotional: 'Reasons to buy', podcast: 'Quotable podcast moments', interview: 'Questions with good answers',
+}
 /** What the engine can add to a clip. */
 export type Switch = 'captions' | 'hook' | 'cover_intro' | 'tease' | 'replay' | 'jump_cuts' | 'zoom' | 'beat' | 'progress_bar'
 export const SWITCHES: Record<Switch, string> = {
