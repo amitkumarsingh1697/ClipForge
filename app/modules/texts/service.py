@@ -13,6 +13,7 @@ from app.core.tenancy import TenantSession
 from app.modules.ai_gateway import service as ai
 from app.modules.audit.service import record
 from app.modules.brands.models import Brand
+from app.modules.billing import service as billing
 from app.modules.clients import service as clients
 from app.modules.content.models import Clip, ContentProject
 from app.modules.production import jobs
@@ -75,6 +76,7 @@ def notes(row: WrittenText, avoid: list[str]) -> list[str]:
 
 
 def _queue(s: TenantSession, row: WrittenText) -> None:
+    billing.need_open(s)
     row.status, row.error = "writing", None
     s.flush()
     jobs.enqueue(s, "write", row.client_id, row.id, key=f"write:{row.id}:{uuid.uuid4()}")

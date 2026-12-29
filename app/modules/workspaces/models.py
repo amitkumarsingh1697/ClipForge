@@ -7,10 +7,10 @@ from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Index,
 from sqlalchemy.dialects.postgresql import ARRAY, BYTEA, CITEXT, TEXT, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.models import Base, HasId, TenantOwned, now_column
+from app.core.models import Base, HasId, Tenant, TenantOwned, now_column
 
 
-class Organization(HasId, Base):
+class Organization(Tenant, Base):
     """An agency workspace: the tenant. Its own id plays the part of org_id."""
     __tablename__ = "organizations"
     __table_args__ = (CheckConstraint("retention_days > 0"),)

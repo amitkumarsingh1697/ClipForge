@@ -25,7 +25,7 @@ class Notification(HasId, TenantOwned, Base):
         Index("notifications_mail", "email_after", postgresql_where=text("email_status IN ('due', 'sending')")),
         Index("notifications_age", "created_at"))
 
-    client_id: Mapped[uuid.UUID]
+    client_id: Mapped[uuid.UUID | None]  # none: about the workspace
     clip_id: Mapped[uuid.UUID | None]
     membership_id: Mapped[uuid.UUID]
     event_key: Mapped[str]

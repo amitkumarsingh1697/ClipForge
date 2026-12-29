@@ -1,4 +1,4 @@
-"""Stand-ins for YouTube, Instagram, Facebook and TikTok, for the tests and for trying ClipForge out.
+"""Stand-ins for YouTube, Instagram, Facebook, TikTok and Razorpay, for the tests and for trying ClipForge out.
 
 They speak as much of the real interfaces as app/modules/social uses, written from the platforms' documentation. They
 can't show that the real platforms accept what ClipForge sends: that needs registered apps and real accounts.
@@ -7,7 +7,9 @@ Anyone can sign in with any name. "acme" then has the channel "acme TV", the Pag
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import html
 import itertools
 import json
@@ -17,6 +19,7 @@ import time
 from collections import Counter
 from urllib.parse import urlencode
 
+import httpx
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -43,6 +46,11 @@ class World:
         self.numbers: dict[str, dict] = {}           # post id: views and so on
         self.drive: dict[str, dict] = {}             # file id: {login, name, mimeType, data, canDownload}
         self.picked: set[tuple[str, str]] = set()    # (login, file id): all that the permission drive.file opens
+        self.plans: dict[str, dict] = {}             # Razorpay's
+        self.subs: dict[str, dict] = {}
+        self.invoices: list[dict] = []
+        self.shop = ""                               # where ClipForge listens to Razorpay's messages
+        self.here = getattr(self, "here", "")        # this server's own address
         self.cut: list[int] = []                     # the next downloads break off after so many bytes
 
     def new(self, kind: str) -> str:
@@ -449,11 +457,141 @@ async def tiktok(request: Request, path: str) -> Response:
     return _tiktok(code="invalid_params", status=400)
 
 
+# ---------------------------------------------------------------- Razorpay
+RAZORPAY = {"RAZORPAY_KEY_ID": "rzp_test_standin", "RAZORPAY_KEY_SECRET": "r-secret", "RAZORPAY_WEBHOOK_SECRET": "r-hook"}
+MONTH_S = 30 * 24 * 3600
+
+
+def _entity(x: dict) -> dict:
+    return {k: v for k, v in x.items() if not k.startswith("_")}
+
+
+def tell_shop(event: str, sub: dict, times: int = 1) -> None:
+    """A signed message to ClipForge, when it listens."""
+    if not w.shop:
+        return
+    body = json.dumps({"entity": "event", "event": event, "contains": ["subscription"], "payload": {"subscription": {"entity": _entity(sub)}}}).encode()
+    headers = {"X-Razorpay-Signature": hmac.new(b"r-hook", body, hashlib.sha256).hexdigest(), "x-razorpay-event-id": w.new("evt_"),
+               "Content-Type": "application/json"}
+
+    def send() -> None:
+        for _ in range(times):
+            try:
+                httpx.post(f"{w.shop}/api/v1/webhooks/razorpay", content=body, headers=headers, timeout=5)
+            except httpx.HTTPError:
+                pass
+    threading.Thread(target=send, daemon=True).start()
+
+
+def _invoice(sub: dict, amount: int) -> None:
+    now = int(time.time())
+    w.invoices.append({"id": w.new("inv_"), "subscription_id": sub["id"], "payment_id": w.new("pay_"), "status": "paid", "amount": amount,
+                       "amount_paid": amount, "paid_at": now, "currency": "INR"})
+
+
+def charge(sub_id: str, works: bool = True) -> None:
+    """The monthly payment, or the first one."""
+    with w.lock:
+        sub, now = w.subs[sub_id], int(time.time())
+        if works:
+            _invoice(sub, w.plans[sub["plan_id"]]["item"]["amount"])
+            sub |= {"status": "active", "current_start": now, "current_end": now + MONTH_S, "paid_count": sub["paid_count"] + 1}
+        else:
+            sub["status"] = "pending"
+    tell_shop("subscription.charged" if works else "subscription.pending", sub)
+
+
+def pay(sub_id: str) -> None:
+    """The customer confirms on the payment page."""
+    with w.lock:
+        sub = w.subs[sub_id]
+        if sub["status"] in ("pending", "halted"):
+            return charge(sub_id)
+        if sub["status"] != "created":
+            return None
+        for addon in sub["_addons"]:
+            _invoice(sub, addon["item"]["amount"])
+        if not sub["start_at"]:
+            return charge(sub_id)
+        sub["status"] = "authenticated"
+    return tell_shop("subscription.authenticated", sub)
+
+
+def end(sub_id: str, status: str = "cancelled") -> None:
+    with w.lock:
+        w.subs[sub_id] |= {"status": status, "ended_at": int(time.time())}
+    tell_shop(f"subscription.{status}", w.subs[sub_id])
+
+
+def _razorpay_error(words: str) -> Response:
+    return JSONResponse({"error": {"code": "BAD_REQUEST_ERROR", "description": words}}, 400)
+
+
+async def razorpay(request: Request, path: str) -> Response:
+    sent = base64.b64decode(request.headers.get("authorization", "").removeprefix("Basic ") or b"").decode()
+    if sent != "rzp_test_standin:r-secret":
+        return JSONResponse({"error": {"code": "BAD_REQUEST_ERROR", "description": "Authentication failed"}}, 401)
+    path = path.removeprefix("v1/")
+    if refused := _refused(f"{request.method} {path.partition('/')[0]}"):
+        return refused
+    body = await request.json() if request.method == "POST" else {}
+    if path == "plans":
+        x = {"id": w.new("plan_"), "entity": "plan", **body}
+        w.plans[x["id"]] = x
+        return JSONResponse(x)
+    if path == "invoices":
+        q = request.query_params
+        mine = [x for x in w.invoices if x["subscription_id"] == q["subscription_id"]][::-1]
+        skip = int(q.get("skip", 0))
+        return JSONResponse({"entity": "collection", "items": mine[skip:skip + int(q.get("count", 10))]})
+    if path == "subscriptions":
+        if extra := set(body) - {"plan_id", "total_count", "quantity", "start_at", "expire_by", "customer_notify", "addons", "notes"}:
+            return _razorpay_error(f"{extra} is/are not required and should not be sent")
+        if body["plan_id"] not in w.plans or body.get("start_at", time.time() + 9) < time.time():
+            return _razorpay_error("The plan doesn't exist, or the start is in the past")
+        sid = w.new("sub_")
+        w.subs[sid] = {"id": sid, "entity": "subscription", "plan_id": body["plan_id"], "status": "created", "current_start": None, "current_end": None,
+                       "start_at": body.get("start_at"), "paid_count": 0, "short_url": f"{w.here}/rzp.io/{sid}", "_addons": body.get("addons", [])}
+        return _step("subscribe", JSONResponse(_entity(w.subs[sid])))
+    _, sid, *action = path.split("/")
+    sub = w.subs.get(sid)
+    if sub is None:
+        return _razorpay_error("The id provided does not exist")
+    if action == ["cancel"]:
+        if sub["status"] in ("cancelled", "completed", "expired"):
+            return _razorpay_error("Subscription is not cancellable in cancelled status.")
+        if body["cancel_at_cycle_end"]:
+            if sub["status"] != "active":
+                return _razorpay_error("Subscription cannot be cancelled since no billing cycle is going on")
+            sub["_cancel_at_end"] = True
+        else:
+            end(sid)
+        return _step("cancel", JSONResponse(_entity(sub)))
+    return JSONResponse(_entity(sub))
+
+
+async def pay_page(request: Request, path: str) -> Response:
+    sub = w.subs.get(path)
+    if sub is None:
+        return HTMLResponse("gone", 404)
+    if request.query_params.get("do") == "pay":
+        pay(path)
+    elif request.query_params.get("do") == "fail" and sub["status"] == "active":
+        charge(path, works=False)
+    amount = sum(a["item"]["amount"] for a in sub["_addons"]) or (0 if sub["start_at"] else w.plans[sub["plan_id"]]["item"]["amount"])
+    todo = sub["status"] in ("created", "pending", "halted")
+    return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><title>Razorpay (stand-in)</title>
+        <h1>Razorpay stand-in</h1><p>This is not Razorpay. It is a part of ClipForge's tests, and no money moves.</p>
+        <p>{html.escape(w.plans[sub['plan_id']]['item']['name'])}: <b>{amount / 100:.2f} rupees now</b>. Status: {sub['status']}</p>
+        {'<form><button name="do" value="pay">Pay</button></form>' if todo else '<p>Done. You can close this page.</p>'}</html>""")
+
+
 # ---------------------------------------------------------------- one server for all
 HOSTS = {"accounts.google.com": google, "oauth2.googleapis.com": google, "www.googleapis.com": google, "youtubeanalytics.googleapis.com": google,
          "docs.google.com": picker,
          "www.facebook.com": meta, "graph.facebook.com": meta, "rupload.facebook.com": rupload,
-         "www.tiktok.com": tiktok, "open.tiktokapis.com": tiktok, "open-upload.tiktokapis.com": tiktok}
+         "www.tiktok.com": tiktok, "open.tiktokapis.com": tiktok, "open-upload.tiktokapis.com": tiktok,
+         "api.razorpay.com": razorpay, "rzp.io": pay_page}
 
 
 async def every(request: Request) -> Response:
@@ -462,6 +600,12 @@ async def every(request: Request) -> Response:
         if path == "drive":  # a file in this person's Drive
             q = request.query_params
             return JSONResponse(add_to_drive(q["login"], q["name"], await request.body()))
+        if path == "charge":  # what Razorpay does by itself after a month
+            q = request.query_params
+            charge(q["sub"], works=q.get("works", "1") == "1")
+            return JSONResponse({})
+        if path == "subscriptions":
+            return JSONResponse([_entity(x) for x in w.subs.values()])
         if path == "posts":
             return JSONResponse(w.posts)
         if path == "numbers":  # what this post has reached
@@ -487,6 +631,7 @@ def serve(port: int) -> uvicorn.Server:
     """In a thread of this process."""
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", access_log=False))
     threading.Thread(target=server.run, daemon=True).start()
+    w.here = f"http://localhost:{port}"
     while not server.started:
         time.sleep(0.02)
     return server
@@ -494,3 +639,5 @@ def serve(port: int) -> uvicorn.Server:
 
 SETTINGS = {"GOOGLE_CLIENT_ID": "123456-id", "GOOGLE_PICKER_KEY": "g-key", "GOOGLE_CLIENT_SECRET": "g-secret", "META_APP_ID": "m-id", "META_APP_SECRET": "m-secret",
             "TIKTOK_CLIENT_KEY": "t-key", "TIKTOK_CLIENT_SECRET": "t-secret"}
+# Who sells, on the stand-in's invoices. This GSTIN is made up
+SELLER = {"SELLER_NAME": "ClipForge (test)", "SELLER_ADDRESS": "1 Test Street\nBengaluru 560001", "SELLER_EMAIL": "billing@clipforge.test"}

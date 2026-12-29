@@ -20,6 +20,17 @@ GRAPH_API_VERSION = "v26.0"
 RETIRED_GRAPH_API = 21  # v21.0 stops on 2027-01-21; see developers.facebook.com/docs/graph-api/changelog/versions
 
 
+def valid_gstin(v: str) -> bool:
+    """15 characters: state, PAN, a number, Z and a check character over the others."""
+    if not re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]", v):
+        return False
+    digits, total = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0
+    for i, c in enumerate(v[:14]):
+        n = digits.index(c) * (i % 2 + 1)
+        total += n // 36 + n % 36
+    return v[14] == digits[-total % 36]
+
+
 class Settings(BaseSettings):
     # env_ignore_empty: a blank `KEY=` line in .env means "use the default", not "parse an empty string"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
@@ -57,6 +68,17 @@ class Settings(BaseSettings):
     tiktok_client_secret: str = ""
     youtube_insights: bool = False    # learn from YouTube's numbers too: only after YouTube has allowed derived metrics
     platforms_test_url: str = ""      # stand-ins for all platforms, on this computer only (scripts/platform_double.py)
+    # Payments. Without all three keys nothing is sold, new workspaces get the Preview plan, and nobody has a trial
+    razorpay_key_id: str = ""         # rzp_test_… or rzp_live_…
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    trial_days: int = 14
+    # Who sells ClipForge: on the invoices and on the public pages
+    seller_name: str = ""
+    seller_address: str = ""
+    seller_email: str = ""
+    seller_gstin: str = ""            # with it, prices get 18% GST on top. Without it, no tax is charged
+    seller_sac: str = ""              # the service code on GST invoices. The accountant knows it
     # S3-compatible storage. Leave the endpoint empty for AWS
     storage_endpoint: str = ""
     storage_region: str = "auto"
@@ -161,6 +183,13 @@ class Settings(BaseSettings):
     default_hashtags: str = "#shorts"
     host: str = "127.0.0.1"
     port: int = 8000
+
+    @field_validator("seller_gstin")
+    @classmethod
+    def _gstin(cls, v: str) -> str:
+        if v and not valid_gstin(v):
+            raise ValueError("SELLER_GSTIN is not a valid GSTIN")
+        return v
 
     @field_validator("graph_api_version")
     @classmethod

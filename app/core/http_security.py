@@ -15,6 +15,7 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 MAX_BODY = 3 * 1024 * 1024  # a logo is the largest thing sent here; videos go straight to storage
 
 
+WEBHOOKS = "/api/v1/webhooks/"  # from servers and not from pages. Their signature is checked instead
 API_POLICY = "default-src 'none'; frame-ancestors 'none'"
 
 
@@ -82,7 +83,7 @@ class ApiSecurity:
         if scope["path"] != "/health":  # load balancers ask by address
             if headers.get("host", "").lower() != self.host:
                 refused = 400, "bad_request", "This address isn't served here."
-            elif scope["method"] not in SAFE_METHODS and headers.get("origin", "").lower() != self.origin:
+            elif scope["method"] not in SAFE_METHODS and not scope["path"].startswith(WEBHOOKS) and headers.get("origin", "").lower() != self.origin:
                 refused = 403, "forbidden", "Refused: this request did not come from ClipForge's own pages."
             elif "transfer-encoding" in headers:  # browsers always say how much they send
                 refused = 411, "bad_request", "The length of the request is missing."

@@ -20,9 +20,11 @@ SeeMembers = Annotated[Context, Depends(require("members.manage", "clients.manag
 
 def _workspace(ctx: Context) -> schemas.WorkspaceOut:
     org = service.get(ctx)
+    state, until = ("ok", None) if ctx.is_external else service.plan_state(ctx)  # the client's people have no part in it
     return schemas.WorkspaceOut(
         id=org.id, name=org.name, slug=org.slug, timezone=org.timezone, retention_days=org.retention_days,
         logo_url=org.logo_key and storage.link(org.logo_key, "image/png"), created_at=org.created_at,
+        plan_state=state, plan_until=until,
         me=schemas.Me(membership_id=ctx.membership_id, role=ctx.role_key, permissions=sorted(ctx.permissions),
                       all_clients=ctx.all_clients, is_external=ctx.is_external))
 

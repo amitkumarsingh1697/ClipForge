@@ -509,6 +509,7 @@ def restore(ctx: Context, clip_id: uuid.UUID, base_version: int, number: int) ->
 
 def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> None:
     with ctx.session() as s:
+        billing.need_open(s)
         row, current = _to_edit(s, ctx, clip_id, base_version)
         notes = _notes(changes)
         if "title" in changes:

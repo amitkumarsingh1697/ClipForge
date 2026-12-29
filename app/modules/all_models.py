@@ -4,7 +4,7 @@ from app.core.rate_limit import RateLimit
 from app.modules.ai_gateway.models import AiRun
 from app.modules.analytics.models import LearnedModel, PostNumbers
 from app.modules.audit.models import AuditEvent
-from app.modules.billing.models import Plan, Usage
+from app.modules.billing.models import BillingAccount, Invoice, InvoiceNumber, PaymentEvent, Plan, ProviderPrice, Subscription, Usage
 from app.modules.brands.models import Brand
 from app.modules.campaigns.models import Campaign
 from app.modules.clients.models import Client, ClientAssignment
@@ -23,5 +23,5 @@ from app.modules.texts.models import WrittenText
 from app.modules.uploads.models import Upload
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
 
-__all__ = ["AiRun", "ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "Invitation", "Job", "Membership",
-           "Notification", "Organization", "Plan", "Post", "PostNumbers", "LearnedModel", "RateLimit", "Role", "DriveLogin", "Report", "ReportLink", "ReportSchedule", "Snapshot", "SocialAccount", "SocialConnection", "SourceVideo", "Template", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken", "WrittenText"]
+__all__ = ["AiRun", "ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "BillingAccount", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "Invitation", "Invoice", "InvoiceNumber", "Job", "Membership",
+           "Notification", "Organization", "PaymentEvent", "Plan", "ProviderPrice", "Subscription", "Post", "PostNumbers", "LearnedModel", "RateLimit", "Role", "DriveLogin", "Report", "ReportLink", "ReportSchedule", "Snapshot", "SocialAccount", "SocialConnection", "SourceVideo", "Template", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken", "WrittenText"]

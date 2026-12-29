@@ -52,6 +52,7 @@ KINDS = {
     "post_failed": Kind(True, True),
     "report_ready": Kind(True, True),
     "report_sent": Kind(True, False),
+    "billing": Kind(True, True),
     "client_asked": Kind(True, True, client=True),
     "agency_wrote": Kind(True, True, client=True),
 }
@@ -100,6 +101,20 @@ def tell(s: TenantSession, by: Actor | None, event: str, client_id: uuid.UUID, w
         s.execute(insert(Notification).values(rows).on_conflict_do_nothing())
 
 
+def tell_owners(s: TenantSession, event: str, words: str, path: str) -> None:
+    """News about the plan and its payment, for everyone who can do something about it."""
+    due = datetime.now(UTC) + timedelta(seconds=get_settings().notice_delay_s)
+    rows = []
+    for member, role in s.execute(select(Membership, Role).join(Role, Role.id == Membership.role_id)
+                                  .where(Membership.status == "active")):
+        app, email = _wants(member, "billing")
+        if "billing.manage" in role.permissions and (app or email):
+            rows.append({"org_id": s.org_id, "membership_id": member.id, "event_key": event, "kind": "billing", "text": _line(words, 200),
+                         "path": path, "in_app": app, "email_status": "due" if email else None, "email_after": due if email else None})
+    if rows:
+        s.execute(insert(Notification).values(rows).on_conflict_do_nothing())
+
+
 def given(s: TenantSession, by: Actor, member_id: uuid.UUID | None, client_id: uuid.UUID, what: str, path: str,
           clip_id: uuid.UUID | None = None) -> None:
     """Somebody was given work."""
@@ -122,7 +137,7 @@ def forget(s: TenantSession, event: str) -> None:
 # ---------------------------------------------------------------- in the app
 def _mine(ctx: Context):
     return (Notification.membership_id == ctx.membership_id, Notification.in_app,
-            Notification.client_id.in_(clients.visible_ids(ctx)))
+            Notification.client_id.is_(None) | Notification.client_id.in_(clients.visible_ids(ctx)))
 
 
 def listing(ctx: Context, limit: int, after: tuple[datetime, uuid.UUID] | None) -> tuple[list[Notification], int]:
@@ -205,7 +220,7 @@ def _send_one(org_id: uuid.UUID) -> bool:
         sees = None if role.all_clients else set(s.scalars(select(ClientAssignment.client_id).where(
             ClientAssignment.membership_id == member.id)))
         wanted = [r for r in rows if r.read_at is None and r.created_at > now - OLD_NEWS and member.status == "active"
-                  and org.deleted_at is None and (sees is None or r.client_id in sees)]
+                  and org.deleted_at is None and (sees is None or r.client_id is None or r.client_id in sees)]
         for r in rows:
             r.email_status = "sending" if r in wanted else "skipped"
             r.email_attempts += r in wanted

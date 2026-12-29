@@ -20,6 +20,7 @@ from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, claim_from, tenant_session, workspaces_from
 from app.modules.audit.service import record
+from app.modules.billing import service as billing
 from app.modules.clients import service as clients
 from app.modules.content.models import Clip, ContentProject, SourceVideo
 from app.modules.notifications import service as notifications
@@ -254,6 +255,7 @@ def retry(ctx: Context, job_id: uuid.UUID) -> Job:
         job = _load(s, ctx, job_id)
         if job.status not in ("failed", "cancelled"):
             raise ApiError(409, "wrong_state", "Only a job that failed or was cancelled can be tried again.")
+        billing.need_open(s)
         job.status, job.attempt, job.cancel_requested = "queued", 0, False
         job.error = job.error_code = job.finished_at = None
         job.run_after = datetime.now(UTC)
