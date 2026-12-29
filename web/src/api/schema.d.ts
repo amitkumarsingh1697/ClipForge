@@ -818,6 +818,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Checks */
+        get: operations["get_checks_api_v1_orgs__org_id__clips__clip_id__checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clips/{clip_id}/client-decision": {
         parameters: {
             query?: never;
@@ -1695,6 +1712,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description The workspace's own first. With `client_id`, only those that a project of this client can start with.
+         */
+        get: operations["list_templates_api_v1_orgs__org_id__templates_get"];
+        put?: never;
+        /** Create Template */
+        post: operations["create_template_api_v1_orgs__org_id__templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Template */
+        put: operations["change_template_api_v1_orgs__org_id__templates__template_id__put"];
+        post?: never;
+        /** Delete Template */
+        delete: operations["delete_template_api_v1_orgs__org_id__templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/uploads": {
         parameters: {
             query?: never;
@@ -2290,6 +2346,26 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** Check */
+        Check: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sensitive" | "texts" | "hook" | "context" | "captions" | "sound" | "brand" | "duplicate";
+            /** Text */
+            text: string;
+        };
+        /**
+         * CheckList
+         * @description What to look at before this clip goes out. Reminders, not a decision about what is allowed.
+         */
+        CheckList: {
+            /** Items */
+            items: components["schemas"]["Check"][];
+            /** Version */
+            version: number;
         };
         /** Choice */
         "Choice-Output": {
@@ -3159,7 +3235,11 @@ export interface components {
              * @default {
              *       "audience": "",
              *       "avoid": [],
+             *       "cta": "",
+             *       "industry": "",
              *       "language": "",
+             *       "prefer": [],
+             *       "rules": [],
              *       "tone": ""
              *     }
              */
@@ -3415,6 +3495,20 @@ export interface components {
              */
             upload_id: string;
         };
+        /** NewTemplate */
+        NewTemplate: {
+            /**
+             * About
+             * @default
+             */
+            about: string;
+            /** Client Id */
+            client_id?: string | null;
+            /** Name */
+            name: string;
+            /** @default {} */
+            options: components["schemas"]["Options"];
+        };
         /** NewTime */
         NewTime: {
             /**
@@ -3557,6 +3651,8 @@ export interface components {
         Options: {
             /** Beat */
             beat?: boolean | null;
+            /** Brief */
+            brief?: string | null;
             /** Caption Style */
             caption_style?: ("pop" | "box" | "classic" | "minimal" | "none") | null;
             /** Captions */
@@ -4469,6 +4565,25 @@ export interface components {
             /** Member Ids */
             member_ids: string[];
         };
+        /** TemplateList */
+        TemplateList: {
+            /** Items */
+            items: components["schemas"]["TemplateOut"][];
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /** About */
+            about: string;
+            /** Built In */
+            built_in: boolean;
+            /** Client Id */
+            client_id: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            options: components["schemas"]["Options"];
+        };
         /** Total */
         Total: {
             /** Known */
@@ -4655,10 +4770,30 @@ export interface components {
              */
             avoid: string[];
             /**
+             * Cta
+             * @default
+             */
+            cta: string;
+            /**
+             * Industry
+             * @default
+             */
+            industry: string;
+            /**
              * Language
              * @default
              */
             language: string;
+            /**
+             * Prefer
+             * @default []
+             */
+            prefer: string[];
+            /**
+             * Rules
+             * @default []
+             */
+            rules: string[];
             /**
              * Tone
              * @default
@@ -6799,6 +6934,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_checks_api_v1_orgs__org_id__clips__clip_id__checks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckList"];
                 };
             };
             /** @description Validation Error */
@@ -8962,6 +9129,140 @@ export interface operations {
             header?: never;
             path: {
                 source_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_templates_api_v1_orgs__org_id__templates_get: {
+        parameters: {
+            query?: {
+                client_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_template_api_v1_orgs__org_id__templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTemplate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_template_api_v1_orgs__org_id__templates__template_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTemplate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_template_api_v1_orgs__org_id__templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
                 org_id: string;
             };
             cookie?: never;

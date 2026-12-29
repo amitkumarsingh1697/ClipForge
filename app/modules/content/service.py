@@ -31,6 +31,7 @@ from app.modules.production import jobs
 from app.modules.review import state as review
 from app.modules.uploads import service as uploads
 from app.modules.workspaces.models import Organization
+from app.services import checks
 
 After = tuple[datetime, uuid.UUID] | None
 SOMEDAY = datetime(9999, 1, 1, tzinfo=UTC)  # sorts work without a date behind everything else
@@ -41,7 +42,7 @@ SPEC_FIELDS = ("format", "captions", "captions_language", "caption_style", "hook
                "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text", "crop", "crop_moves",
                "cover_time")
 STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at", "crop_path", "translation", "cues",
-                "crop_people", "caption_note")  # what else it takes to go on from an older version
+                "crop_people", "caption_note", "caption_error", "llm_error", "sound")  # what else it takes to go on from an older version
 
 
 def _visible(ctx: Context, model: type) -> Select:
@@ -359,6 +360,24 @@ def version(ctx: Context, clip_id: uuid.UUID, number: int | None) -> tuple[Clip,
     if found is None:
         raise ApiError(404, "not_found", "This clip has no such finished version.")
     return row, found
+
+
+def check(ctx: Context, clip_id: uuid.UUID) -> tuple[int, list[dict]]:
+    """What a person should look at before the newest finished version goes out."""
+    row, current = version(ctx, clip_id, None)
+    with ctx.session() as s:
+        brand = s.scalar(select(Brand).join(ContentProject, ContentProject.brand_id == Brand.id)
+                         .where(ContentProject.id == row.project_id))
+        others = select(Clip).where(Clip.id != row.id, Clip.client_id == row.client_id, Clip.format == row.format,
+                                    Clip.review_status != "rejected")
+        shared = func.least(Clip.end_s, row.end_s) - func.greatest(Clip.start_s, row.start_s)
+        twin = s.scalar(others.where(Clip.source_id == row.source_id, shared > 0.5 * func.least(
+            Clip.end_s - Clip.start_s, row.end_s - row.start_s)).order_by(shared.desc()).limit(1))
+        same_title = s.scalar(select(others.where(func.lower(Clip.title) == (row.title or "").lower()).exists()))
+    return current.version, checks.find(
+        row.engine_meta, start=row.start_s, end=row.end_s, title=row.title or "", copy=current.copy, voice=brand.voice,
+        older_look=current.brand_kit_version is not None and current.brand_kit_version < brand.kit_version,
+        same_moment=(twin.title or "another clip") if twin else None, same_title=same_title and twin is None)
 
 
 def editing(ctx: Context, clip_id: uuid.UUID) -> dict:

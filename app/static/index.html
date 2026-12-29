@@ -738,9 +738,10 @@ function clipHtml(c) {
       ${m.hook_text ? `<div class="hookline">Hook: <b>${esc(m.hook_text)}</b></div>` : ""}
       ${tags ? `<div class="tags">${esc(tags)}</div>` : ""}
       ${m.why && m.why.reason ? `<div class="meta">Why: ${esc(m.why.reason)}</div>` : ""}
+      ${m.checks ? (m.checks.length ? `<details class="warn-text"><summary>${m.checks.length} thing${m.checks.length > 1 ? "s" : ""} to check before posting</summary>${m.checks.map((x) => `<div>• ${esc(x.text)}</div>`).join("")}</details>` : "") : `
       ${m.why && (m.why.flags || []).length ? `<div class="warn-text">Check before posting: ${esc(m.why.flags.join(", "))}</div>` : ""}
       ${m.caption_error ? `<div class="warn-text">Captions: ${esc(m.caption_error.slice(0, 120))}</div>` : ""}
-      ${m.caption_note ? `<div class="warn-text">${esc(m.caption_note)}</div>` : ""}
+      ${m.caption_note ? `<div class="warn-text">${esc(m.caption_note)}</div>` : ""}`}
       <div class="chips"><span class="status ${c.status}">${esc(LABEL[c.status] || c.status)}</span>${chips.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>
       ${sched}
       ${links.length ? `<div class="meta">${links.join(" · ")}${views ? ` · 👁 ${nf(views)}` : ""}${m.earnings_est ? ` · <span class="money">$${m.earnings_est.toFixed(2)}</span>` : ""}</div>` : ""}

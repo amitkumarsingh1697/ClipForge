@@ -19,6 +19,7 @@ Stage = Literal["brief", "intake", "production", "internal_review", "client_revi
                 "archived"]
 
 
+Brief = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300, pattern=r"^[^\x00-\x1f]*$")]
 ReviewStatus = Literal["draft", "internal_review", "internal_approved", "client_review", "changes_requested", "approved", "rejected"]
 
 
@@ -44,6 +45,7 @@ class Options(Effects):
     """How clips are made from a video. A source's own options win over its project's, and those over the brand's."""
     hook: bool | None = None
     spoken_language: Language | None = None  # left out: it is recognised
+    brief: Brief | None = None  # for the AI: what the texts of these clips are for
     ranking: Ranking | None = None  # what makes a moment good
     formats: Annotated[list[Format], Field(min_length=1, max_length=4)] | None = None
     clips: Annotated[int, Field(ge=1, le=10)] | None = None
@@ -251,6 +253,17 @@ class NewVersion(Effects):
         found = self.model_dump(exclude={"base_version"}, exclude_unset=True)
         return {k: v for k, v in found.items() if (v is not None or k in ("cover_time", "crop"))
                 and not (k == "rewrite" and v is False)}
+
+
+class Check(BaseModel):
+    kind: Literal["sensitive", "texts", "hook", "context", "captions", "sound", "brand", "duplicate"]
+    text: str
+
+
+class CheckList(BaseModel):
+    """What to look at before this clip goes out. Reminders, not a decision about what is allowed."""
+    version: int
+    items: list[Check]
 
 
 class Restore(Input):

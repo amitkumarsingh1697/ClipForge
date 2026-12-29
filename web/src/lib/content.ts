@@ -142,6 +142,19 @@ export const brandQuery = (id: string, brand_id: string) =>
     refetchInterval: (q) => (q.state.data?.preview.status === 'working' ? 1500 : false),
   })
 
+/** With a client: what a project of this client can start with. */
+export const templatesQuery = (id: string, client_id?: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'templates', client_id],
+    queryFn: async () => (await get(api.GET('/api/v1/orgs/{org_id}/templates', { params: { path: { org_id: id }, query: { client_id } } }))).items,
+  })
+
+export const checksQuery = (id: string, clip_id: string, version: number) =>
+  queryOptions({
+    queryKey: ['org', id, 'clip', clip_id, 'checks', version],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/clips/{clip_id}/checks', { params: { path: { org_id: id, clip_id } } })),
+  })
+
 export const dashboardQuery = (id: string) =>
   queryOptions({
     queryKey: ['org', id, 'dashboard'],

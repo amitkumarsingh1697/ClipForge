@@ -13,7 +13,7 @@ from app.core.errors import ApiError
 from app.core.paging import after, marker
 from app.modules.clients import service as clients
 from app.modules.content import service
-from app.modules.content.schemas import (Assignment, ClipOut, ClipPage, Dashboard, DayCount, Editing,
+from app.modules.content.schemas import (Assignment, CheckList, ClipOut, ClipPage, Dashboard, DayCount, Editing,
                                          Effects, Media, NewProject, NewSource, NewVersion,
                                          Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
                                          StageCount, Task, VersionList, VersionOut, WorkList)
@@ -207,6 +207,12 @@ def list_versions(clip_id: uuid.UUID, ctx: See) -> VersionList:
 def edit_clip(clip_id: uuid.UUID, body: NewVersion, ctx: Edit) -> ClipOut:
     service.edit(ctx, clip_id, body.base_version, body.changes())
     return clips_out(ctx, [service.clip(ctx, clip_id)])[0]
+
+
+@router.get("/clips/{clip_id}/checks")
+def get_checks(clip_id: uuid.UUID, ctx: See) -> CheckList:
+    version, found = service.check(ctx, clip_id)
+    return CheckList(version=version, items=found)
 
 
 @router.get("/clips/{clip_id}/editing")

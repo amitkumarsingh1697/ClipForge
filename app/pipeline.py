@@ -14,7 +14,7 @@ from pathlib import Path
 
 from app.config import get_settings
 from app.engine.context import carry, current
-from app.services import (highlight_ai, ingest, learning, llm, moments, music, reframe, rights, scoring, seo,
+from app.services import (checks, highlight_ai, ingest, learning, llm, moments, music, reframe, rights, scoring, seo,
                           subtitles, telegram_bot, transcriber, translate, video_editor)
 from app.utils import campaigns, progress, runtime_settings
 from app.utils.errors import public_error, report
@@ -303,6 +303,13 @@ def _transcript(raw: Path, start: float, end: float, rs: dict) -> list:
                                         language=chosen or s.whisper_language)
 
 
+def _heard(raw: Path, start: float, end: float, rs: dict) -> tuple[list, list]:
+    """The words as [start, end, text] in the original's seconds, and which of them were hard to hear."""
+    found = _transcript(raw, start, end, rs)
+    items = [[round(start + w.start, 3), round(start + w.end, 3), w.text] for w in found]
+    return items, [[x[0], x[2]] for x, w in zip(items, found, strict=True) if w.unsure]
+
+
 def _clip_words(job_id: str, meta: dict, raw: Path, start: float, end: float, rs: dict) -> list:
     """What is said in a clip. With `keep_words` the words are kept in the original video's seconds, so that a person can
     correct them: whatever was heard or corrected before is not listened to again, also after the clip was trimmed."""
@@ -310,7 +317,8 @@ def _clip_words(job_id: str, meta: dict, raw: Path, start: float, end: float, rs
         return _transcript(raw, start, end, rs)
     kept = meta.get("words") or {"from": start, "to": start, "items": []}
     if not (kept["from"] <= start + 0.01 and end - 0.01 <= kept["to"]):
-        heard = [[round(start + w.start, 3), round(start + w.end, 3), w.text] for w in _transcript(raw, start, end, rs)]
+        heard, unsure = _heard(raw, start, end, rs)
+        unsure = (kept.get("unsure") or []) + unsure
         a, b = kept["from"], kept["to"]
         if a < b and a < end and start < b:
             taken = [(x, y) for x, y, _ in kept["items"]] + [(a, b)]
@@ -318,6 +326,7 @@ def _clip_words(job_id: str, meta: dict, raw: Path, start: float, end: float, rs
             kept = {"from": min(a, start), "to": max(b, end), "items": sorted(kept["items"] + heard)}
         else:
             kept = {"from": start, "to": end, "items": heard}
+        kept["unsure"] = unsure
         get_store().update(job_id, meta={"words": kept})
     return [transcriber.Word(a - start, min(b, end) - start, t) for a, b, t in kept["items"] if start <= a < end]
 
@@ -353,7 +362,7 @@ def _whole_sentences(raw: Path, h, rs: dict):
     try:
         info = video_editor.probe(raw)
         a, b = max(0.0, h.start - AROUND_S), min(info.duration, h.end + AROUND_S)
-        words = [[round(a + w.start, 3), round(a + w.end, 3), w.text] for w in _transcript(raw, a, b, rs)]
+        words, unsure = _heard(raw, a, b, rs)
     except Exception as e:  # rendering tries again and tells the person
         log.warning("could not listen to %.0f-%.0f s: %s", h.start, h.end, e)
         return h
@@ -361,23 +370,24 @@ def _whole_sentences(raw: Path, h, rs: dict):
     if (start, end) != (0.0, info.duration):
         start, end = scoring.finish_sentences(words, start, end, (a, b), min(s.clip_min_s, h.duration),
                                               max(s.clip_max_s, h.duration))
-    return replace(h, start=start, end=end, words={"from": a, "to": b, "items": words})
+    return replace(h, start=start, end=end, words={"from": a, "to": b, "items": words, "unsure": unsure})
 
 
 READ_PIECE_S, READ_AT_MOST_S = 600.0, 45 * 60  # seconds of video in one go; seconds of work before it stops
 ENOUGH_WORDS = 40  # a minute, on average. Below that the video is not about what is said
 
 
-def _read_video(raw: Path, duration: float, rs: dict, P) -> tuple[list, float]:
-    """Everything that is said, and up to where. It stops early when listening takes too long."""
-    words, at, began = [], 0.0, time.monotonic()
+def _read_video(raw: Path, duration: float, rs: dict, P) -> tuple[list, list, float]:
+    """Everything that is said, the words that were hard to hear, and up to where. It stops early when listening takes too long."""
+    words, unsure, at, began = [], [], 0.0, time.monotonic()
     while at < duration - 0.5 and time.monotonic() - began < READ_AT_MOST_S:
         P("analyze", detail=f"Listening to everything that is said, {at / 60:.0f} of {duration / 60:.0f} min…",
           pct=100 * at / duration)
         piece = min(duration, at + READ_PIECE_S)
-        words += [[round(at + w.start, 3), round(at + w.end, 3), w.text] for w in _transcript(raw, at, piece, rs)]
+        for known, new in zip((words, unsure), _heard(raw, at, piece, rs), strict=True):
+            known += new
         at = piece
-    return words, at
+    return words, unsure, at
 
 
 def speech_pick(raw: Path, opts: dict, title: str | None, rs: dict, job_id: str, P) -> list | None:
@@ -388,7 +398,7 @@ def speech_pick(raw: Path, opts: dict, title: str | None, rs: dict, job_id: str,
         duration = video_editor.probe(raw).duration
         if duration <= opts["clip_seconds"] * 1.25:
             return None
-        words, heard = _read_video(raw, duration, rs, P)
+        words, unsure, heard = _read_video(raw, duration, rs, P)
         said = scoring.sentences(words)
         if len(words) < ENOUGH_WORDS * heard / 60:
             P("analyze", detail="Little is said in this video, so its sound decides")
@@ -407,7 +417,8 @@ def speech_pick(raw: Path, opts: dict, title: str | None, rs: dict, job_id: str,
         for a, b, v in sorted(found, key=lambda x: -x[2]["score"]):
             if len(picks) < n and all(b <= h.start or h.end <= a for h in picks):
                 around = {"from": max(0.0, a - 30), "to": min(heard, b + 30)}
-                around["items"] = [w for w in words if around["from"] <= w[0] < around["to"]]
+                around |= {k: [w for w in found if around["from"] <= w[0] < around["to"]]
+                           for k, found in (("items", words), ("unsure", unsure))}
                 picks.append(highlight_ai.Highlight(a, b, 0.0, llm_rank=v["score"], verdict={"by": "ai", **v}, words=around))
         if not picks:
             P("rank", detail="The AI found no moment that stands on its own, so the sound decides")
@@ -494,7 +505,7 @@ def _make_clips(parent_id: str, job: dict, raw: Path, hls, title: str | None, op
                                           "tease": opts.get("tease", True),
                                           "replay": opts.get("replay", True),
                                           "beat": opts.get("beat", True),
-                                          "campaign": opts.get("campaign"),
+                                          "campaign": opts.get("campaign"), "brief": opts.get("brief"),
                                           "spoken_language": opts.get("spoken_language"),
                                           "captions_language": opts.get("captions_language"),
                                           "audio_score": round(float(h.score), 3),
@@ -515,6 +526,7 @@ def post_package(title: str, meta: dict | None = None) -> dict:
     md = clean_llm_text(md, src_title, *refs)
     transcript = meta.get("transcript") or ""
     rs = runtime_settings.load()
+    cta = rs.get("cta") or ""
     default = rs.get("default_hashtags") or get_settings().default_hashtags
     extra = campaigns.caption_extras(meta.get("campaign"))
     camp_tags = " ".join(t for t in extra.split() if t.startswith("#"))
@@ -530,7 +542,7 @@ def post_package(title: str, meta: dict | None = None) -> dict:
     yt_tags = tags(3)  # YouTube shows the first 3 above the title; more than that reads as spam
     caption = md.get("caption")
     short = dict(title=title, hook=hook, caption=caption, search_phrases=phrases, campaign_extra=mentions,
-                 custom=custom, summary=md.get("description"), keyword=keyword, reference=src_title)
+                 custom=custom, summary=md.get("description"), keyword=keyword, reference=src_title, cta=cta)
     return {
         "title": title,
         "keyword": keyword,
@@ -540,7 +552,7 @@ def post_package(title: str, meta: dict | None = None) -> dict:
         "youtube_description": seo.youtube_description(
             title=title, hook=hook, caption=caption, summary=md.get("description"), search_phrases=phrases,
             tags=yt_tags, source_title=src_title, uploader=src.get("uploader"), source_url=src.get("url"),
-            campaign_extra=mentions, custom=custom),
+            campaign_extra=mentions, custom=custom, cta=cta),
         "youtube_tags": seo.youtube_tags(title, src_title, phrases, yt_tags, src.get("uploader")),
         "instagram": seo.short_caption(**short, tags=tags(5), max_tags=5),
         "tiktok": seo.short_caption(**short, tags=tags(5, "tiktok"), max_tags=5),
@@ -767,6 +779,8 @@ def render_clip(job_id: str) -> Path | None:
             store.update(job_id, meta={"caption_error": "ffmpeg was built without libass; install ffmpeg-full "
                                                         "(brew install ffmpeg-full) to get captions"})
         rs = {**runtime_settings.load(), "spoken_language": meta.get("spoken_language")}
+        if meta.get("brief"):
+            rs["brand_notes"] = f"{rs.get('brand_notes') or ''}\nWhat these clips are for: {meta['brief']}".strip()
         brand = runtime_settings.brand(rs)
         use_llm_meta = llm.enabled(rs) and rs["llm_titles"]
         want_cuts = meta.get("jump_cuts", s.jump_cuts)
@@ -878,6 +892,10 @@ def render_clip(job_id: str) -> Path | None:
                     if tease_len + 0.2 < t < (r_start if info["replay"] else out_dur) - 0.2:
                         zooms.append((max(tease_len, t - 0.3), t + 1.0, 0.2))
             zooms.sort()
+        try:
+            store.update(job_id, meta={"sound": checks.sound(raw, start, duration)})
+        except Exception as e:  # only for a warning
+            log.warning("the sound of %s was not measured: %s", job_id, e)
         ass = transcriber.write_ass(shown_words, s.temp_dir / f"{job_id}.ass", out_w, out_h,
                                     runtime_settings.caption_look(rs), style=style, hook=hook, hook_seconds=s.hook_seconds,
                                     keywords=set(md.get("keywords") or []),
@@ -954,6 +972,11 @@ def render_clip(job_id: str) -> Path | None:
                            "zooms": len(zooms or []), "payoff_s": round(payoff, 1) if payoff is not None else None,
                            "tease": bool(info["tease"]), "replay": bool(info["replay"]),
                            "beat_track": track.name if track else None})
+        if not rs.get("keep_words"):  # the hosted edition looks when somebody asks: the brand can change until then
+            heard = {"items": [[w.start, w.end, w.text] for w in words], "unsure": [[w.start, w.text] for w in words if w.unsure]}
+            now = store.get(job_id)
+            store.update(job_id, meta={"checks": checks.find(now["meta"] | {"words": heard}, start=0.0, end=duration,
+                                                             title=now["title"] or "")})
         P("finish", detail="Sending to Telegram for review…" if s.telegram_bot_token else "Saving…")
         store.transition(job_id, "rendering", "awaiting_approval")
         _send_for_review(job_id)

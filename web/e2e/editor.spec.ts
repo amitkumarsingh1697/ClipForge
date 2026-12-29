@@ -78,6 +78,7 @@ test('a clip is edited, and an older version comes back', async ({ page }) => {
   await expect(clip.getByLabel('Version').locator('option')).toHaveCount(2)
   await expect(clip.getByText('0:05', { exact: true })).toBeVisible()
   await shot(page, 'edited')
+  await expect(clip.getByRole('region', { name: 'Before it goes out' }).getByRole('listitem').first()).toBeVisible()
   const srt = await page.request.get((await clip.getByRole('link', { name: 'SRT' }).getAttribute('href'))!)
   expect(await srt.text()).toContain('Right here')
 

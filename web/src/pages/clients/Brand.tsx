@@ -179,6 +179,7 @@ function Editor({ brand }: { brand: Brand }) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     const text = (name: string) => String(form.get(name) ?? '').trim()
+    const list = (name: string, between: RegExp) => text(name).split(between).map((w) => w.trim()).filter(Boolean)
     save.mutate({
       base_version: brand.kit_version,
       name: text('name'),
@@ -203,7 +204,11 @@ function Editor({ brand }: { brand: Brand }) {
         tone: text('tone'),
         audience: text('audience'),
         language: text('language'),
-        avoid: text('avoid').split(/[\n,]/).map((w) => w.trim()).filter(Boolean),
+        industry: text('industry'),
+        prefer: list('prefer', /[\n,]/),
+        avoid: list('avoid', /[\n,]/),
+        rules: list('rules', /\n/),
+        cta: text('cta'),
       },
     })
   }
@@ -296,7 +301,11 @@ function Editor({ brand }: { brand: Brand }) {
                 <TextField label="Tone" name="tone" defaultValue={voice.tone ?? ''} maxLength={200} optional placeholder="Friendly and direct, a little humour" />
                 <TextField label="Audience" name="audience" defaultValue={voice.audience ?? ''} maxLength={200} optional placeholder="Founders of small software companies" />
                 <TextField label="Language" name="language" defaultValue={voice.language ?? ''} maxLength={200} optional placeholder="English, with a few Hindi words" />
-                <TextArea label="Words to avoid" name="avoid" defaultValue={(voice.avoid ?? []).join(', ')} optional hint="Separate them with commas." />
+                <TextField label="Industry" name="industry" defaultValue={voice.industry ?? ''} maxLength={200} optional placeholder="Dental care" />
+                <TextArea label="Words and names to use" name="prefer" defaultValue={(voice.prefer ?? []).join(', ')} optional hint="Written exactly like this. Separate them with commas." />
+                <TextArea label="Words to avoid" name="avoid" defaultValue={(voice.avoid ?? []).join(', ')} optional hint="Separate them with commas. Clips that use them get a reminder." />
+                <TextArea label="Rules for the texts" name="rules" defaultValue={(voice.rules ?? []).join('\n')} optional placeholder="Never promise results" hint="One per line, up to 20." />
+                <TextField label="Call to action" name="cta" defaultValue={voice.cta ?? ''} maxLength={200} optional placeholder="Book a free first visit at example.com" hint="Added word for word below the description of every clip." />
               </div>
             </Panel>
             <Panel title="Name">
