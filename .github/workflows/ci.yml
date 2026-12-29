@@ -14,6 +14,7 @@ concurrency:
 
 env:
   UV_PYTHON: "3.12"
+  APT: -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20  # leave a mirror that hangs
 
 jobs:
   lint:
@@ -53,8 +54,8 @@ jobs:
       - name: Install ffmpeg and the caption font
         timeout-minutes: 8  # a slow package mirror fails here instead of holding everything up
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends ffmpeg fonts-dejavu-core
+          sudo apt-get update -q $APT
+          sudo apt-get install -yq $APT --no-install-recommends ffmpeg fonts-dejavu-core
       - name: Install the locked dependencies
         run: |
           uv venv
@@ -89,8 +90,8 @@ jobs:
           node --version
           npm ci --no-fund
           (cd .. && uv venv && uv pip install --require-hashes -r requirements-dev.lock)
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends ffmpeg fonts-dejavu-core
+          sudo apt-get update -q $APT
+          sudo apt-get install -yq $APT --no-install-recommends ffmpeg fonts-dejavu-core
           npx playwright install --with-deps chromium
       - name: Types, lint, unit tests
         run: |
