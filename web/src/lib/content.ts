@@ -13,8 +13,16 @@ export const FORMATS: Record<Format, string> = {
   vertical: 'Vertical 9:16', portrait: 'Portrait 4:5', square: 'Square 1:1', landscape: 'Landscape 16:9',
 }
 export const CAPTIONS: Record<Schemas['Kit']['caption_style'] & string, string> = {
-  pop: 'Word by word', classic: 'Classic', minimal: 'Small, on a dark box', none: 'No captions',
+  pop: 'Word by word', box: 'Word by word, on a box', classic: 'Classic', minimal: 'Small, on a dark box', none: 'No captions',
 }
+type Look = NonNullable<Schemas['Kit']['captions']>
+export const FONTS: Record<Exclude<Look['font'], null | undefined>, string> = {
+  montserrat: 'Montserrat', poppins: 'Poppins', anton: 'Anton', bebas_neue: 'Bebas Neue', archivo_black: 'Archivo Black', oswald: 'Oswald', bangers: 'Bangers', own: 'Own font',
+}
+/** Languages by their code. Speech in them is recognised, and captions can be translated into them. */
+const CODES: Exclude<Schemas['Options']['spoken_language'], null | undefined>[] = ['en', 'hi', 'bn', 'mr', 'ta', 'te', 'gu', 'kn', 'ml', 'pa', 'ur', 'ar', 'cs', 'da', 'de', 'el', 'es', 'fi', 'fr', 'he', 'hu', 'id', 'it', 'ms', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sv', 'sw', 'tr', 'uk', 'vi']
+const names = new Intl.DisplayNames(['en'], { type: 'language' })
+export const LANGUAGES = CODES.map((code) => [code, names.of(code) ?? code] as const)
 /** What makes a moment good. The AI looks for it. */
 export const RANKINGS: Record<Schemas['Kit']['ranking'] & string, string> = {
   engagement: 'Strong hooks and reactions', entertainment: 'Entertaining moments', gaming: 'Gaming highlights', educational: 'Useful lessons',

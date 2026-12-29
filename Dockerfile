@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 # ffmpeg with libass (caption burn-in) + a bold font that the .ass style names.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fonts-noto-core ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv
 COPY requirements.lock .

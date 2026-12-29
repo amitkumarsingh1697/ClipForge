@@ -1,5 +1,15 @@
 import { useState, type PointerEvent, type RefObject } from 'react'
+import { Checkbox } from '@/ui/Field'
 import { cropWidth, placeAt, type Draft, type Editing } from '@/lib/editing'
+
+/** About what TikTok, Reels and Shorts cover with their own buttons and texts on a phone. */
+const Covered = () => (
+  <div aria-hidden className="pointer-events-none absolute inset-0 [&>div]:absolute [&>div]:bg-danger/35">
+    <div className="inset-x-0 top-0 h-[8%]" />
+    <div className="inset-x-0 bottom-0 h-[20%]" />
+    <div className="right-0 bottom-[20%] h-[35%] w-[14%]" />
+  </div>
+)
 
 /**
  * The original with the part that the clip shows. The texts only show what is said when: the finished video has them
@@ -17,6 +27,7 @@ export function Stage({ editing: e, draft, video, src, now, onTime, onPlaying, o
   onBroken: () => void
 }) {
   const [grab, setGrab] = useState<{ x: number; crop: number; at: number } | null>(null)
+  const [apps, setApps] = useState(false)
   const share = cropWidth(e)
   const crop = grab ? grab.at : placeAt(e, draft, now)
   const left = share ? crop * (1 - share) : 0
@@ -32,6 +43,7 @@ export function Stage({ editing: e, draft, video, src, now, onTime, onPlaying, o
     onCrop(at)
   }
   return (
+    <>
     <div className="relative mx-auto max-h-[56dvh] max-w-full overflow-hidden rounded-control bg-black" style={{ aspectRatio: `${e.source.width ?? 16} / ${e.source.height ?? 9}` }}>
       {/* The captions are drawn over it */}
       {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
@@ -67,9 +79,12 @@ export function Stage({ editing: e, draft, video, src, now, onTime, onPlaying, o
         onPointerUp={() => setGrab(null)}
         onPointerCancel={() => setGrab(null)}
       >
+        {apps && <Covered />}
         {hook && <p className="absolute inset-x-[6%] top-[12%] text-center text-[7cqw] leading-tight font-bold"><span className="box-decoration-clone bg-white px-[2cqw] text-black">{hook}</span></p>}
         {line && <p className="absolute inset-x-[5%] bottom-[24%] text-center text-[7cqw] leading-tight font-bold text-white [text-shadow:0_0_4px_#000,0_0_4px_#000,0_1px_8px_#000]">{line}</p>}
       </div>
     </div>
+      {e.format === 'vertical' && <Checkbox label="Show what the apps cover with their buttons" checked={apps} onChange={(ev) => setApps(ev.target.checked)} />}
+    </>
   )
 }

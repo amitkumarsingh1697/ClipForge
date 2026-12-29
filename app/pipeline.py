@@ -15,7 +15,7 @@ from pathlib import Path
 from app.config import get_settings
 from app.engine.context import carry, current
 from app.services import (highlight_ai, ingest, learning, llm, moments, music, reframe, rights, scoring, seo,
-                          telegram_bot, transcriber, video_editor)
+                          subtitles, telegram_bot, transcriber, translate, video_editor)
 from app.utils import campaigns, progress, runtime_settings
 from app.utils.errors import public_error, report
 from app.utils.job_store import get_store
@@ -85,7 +85,8 @@ BOOL_OPTS = ("captions", "hook", "progress_bar", "jump_cuts", "zoom", "cover_int
 
 def clean_options(formats=None, clips=None, clip_seconds=None, captions=None, caption_style=None,
                   hook=None, progress_bar=None, jump_cuts=None, zoom=None, cover_intro=None,
-                  campaign=None, tease=None, replay=None, beat=None, ranking=None) -> dict:
+                  campaign=None, tease=None, replay=None, beat=None, ranking=None, spoken_language=None,
+                  captions_language=None) -> dict:
     s = get_settings()
     o: dict = {}
     if formats:
@@ -111,6 +112,11 @@ def clean_options(formats=None, clips=None, clip_seconds=None, captions=None, ca
                  ("replay", replay), ("beat", beat)):
         if v is not None:
             o[k] = bool(v)
+    for k, v in (("spoken_language", spoken_language), ("captions_language", captions_language)):
+        if v:
+            if v not in subtitles.LANGUAGES and (k, v) != ("captions_language", "spoken"):
+                raise ValueError(f"unknown {k.replace('_', ' ')} {v!r}")
+            o[k] = v
     if ranking:
         if ranking not in scoring.STRATEGIES:
             raise ValueError(f"ranking must be one of {', '.join(scoring.STRATEGIES)}")
@@ -194,7 +200,7 @@ def ingest_source(job_id: str) -> list[str]:
             raise FileNotFoundError(f"raw file missing for job {job_id}")
         store.update(job_id, status="analyzing")
         opts = job_options(job)
-        rs = runtime_settings.load()
+        rs = {**runtime_settings.load(), "spoken_language": opts.get("spoken_language")}
         use_rank = llm.enabled(rs) and rs["llm_rank"]
         if use_rank and scoring.STRATEGIES[opts["ranking"]].reads:
             hls = speech_pick(raw, opts, title, rs, job_id, P)
@@ -291,9 +297,10 @@ def _most_replayed(job_id: str, job: dict, P) -> list[str] | None:
 
 def _transcript(raw: Path, start: float, end: float, rs: dict) -> list:
     s = get_settings()
+    chosen = rs.get("spoken_language")
     return transcriber.transcribe_words(raw, s.temp_dir, start, end - start, model=rs["whisper_model"],
                                         device=s.whisper_device, compute_type=s.whisper_compute_type,
-                                        language=s.whisper_language)
+                                        language=chosen or s.whisper_language)
 
 
 def _clip_words(job_id: str, meta: dict, raw: Path, start: float, end: float, rs: dict) -> list:
@@ -313,6 +320,26 @@ def _clip_words(job_id: str, meta: dict, raw: Path, start: float, end: float, rs
             kept = {"from": start, "to": end, "items": heard}
         get_store().update(job_id, meta={"words": kept})
     return [transcriber.Word(a - start, min(b, end) - start, t) for a, b, t in kept["items"] if start <= a < end]
+
+
+def _shown_words(job_id: str, meta: dict, words: list, start: float, end: float, rs: dict, P) -> tuple[list, str | None]:
+    """The words for the captions, translated if that was asked for, and what went wrong with it."""
+    to = meta.get("captions_language")
+    if not to or to in ("spoken", meta.get("spoken_language")) or not words:
+        return words, None
+    P("transcribe", "active", detail=f"Translating the captions into {subtitles.LANGUAGES[to]}…")
+    try:
+        spoken = (get_store().get(job_id)["meta"].get("words") or {}).get("items") if rs.get("keep_words") else None
+        spoken = spoken or [[round(start + w.start, 3), round(start + w.end, 3), w.text] for w in words]
+        found = translate.follow(meta.get("translation"), spoken, to, start, end, rs)
+        get_store().update(job_id, meta={"translation": found})
+        P("transcribe", "done", detail=f"Captions translated into {subtitles.LANGUAGES[to]}")
+        return [transcriber.Word(a - start, min(b, end) - start, t) for a, b, t in found["items"] if start <= a < end], None
+    except Exception as e:  # a clip with captions in the spoken language is better than none, if somebody says so
+        log.warning("translating the captions failed for %s: %s", job_id, e)
+        note = f"The captions are in the language that is spoken, because translating them failed: {public_error(e).message}"
+        P("transcribe", "warn", detail=note)
+        return words, note
 
 
 AROUND_S = 6.0  # listened to before and after a moment, to find where its sentences begin and end
@@ -468,6 +495,8 @@ def _make_clips(parent_id: str, job: dict, raw: Path, hls, title: str | None, op
                                           "replay": opts.get("replay", True),
                                           "beat": opts.get("beat", True),
                                           "campaign": opts.get("campaign"),
+                                          "spoken_language": opts.get("spoken_language"),
+                                          "captions_language": opts.get("captions_language"),
                                           "audio_score": round(float(h.score), 3),
                                           "reaction_score": getattr(h, "reaction", None),
                                           "llm_rank_score": getattr(h, "llm_rank", None)}))
@@ -617,7 +646,8 @@ def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out
     s, store = get_settings(), get_store()
     meta = store.get(job_id)["meta"]
     dst = s.processed_dir / f"{job_id}.jpg"
-    cover_ass = transcriber.write_ass([], s.temp_dir / f"{job_id}_cover.ass", out_w, out_h, font=s.caption_font,
+    cover_ass = transcriber.write_ass([], s.temp_dir / f"{job_id}_cover.ass", out_w, out_h,
+                                      look=runtime_settings.caption_look(runtime_settings.load()),
                                       style="none", hook=text, hook_seconds=5, animate_hook=False, hook_scale=1.5,
                                       hook_look="thumb", hook_highlight=highlight,
                                       highlight=runtime_settings.brand(runtime_settings.load())["highlight"])
@@ -647,8 +677,7 @@ def make_cover(job_id: str, raw: Path, start: float, end: float, out_w: int, out
             crop_x = video_editor.even(reframe.place(crop_path, t - start) * (1 - share) * info.width)
         return video_editor.make_cover(raw, dst, t, out_w, out_h, crop_x, cover_ass), t, why
     finally:
-        if cover_ass:
-            cover_ass.unlink(missing_ok=True)
+        transcriber.forget(cover_ass)
 
 
 def timed_transcript(words: list, every: float = 4.0) -> str:
@@ -737,7 +766,7 @@ def render_clip(job_id: str) -> Path | None:
             style = "none"
             store.update(job_id, meta={"caption_error": "ffmpeg was built without libass; install ffmpeg-full "
                                                         "(brew install ffmpeg-full) to get captions"})
-        rs = runtime_settings.load()
+        rs = {**runtime_settings.load(), "spoken_language": meta.get("spoken_language")}
         brand = runtime_settings.brand(rs)
         use_llm_meta = llm.enabled(rs) and rs["llm_titles"]
         want_cuts = meta.get("jump_cuts", s.jump_cuts)
@@ -751,6 +780,7 @@ def render_clip(job_id: str) -> Path | None:
             log.warning("transcription failed for %s: %s", job_id, e)
             store.update(job_id, meta={"caption_error": f"transcription failed: {public_error(e).message}"})
             P("transcribe", "warn", detail=f"Failed, continuing without captions: {public_error(e).message}")
+        shown, note = _shown_words(job_id, meta, words, start, end, rs, P) if style != "none" else (words, None)
         parent = store.get(job["parent_id"]) if job.get("parent_id") else None
         pmeta = (parent or {}).get("meta") or {}
         source_title = (parent or {}).get("title") or job["title"] or ""
@@ -826,6 +856,7 @@ def render_clip(job_id: str) -> Path | None:
             keep = _merge_spans(keep)
         spans, info = plan_edit(words, duration, keep, payoff, want_tease, want_replay)
         out_words = remap_words_spans(words, spans)
+        shown_words = out_words if shown is words else remap_words_spans(shown, spans)
         out_dur = video_editor.spans_duration(spans)
         tease_len = (info["tease"][1] - info["tease"][0]) if info["tease"] else 0.0
         labels, zooms, r_start = [], None, out_dur
@@ -847,8 +878,8 @@ def render_clip(job_id: str) -> Path | None:
                     if tease_len + 0.2 < t < (r_start if info["replay"] else out_dur) - 0.2:
                         zooms.append((max(tease_len, t - 0.3), t + 1.0, 0.2))
             zooms.sort()
-        ass = transcriber.write_ass(out_words, s.temp_dir / f"{job_id}.ass", out_w, out_h, s.caption_words_per_line,
-                                    s.caption_font, style=style, hook=hook, hook_seconds=s.hook_seconds,
+        ass = transcriber.write_ass(shown_words, s.temp_dir / f"{job_id}.ass", out_w, out_h,
+                                    runtime_settings.caption_look(rs), style=style, hook=hook, hook_seconds=s.hook_seconds,
                                     keywords=set(md.get("keywords") or []),
                                     watermark=(rs.get("watermark") or "").strip() or None, labels=labels,
                                     highlight=brand["highlight"], keyword_color=brand["keyword"],
@@ -904,8 +935,7 @@ def render_clip(job_id: str) -> Path | None:
                                  music_volume=runtime_settings.beat_volume(rs),
                                  on_progress=lambda pct: P("render", pct=pct))
         P("render", "done", detail=f"{out.stat().st_size / 1e6:.1f} MB")
-        if ass:
-            ass.unlink(missing_ok=True)
+        transcriber.forget(ass)
         if cover:
             store.update(job_id, meta={"cover_path": str(cover),
                                        "cover_offset_ms": 0 if intro else int((cover_t - start) * 1000)})
@@ -913,7 +943,9 @@ def render_clip(job_id: str) -> Path | None:
         feats = learning.features_of({**meta, "llm_virality": md.get("virality")})
         score = learning.calibrated_virality(score, feats)
         store.update(job_id, output_path=str(out), score=score,
-                     meta={"caption_words": len(words) if style != "none" else 0, "hook_text": hook,
+                     meta={"caption_words": len(shown) if style != "none" else 0, "caption_note": note,
+                           # As a file too, in the times of the finished clip. The cover is shown first
+                           "cues": subtitles.cues(shown_words, 0.25 if intro else 0.0) if style != "none" else [], "hook_text": hook,
                            "hook_style": hook_style if hook and not meta.get("hook_custom") else None,
                            "llm_virality": md.get("virality"),
                            "virality": score, "duration": round(out_dur, 1),
@@ -954,8 +986,8 @@ def brand_preview(dst: Path, fmt: str = "vertical", style: str | None = None) ->
     video_editor.run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-i", still, "-t", "3", "-r", "30", "-c:v", "libx264",
                       "-preset", "ultrafast", "-pix_fmt", "yuv420p", base])
     words = [transcriber.Word(0.45 * i, 0.45 * i + 0.42, w) for i, w in enumerate(PREVIEW_WORDS)]
-    ass = transcriber.write_ass(words, s.temp_dir / f"{dst.stem}.ass", out_w, out_h, s.caption_words_per_line,
-                                s.caption_font, style=style, hook="Your hook goes here", hook_seconds=3,
+    ass = transcriber.write_ass(words, s.temp_dir / f"{dst.stem}.ass", out_w, out_h,
+                                runtime_settings.caption_look(rs), style=style, hook="Your hook goes here", hook_seconds=3,
                                 keywords={"captions"}, watermark=(rs.get("watermark") or "").strip() or None,
                                 highlight=brand["highlight"], keyword_color=brand["keyword"],
                                 hook_colors=(brand["hook_text"], brand["hook_background"]),
@@ -965,6 +997,7 @@ def brand_preview(dst: Path, fmt: str = "vertical", style: str | None = None) ->
                                     logo=brand["logo"])
     # In the second group of words, while a word in the highlight colour is next to the green keyword
     video_editor.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.55", "-i", clip, "-frames:v", "1", "-q:v", "3", dst])
+    transcriber.forget(ass)
     return dst
 
 

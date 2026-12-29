@@ -57,16 +57,19 @@ class Refused(Exception):
         self.code, self.message = code, message
 
 
-def _fetch_logo(brand: Brand, prefs: dict, folder: Path) -> None:
+def _fetch_files(brand: Brand, prefs: dict, folder: Path) -> None:
     if brand.logo_key:
         prefs["brand"]["logo"] = folder / "logo.png"
         storage.fetch(brand.logo_key, prefs["brand"]["logo"])
+    if brand.font_key and prefs["caption_look"].get("font") == "own":
+        prefs["caption_look"] |= {"font_file": folder / "brand.ttf", "font_scale": brand.font_scale}
+        storage.fetch(brand.font_key, prefs["caption_look"]["font_file"])
 
 
 def _preferences(org_id: uuid.UUID, brand: Brand, folder: Path) -> dict:
     """The brand's look and voice, and the workspace's AI provider with its key, in the engine's names."""
     out = brands.preferences(brand)
-    _fetch_logo(brand, out, folder)
+    _fetch_files(brand, out, folder)
     with tenant_session(org_id) as s:
         return out | ai.preferences(s) | {"keep_words": True}
 
@@ -82,7 +85,7 @@ def _settings(folder: Path):
 def _look(brand: Brand, folder: Path) -> context.EngineContext:
     """For drawing only: no job to report to, and no AI."""
     prefs = brands.preferences(brand)
-    _fetch_logo(brand, prefs, folder)
+    _fetch_files(brand, prefs, folder)
     return context.EngineContext(_settings(folder), None, prefs, None)
 
 

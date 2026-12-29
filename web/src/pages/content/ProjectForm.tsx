@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { api, get, type Schemas } from '@/api/client'
-import { brandsQuery, CAPTIONS, contentChanged, FORMATS, MANUAL_STAGES, projectQuery, RANKINGS, STAGES, SWITCHES, type Format, type Options, type Project, type Switch } from '@/lib/content'
+import { brandsQuery, CAPTIONS, contentChanged, FORMATS, LANGUAGES, MANUAL_STAGES, projectQuery, RANKINGS, STAGES, SWITCHES, type Format, type Options, type Project, type Switch } from '@/lib/content'
 import { campaignsQuery, type Campaign } from '@/lib/campaigns'
 import { clientsQuery, peopleQuery } from '@/lib/data'
 import { dayOf, endOfDay } from '@/lib/format'
@@ -21,11 +21,15 @@ function readOptions(form: FormData): Options {
   if (text('clip_seconds')) out.clip_seconds = Number(text('clip_seconds'))
   if (text('caption_style')) out.caption_style = text('caption_style') as Options['caption_style']
   if (text('ranking')) out.ranking = text('ranking') as Options['ranking']
+  if (text('spoken_language')) out.spoken_language = text('spoken_language') as Options['spoken_language']
+  if (text('captions_language')) out.captions_language = text('captions_language') as Options['captions_language']
   const formats = form.getAll('format') as Format[]
   if (formats.length) out.formats = formats
   for (const key of Object.keys(SWITCHES) as Switch[]) if (text(key)) out[key] = text(key) === 'on'
   return out
 }
+
+const Languages = () => LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)
 
 function OptionFields({ options }: { options: Options }) {
   return (
@@ -38,6 +42,14 @@ function OptionFields({ options }: { options: Options }) {
           {Object.entries(RANKINGS).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
+        </Select>
+        <Select label="Spoken language" name="spoken_language" defaultValue={options.spoken_language ?? ''}>
+          <option value="">Recognise it</option>
+          <Languages />
+        </Select>
+        <Select label="Language of the captions" name="captions_language" defaultValue={options.captions_language ?? ''} hint="Another language needs an AI provider.">
+          <option value="">As it is spoken</option>
+          <Languages />
         </Select>
       </div>
       <details className="group rounded-control border border-line">

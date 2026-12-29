@@ -25,6 +25,8 @@ export const ACTIONS: Record<string, string> = {
   'brand.created': 'created a brand',
   'brand.logo_changed': 'changed a brand logo',
   'brand.logo_removed': 'removed a brand logo',
+  'brand.font_changed': 'changed the font of a brand',
+  'brand.font_removed': 'removed the font of a brand',
   'campaign.changed': 'changed a campaign',
   'campaign.created': 'created a campaign',
   'client.changed': 'changed a client',

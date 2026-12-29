@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
+from app.core.fonts import Font, check_font
 from app.core.pictures import check_logo
 from app.core.tenancy import TenantSession
 from app.modules.audit.service import record
@@ -65,6 +66,8 @@ def change(ctx: Context, brand_id: uuid.UUID, base_version: int, values: dict) -
         with ctx.session() as s:
             brand = load(s, ctx, brand_id, lock=True)
             _touch(brand, base_version)
+            if (values.get("kit") or {}).get("captions", {}).get("font") == "own" and brand.font_key is None:
+                raise ApiError(422, "invalid", "Add the font file first.", fields={"font": "missing"})
             for k, v in values.items():
                 setattr(brand, k, v)
             s.flush()
@@ -100,6 +103,35 @@ def _save_logo(ctx: Context, brand_id: uuid.UUID, key: str | None) -> Brand:
         return brand
 
 
+def set_font(ctx: Context, brand_id: uuid.UUID, data: bytes) -> Brand:
+    client_id = get(ctx, brand_id).client_id
+    font = check_font(data)
+    key = storage.new_key(ctx.org_id, client_id, "font", ".ttf")
+    storage.put_bytes(key, font.data, "font/ttf")
+    try:
+        return _save_font(ctx, brand_id, key, font)
+    except BaseException:
+        storage.delete(key)
+        raise
+
+
+def remove_font(ctx: Context, brand_id: uuid.UUID) -> Brand:
+    return _save_font(ctx, brand_id, None, None)
+
+
+def _save_font(ctx: Context, brand_id: uuid.UUID, key: str | None, font: Font | None) -> Brand:
+    with ctx.session() as s:
+        brand = load(s, ctx, brand_id, lock=True)
+        _touch(brand)
+        brand.font_key, brand.font_name, brand.font_scale = key, font and font.name, font and font.scale
+        look = brand.kit.get("captions") or {}
+        if font or look.get("font") == "own":
+            brand.kit = brand.kit | {"captions": look | {"font": "own" if font else None}}
+        record(s, ctx, "brand.font_changed" if key else "brand.font_removed", "brand", brand.id,
+               client_id=brand.client_id, name=font and font.name)
+        return brand
+
+
 # ---------------------------------------------------------------- what it looks like
 def preview_jobs(ctx: Context, found: list[Brand]) -> dict[uuid.UUID, Job]:
     waiting = [b.id for b in found if b.preview_version != b.kit_version]
@@ -129,6 +161,7 @@ def preferences(brand: Brand) -> dict:
     kit, voice = brand.kit, brand.voice
     out = {k: kit[k] for k in ("watermark", "beat_volume", "default_hashtags") if kit.get(k) is not None}
     out["brand"] = {k: v for k, v in (kit.get("colors") or {}).items() if v}
+    out["caption_look"] = {k: v for k, v in (kit.get("captions") or {}).items() if v is not None}
     notes = [f"{label}: {voice[k]}" for k, label in (("tone", "Tone"), ("audience", "Audience"),
                                                      ("language", "Write in this language")) if voice.get(k)]
     if voice.get("avoid"):

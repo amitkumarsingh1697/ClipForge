@@ -19,8 +19,8 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
-from pydantic import BaseModel, HttpUrl
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field, HttpUrl
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import pipeline
@@ -91,13 +91,15 @@ class UrlIn(BaseModel):
     replay: bool | None = None
     beat: bool | None = None
     ranking: str | None = None  # what makes a moment good: see app.services.scoring.STRATEGIES
+    spoken_language: str | None = None  # "en", "hi", ...: see app.services.subtitles.LANGUAGES
+    captions_language: str | None = None
 
     def options(self) -> dict:
         try:
             return pipeline.clean_options(self.formats, self.clips, self.clip_seconds, self.captions,
                                           self.caption_style, self.hook, self.progress_bar, self.jump_cuts,
                                           self.zoom, self.cover_intro, self.campaign, self.tease, self.replay,
-                                          self.beat, self.ranking)
+                                          self.beat, self.ranking, self.spoken_language, self.captions_language)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
 
@@ -134,6 +136,15 @@ def _music_tracks() -> list[str]:
         return []
 
 
+class CaptionLookIn(BaseModel):
+    """Left out: as before this could be chosen."""
+    font: str | None = None  # app.services.transcriber.FONTS
+    position: str | None = None
+    size: str | None = None
+    capitals: bool | None = None
+    words: int | None = Field(None, ge=1, le=6)
+
+
 class SettingsIn(BaseModel):
     llm_provider: str | None = None
     llm_base_url: str | None = None
@@ -144,6 +155,7 @@ class SettingsIn(BaseModel):
     whisper_model: str | None = None
     watermark: str | None = None
     beat_volume: float | None = None
+    caption_look: CaptionLookIn | None = None
     default_hashtags: str | None = None
 
 
@@ -208,6 +220,17 @@ def cover(job_id: str):
                         filename=f"{ingest.safe_name(job['title'] or job_id)}_cover.jpg")
 
 
+@app.get("/media/{job_id}.srt", dependencies=[Depends(require_token)])
+def subtitle_file(job_id: str):
+    from app.services import subtitles
+
+    job = get_store().get(job_id)
+    if not job or not job["meta"].get("cues"):
+        raise HTTPException(404)
+    return Response(subtitles.srt(job["meta"]["cues"]), media_type="application/x-subrip", headers={
+        "Content-Disposition": f'attachment; filename="{job_id}.srt"'})
+
+
 @app.get("/media/{job_id}.mp4", dependencies=[Depends(require_token)])
 def media(job_id: str):
     job = get_store().get(job_id)
@@ -230,11 +253,13 @@ async def upload(file: UploadFile = File(...), formats: str | None = Form(None),
                  jump_cuts: bool | None = Form(None), zoom: bool | None = Form(None),
                  cover_intro: bool | None = Form(None), campaign: str | None = Form(None),
                  tease: bool | None = Form(None), replay: bool | None = Form(None), beat: bool | None = Form(None),
-                 ranking: str | None = Form(None)):
+                 ranking: str | None = Form(None), spoken_language: str | None = Form(None),
+                 captions_language: str | None = Form(None)):
     s = get_settings()
     try:
         opts = pipeline.clean_options(formats, clips, clip_seconds, captions, caption_style, hook, progress_bar,
-                                      jump_cuts, zoom, cover_intro, campaign, tease, replay, beat, ranking)
+                                      jump_cuts, zoom, cover_intro, campaign, tease, replay, beat, ranking,
+                                      spoken_language, captions_language)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     ext = Path(file.filename or "").suffix.lower()

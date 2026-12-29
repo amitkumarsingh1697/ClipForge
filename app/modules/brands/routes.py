@@ -38,6 +38,7 @@ def _one(ctx: Context, b) -> BrandOut:
 def _out(b, job) -> BrandOut:
     return BrandOut(id=b.id, client_id=b.client_id, name=b.name, kit=Kit(**b.kit), voice=Voice(**b.voice),
                     kit_version=b.kit_version, logo_url=b.logo_key and storage.link(b.logo_key, "image/png"),
+                    font_name=b.font_name,
                     preview=_preview(b, job), updated_at=b.updated_at)
 
 
@@ -70,6 +71,17 @@ def set_logo(brand_id: uuid.UUID, picture: Annotated[bytes, Body(media_type="ima
 @router.delete("/brands/{brand_id}/logo")
 def remove_logo(brand_id: uuid.UUID, ctx: Manage) -> BrandOut:
     return _one(ctx, service.remove_logo(ctx, brand_id))
+
+
+@router.put("/brands/{brand_id}/font")
+def set_font(brand_id: uuid.UUID, font: Annotated[bytes, Body(media_type="font/ttf")], ctx: Manage) -> BrandOut:
+    """A TTF or OTF file. From then on the captions use it."""
+    return _one(ctx, service.set_font(ctx, brand_id, font))
+
+
+@router.delete("/brands/{brand_id}/font")
+def remove_font(brand_id: uuid.UUID, ctx: Manage) -> BrandOut:
+    return _one(ctx, service.remove_font(ctx, brand_id))
 
 
 @router.post("/brands/{brand_id}/preview", status_code=202)

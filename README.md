@@ -33,7 +33,7 @@ Everything runs on your computer: speech-to-text with Whisper, and the AI writer
 | **Sources** | Video links (YouTube, Twitch, Kick, TikTok, X, Instagram, Reddit, direct .mp4/.m3u8), uploaded files, and live streams (clips are cut while the stream is still running, without recording all of it; see [How moments are found](#how-moments-are-found)) |
 | **Shapes** | Vertical 9:16, portrait 4:5, square 1:1 and landscape 16:9, in any mix per job |
 | **Finding moments** | Audio excitement plus on-screen motion, optionally re-ranked by the AI from what is said |
-| **Viral look** | Pop captions (the spoken word in yellow, key words in green), a hook title for the first 3 s, jump cuts (only real dead air, never silent action), zoom punch-ins, a progress bar and your watermark |
+| **Viral look** | Pop captions (the spoken word in yellow, key words in green), seven caption fonts or your own look (place, size, capitals), a hook title for the first 3 s, jump cuts (only real dead air, never silent action), zoom punch-ins, a progress bar and your watermark |
 | **Viral edit** | Opens with a 2 s tease of the payoff moment ("wait for it"), punches in on the payoff, and ends on a zoomed slow-motion **INSTANT REPLAY** that loops straight back into the opening. Optional background beat (your own royalty-free tracks, or a built-in one ClipForge generates), ducked whenever someone talks |
 | **SEO & hashtags** | Follows YouTube's own rules (see [SEO rules](#seo-rules)): a first line under 150 characters that reads like an ad and holds the main keyword, what happens in plain sentences, a question, credit to the original creator, and **3 hashtags** (no #fyp or #shorts). 10-15 clean YouTube tags with no repeated words, including 2 common misspellings of the creator's name (misspellings only ever go in tags). Names are spell-checked against the original video ("Kai Centa" becomes "Kai Cenat"), the category matches the content (trailers go to Film & Animation, games to Gaming), and titles carry no "#Shorts". Instagram gets 5 hashtags (its limit), TikTok 5, Facebook 3. **📝 Post text** shows exactly what each platform gets |
 | **No duplicate spam** | Every clip gets its own title. A clip from the same video approved minutes after another is scheduled for the next free slot (90 min apart by default); you can publish it anyway, or **merge** the clips into one compilation |
@@ -41,6 +41,7 @@ Everything runs on your computer: speech-to-text with Whisper, and the AI writer
 | **Smart crop** | Shows whoever is speaking: it jumps between podcast guests, follows a person who walks, and holds still otherwise. Without a large face it stays where the action is |
 | **Cover image** | Made for every clip from the sharpest frame around the payoff (the reaction), with the hook in big bold text, and used as its first frame, so YouTube, Instagram and TikTok all show it as the thumbnail |
 | **AI writer** | Hook-first title with the searched keyword up front, hook, caption, description, search phrases, hashtags, the payoff second and a virality score, plus alternative hooks and titles to choose from. Without AI, ClipForge builds the same package from the source title and transcript |
+| **Captions in other languages** | Say which language is spoken, or have the AI translate the captions, for example Hindi speech with English captions. **Subtitles** saves them as an .srt file |
 | **Edit before posting** | Change the title, hook, caption or cover in the app or with buttons in Telegram |
 | **Copyright check** | Gives each link, live stream and upload a risk level, says whether the original is likely monetised, and suggests what to do |
 | **Publishing** | YouTube (Shorts or normal videos), Instagram Reels, Facebook Reels and TikTok, posted now or on a schedule. Choose per clip which platforms get it, in the app or in Telegram |
@@ -120,7 +121,7 @@ The sidebar has five pages: **Create**, **Clips**, **Earn**, **Publishing** and 
    Press **🛡 Check copyright** to see who owns the video and how risky it is to repost.
 2. **Shape:** pick one shape: Vertical 9:16 (Shorts, Reels, TikTok), Portrait 4:5, Square 1:1 or Landscape 16:9.
 3. **Clips per video** and **Clip length** (up to 5 min; Shorts count only up to 3 min). **Title** is optional.
-4. **Style:** caption style, an optional **Campaign** (see [Earn](#8-earn-from-clipping)), and the extras:
+4. **Style:** caption style, the language that is spoken and the language of the captions (another one needs an [AI](#6-ai-writer-optional)), an optional **Campaign** (see [Earn](#8-earn-from-clipping)), and the extras:
    - **Hook title:** big curiosity text for the first 3 seconds
    - **Jump cuts:** removes pauses in talking (never silent action scenes, at most 25% of a clip)
    - **Zoom punch-ins:** quick zooms on key words
@@ -416,7 +417,7 @@ Most things are set in the app. `.env` holds secrets and defaults; restart after
 | `ALLOWED_HOSTS` | empty | Extra host names you open the app under, comma separated, for example a Tailscale name. `localhost`, IP addresses and this computer's own name (`my-mac.local`) always work |
 | `CLIP_MAX_S` / `CLIP_TARGET_S` / `CLIPS_PER_SOURCE` | 300 / 30 / 3 | Longest clip, default length, clips per video |
 | `OUTPUT_FORMATS` | vertical | Default shape in the app: vertical, portrait, square or landscape (Telegram links can still name several) |
-| `CAPTION_STYLE` | pop | pop, classic, minimal or none |
+| `CAPTION_STYLE` | pop | pop, box, classic, minimal or none. The font, place and size are under **AI & brand → Your brand** |
 | `HOOK_OVERLAY`, `JUMP_CUTS`, `ZOOM_PUNCH`, `PROGRESS_BAR`, `COVER_INTRO` | true | Default extras |
 | `PAYOFF_TEASE`, `PAYOFF_REPLAY`, `BEAT` | true | Payoff tease at the start, slow-mo replay at the end, background beat |
 | `BEAT_VOLUME` | 0.12 | Beat loudness before ducking (0 to 1). The slider under **AI & brand → Your brand** overrides it |

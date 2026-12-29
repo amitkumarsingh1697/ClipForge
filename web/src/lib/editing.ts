@@ -4,7 +4,7 @@ import type { Format, Switch } from './content'
 export type Editing = Schemas['Editing']
 export type Line = Schemas['Line']
 export type Move = Schemas['CropMove']
-type Effects = Record<Switch, boolean> & { caption_style: NonNullable<Editing['effects']['caption_style']> }
+type Effects = Record<Switch, boolean> & { caption_style: NonNullable<Editing['effects']['caption_style']>; captions_language: NonNullable<Editing['effects']['captions_language']> }
 
 /** Everything the editor can change. Times are seconds of the original video. */
 export type Draft = {
@@ -26,11 +26,11 @@ export const LONGEST = 300
 const SHAPES: Record<Format, number> = { vertical: 9 / 16, portrait: 4 / 5, square: 1, landscape: 16 / 9 }
 
 export function draftOf(e: Editing): Draft {
-  const { caption_style, ...on } = e.effects
+  const { caption_style, captions_language, ...on } = e.effects
   return {
     title: e.title ?? '', caption: e.caption ?? '', hook: e.hook ?? '', cover_text: e.cover_text ?? '',
     cover_at: e.cover_time == null ? null : e.start_s + e.cover_time, start: e.start_s, end: e.end_s, crop: e.crop, moves: e.crop_moves, lines: e.lines,
-    effects: { ...(on as Record<Switch, boolean>), caption_style: caption_style ?? 'pop' },
+    effects: { ...(on as Record<Switch, boolean>), caption_style: caption_style ?? 'pop', captions_language: captions_language ?? 'spoken' },
   }
 }
 
@@ -98,8 +98,12 @@ export function changes(base: Draft, now: Draft): Changes {
     const lines = now.lines.filter((l) => l.text.trim())
     if (JSON.stringify(lines) !== JSON.stringify(base.lines)) out.lines = lines
   }
-  const { caption_style, ...on } = now.effects
+  const { caption_style, captions_language, ...on } = now.effects
   if (caption_style !== base.effects.caption_style) out.caption_style = caption_style
+  if (captions_language !== base.effects.captions_language) {
+    out.captions_language = captions_language
+    delete out.lines // they are in the other language
+  }
   // "hook" is the text here: without one there is none
   for (const key of Object.keys(on) as Switch[]) if (key !== 'hook' && on[key] !== base.effects[key]) out[key] = on[key]
   return out

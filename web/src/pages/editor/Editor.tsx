@@ -3,7 +3,7 @@ import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router
 import { Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, get } from '@/api/client'
-import { CAPTIONS, clipQuery, contentChanged, editingQuery, projectQuery, SWITCHES, type Clip, type Switch } from '@/lib/content'
+import { CAPTIONS, clipQuery, contentChanged, editingQuery, LANGUAGES, projectQuery, SWITCHES, type Clip, type Switch } from '@/lib/content'
 import { changes, cropWidth, draftOf, LONGEST, onlyTexts, placed, SHORTEST, trimmed, type Draft, type Editing } from '@/lib/editing'
 import { plural } from '@/lib/format'
 import { queryClient } from '@/lib/query'
@@ -120,6 +120,7 @@ function Editor({ clip, first }: { clip: Clip; first: Editing }) {
   const effect = (key: Switch) => (
     <Checkbox key={key} label={SWITCHES[key]} checked={draft.effects[key]} onChange={(e) => setDraft({ ...draft, effects: { ...draft.effects, [key]: e.target.checked } })} />
   )
+  const other = draft.effects.captions_language !== base.effects.captions_language
   const locked = !editing.source.available
   const share = cropWidth(editing)
   const coverOutside = draft.cover_at !== null && (draft.cover_at < draft.start || draft.cover_at > draft.end)
@@ -210,7 +211,12 @@ function Editor({ clip, first }: { clip: Clip; first: Editing }) {
                 </Select>
                 <div className="pb-2.5">{effect('captions')}</div>
               </div>
-              <Lines editing={editing} draft={draft} now={now} seek={seek} change={setDraft} />
+              <Select label="Language of the captions" value={draft.effects.captions_language} hint={other ? 'The AI translates them when the new version is made. Then you can correct them here.' : undefined}
+                onChange={(e) => setDraft({ ...draft, effects: { ...draft.effects, captions_language: e.target.value as Draft['effects']['captions_language'] } })}>
+                <option value="spoken">As it is spoken</option>
+                {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </Select>
+              {!other && <Lines editing={editing} draft={draft} now={now} seek={seek} change={setDraft} />}
             </>
           )}
           {tab === 'picture' && (
