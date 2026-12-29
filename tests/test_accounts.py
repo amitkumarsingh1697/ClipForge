@@ -16,7 +16,7 @@ from app.modules.identity.deps import COOKIE
 # ---------------------------------------------------------------- register and confirm
 def test_register_confirm_and_use(browser, outbox, db):
     c = browser()
-    r = post(c, "/auth/register", email="Asha@Example.com", name=" Asha ", password=PW)
+    r = post(c, "/auth/register", email="Asha@Example.com", name=" Asha ", password=PW, accept_terms=True)
     assert r.status_code == 202 and COOKIE not in c.cookies
     token = newest_token(outbox)
     assert mails(outbox)[0]["To"].lower() == "asha@example.com" and f"{SITE}/verify-email#token=" in mails(outbox)[0].get_content()
@@ -35,13 +35,13 @@ def test_register_confirm_and_use(browser, outbox, db):
 def test_an_email_in_other_case_is_the_same_account(browser, outbox, db):
     join(browser(), outbox)
     assert post(browser(), "/auth/login", email="ASHA@EXAMPLE.COM", password=PW).status_code == 200
-    post(browser(), "/auth/register", email="ASHA@example.com", name="x", password=PW2)
+    post(browser(), "/auth/register", email="ASHA@example.com", name="x", password=PW2, accept_terms=True)
     assert sql(db, "SELECT count(*) FROM users") == [(1,)]
 
 
 def test_cannot_sign_in_before_confirming(browser, outbox):
     c = browser()
-    post(c, "/auth/register", email="asha@example.com", name="Asha", password=PW)
+    post(c, "/auth/register", email="asha@example.com", name="Asha", password=PW, accept_terms=True)
     first = newest_token(outbox)
     assert code(post(c, "/auth/login", email="asha@example.com", password=PW)) == (403, "email_not_confirmed")
     assert COOKIE not in c.cookies and len(mails(outbox)) == 2  # it sent a new link, and only the new one works
@@ -51,7 +51,7 @@ def test_cannot_sign_in_before_confirming(browser, outbox):
 
 def test_a_stranger_cannot_prepare_an_account_for_someone(browser, outbox):
     """The stranger registers the address, and the owner clicks the link that arrives."""
-    post(browser(), "/auth/register", email="asha@example.com", name="Asha", password="the stranger's password")
+    post(browser(), "/auth/register", email="asha@example.com", name="Asha", password="the stranger's password", accept_terms=True)
     owner = browser()
     assert code(post(owner, "/auth/verify-email", token=newest_token(outbox), password=PW)) == (400, "wrong_password")
     # The owner registers, which replaces the stranger's password
@@ -71,7 +71,7 @@ def test_answers_do_not_reveal_who_has_an_account(browser, outbox):
 
     same("/auth/login", password="wrong password here")
     same("/auth/password/forgot")
-    same("/auth/register", name="x", password=PW2)
+    same("/auth/register", name="x", password=PW2, accept_terms=True)
     assert "already have" in [m for m in mails(outbox) if m["To"] == "asha@example.com"][-1]["Subject"]
     assert post(c, "/auth/login", email="asha@example.com", password=PW).status_code == 200  # nothing changed
 
@@ -87,7 +87,7 @@ def test_unknown_emails_still_cost_a_password_check(browser, monkeypatch):
 # ---------------------------------------------------------------- passwords
 @pytest.mark.parametrize("bad", ["short", "a" * 20, "asha.long.name", "x1y2z" * 60])
 def test_weak_passwords(browser, outbox, bad):
-    r = post(browser(), "/auth/register", email="asha.long.name@example.com", name="A", password=bad)
+    r = post(browser(), "/auth/register", email="asha.long.name@example.com", name="A", password=bad, accept_terms=True)
     assert code(r) == (422, "weak_password") and r.json()["error"]["fields"]["password"] and not mails(outbox)
 
 
@@ -114,7 +114,7 @@ def test_leaked_passwords_are_refused_and_only_a_prefix_is_sent(api, monkeypatch
 
 
 def test_invalid_input_does_not_echo_the_password(browser):
-    r = post(browser(), "/auth/register", email="not an email", name="A", password=PW)
+    r = post(browser(), "/auth/register", email="not an email", name="A", password=PW, accept_terms=True)
     assert code(r) == (422, "invalid") and "email" in r.json()["error"]["fields"] and PW not in r.text
     assert code(post(browser(), "/auth/login", email="a@example.com", password=PW, admin=True)) == (422, "invalid")
 
@@ -139,7 +139,7 @@ def test_reset_signs_out_everywhere_and_works_once(browser, outbox):
 
 def test_links_expire_and_fit_one_purpose(browser, outbox, db):
     c = browser()
-    post(c, "/auth/register", email="asha@example.com", name="A", password=PW)
+    post(c, "/auth/register", email="asha@example.com", name="A", password=PW, accept_terms=True)
     token = newest_token(outbox)
     assert code(post(c, "/auth/password/reset", token=token, password=PW2)) == (400, "link_expired")
     sql(db, "UPDATE user_tokens SET expires_at = now() - interval '1 second'")
@@ -148,7 +148,7 @@ def test_links_expire_and_fit_one_purpose(browser, outbox, db):
 
 def test_a_link_used_twice_at_once_works_once(browser, outbox):
     c = browser()
-    post(c, "/auth/register", email="asha@example.com", name="A", password=PW)
+    post(c, "/auth/register", email="asha@example.com", name="A", password=PW, accept_terms=True)
     token, gate = newest_token(outbox), threading.Barrier(4)
 
     def use(_):
@@ -291,7 +291,7 @@ def test_an_ipv6_customer_is_one_address():
 def test_without_email_set_up_it_says_so(browser, monkeypatch):
     monkeypatch.delenv("MAIL_URL")
     get_settings.cache_clear()
-    assert code(post(browser(), "/auth/register", email="a@example.com", name="A", password=PW)) == (503, "not_configured")
+    assert code(post(browser(), "/auth/register", email="a@example.com", name="A", password=PW, accept_terms=True)) == (503, "not_configured")
     assert code(post(browser(), "/auth/password/forgot", email="a@example.com")) == (503, "not_configured")
 
 

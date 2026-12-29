@@ -4,6 +4,7 @@ from __future__ import annotations
 from urllib.parse import urlencode
 
 from app.config import get_settings
+from app.modules.social.platforms import base
 from app.modules.social.platforms.base import Found, Health, NeedsReconnect, Refused, Tokens, Unavailable, address, ask, log, until
 
 NAME, PLATFORMS = "YouTube", ("youtube",)
@@ -71,6 +72,11 @@ def refresh(tokens: Tokens) -> tuple[Tokens, str | None]:
     d = token(grant_type="refresh_token", refresh_token=tokens.refresh)
     return (Tokens(d["access_token"], d.get("refresh_token") or tokens.refresh, until(d.get("expires_in"))),
             until(d.get("refresh_token_expires_in")))
+
+
+def revoke(tokens: Tokens) -> None:
+    """Ends everything that this Google login allowed ClipForge."""
+    base.withdraw("https://oauth2.googleapis.com/revoke", "Google", token=tokens.refresh or tokens.access)
 
 
 def check(platform: str, external_id: str, tokens: Tokens) -> Health:

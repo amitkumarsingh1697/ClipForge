@@ -39,6 +39,7 @@ source_modules =
     app.modules.production
     app.modules.templates
     app.modules.texts
+    app.modules.leaving
 forbidden_modules =
     app.core.db
 allow_indirect_imports = True

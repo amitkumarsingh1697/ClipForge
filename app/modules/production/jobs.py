@@ -250,6 +250,15 @@ def cancel(ctx: Context, job_id: uuid.UUID) -> Job:
         return job
 
 
+def stop_all(s: TenantSession) -> None:
+    """The workspace is deleted."""
+    for job in s.scalars(select(Job).where(Job.status.in_(("queued", "running"))).with_for_update()):
+        if job.status == "queued":
+            _end(s, job, "cancelled", "cancelled", "Cancelled.")
+        else:
+            job.cancel_requested = True
+
+
 def retry(ctx: Context, job_id: uuid.UUID) -> Job:
     with ctx.session() as s:
         job = _load(s, ctx, job_id)

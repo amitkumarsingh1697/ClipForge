@@ -35,6 +35,7 @@ class World:
         self.codes: dict[str, dict] = {}
         self.live: dict[str, tuple[str, str]] = {}   # token: (provider, login)
         self.revoked: set[str] = set()               # logins that withdrew the permission
+        self.given_back: list[str] = []              # permissions that ClipForge itself withdrew
         self.scopes: dict[str, str] = {}             # login: what they agreed to, when not to everything
         self.down: set[str] = set()                  # hosts that answer 503
         self.meta_ends: dict[str, int] = {}          # login: when data access ends
@@ -124,6 +125,9 @@ def _google_error(status: int, reason: str) -> Response:
 async def google(request: Request, path: str) -> Response:
     if path == "o/oauth2/v2/auth":
         return sign_in(request, "google", "Google")
+    if path == "revoke":
+        w.given_back.append((await request.form())["token"])
+        return _step("give back", JSONResponse({}))
     if path == "token":
         form = dict(await request.form())
         if form["grant_type"] == "refresh_token":
@@ -406,6 +410,9 @@ def _tiktok(data: dict | None = None, code: str = "ok", status: int = 200) -> Re
 async def tiktok(request: Request, path: str) -> Response:
     if path == "v2/auth/authorize/":
         return sign_in(request, "tiktok", "TikTok")
+    if path == "v2/oauth/revoke/":
+        w.given_back.append((await request.form())["token"])
+        return JSONResponse({})
     if path == "v2/oauth/token/":
         form = dict(await request.form())
         if form["grant_type"] == "refresh_token":

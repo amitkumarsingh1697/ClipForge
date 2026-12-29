@@ -105,6 +105,11 @@ def refresh(tokens: Tokens) -> tuple[Tokens, str | None]:
     raise NeedsReconnect("Please connect this account again.")  # Page tokens can't be refreshed
 
 
+def revoke(tokens: Tokens) -> None:
+    """Not possible with what we keep: a Page's own token can't end what the person agreed to. Deleting it is all we can
+    do, and the person can remove ClipForge in Facebook's settings. The privacy page says so."""
+
+
 def check(platform: str, external_id: str, tokens: Tokens) -> Health:
     ends = _until(tokens.access)
     if platform == "facebook":

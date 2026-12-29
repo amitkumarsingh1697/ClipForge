@@ -75,6 +75,11 @@ export const ACTIONS: Record<string, string> = {
   'source.deleted': 'deleted a video',
   'upload.completed': 'uploaded a file',
   'workspace.changed': 'changed the workspace settings',
+  'workspace.deleted': 'deleted the workspace',
+  'workspace.export_fetched': 'downloaded everything',
+  'workspace.export_made': 'asked for a download of everything',
+  'workspace.restored': 'brought the workspace back',
+  'member.left': 'deleted their account and left',
   'workspace.created': 'created the workspace',
 }
 

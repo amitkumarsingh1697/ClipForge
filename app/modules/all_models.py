@@ -11,6 +11,7 @@ from app.modules.clients.models import Client, ClientAssignment
 from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
 from app.modules.credentials.models import Credential
 from app.modules.identity.models import User, UserSession, UserToken
+from app.modules.leaving.models import ErasedWorkspace, Export, KeptInvoice
 from app.modules.notifications.models import Notification
 from app.modules.posts.models import Post
 from app.modules.production.models import Job, UnusedFile
@@ -23,5 +24,5 @@ from app.modules.texts.models import WrittenText
 from app.modules.uploads.models import Upload
 from app.modules.workspaces.models import Invitation, Membership, Organization, Role
 
-__all__ = ["AiRun", "ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "BillingAccount", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "Invitation", "Invoice", "InvoiceNumber", "Job", "Membership",
+__all__ = ["AiRun", "ApprovalDecision", "ApprovalLink", "ApprovalRequest", "AuditEvent", "Base", "BillingAccount", "Brand", "Campaign", "Client", "ClientAssignment", "Clip", "ClipVersion", "Comment", "ContentProject", "Credential", "ErasedWorkspace", "Export", "KeptInvoice", "Invitation", "Invoice", "InvoiceNumber", "Job", "Membership",
            "Notification", "Organization", "PaymentEvent", "Plan", "ProviderPrice", "Subscription", "Post", "PostNumbers", "LearnedModel", "RateLimit", "Role", "DriveLogin", "Report", "ReportLink", "ReportSchedule", "Snapshot", "SocialAccount", "SocialConnection", "SourceVideo", "Template", "UnusedFile", "Upload", "Usage", "User", "UserSession", "UserToken", "WrittenText"]

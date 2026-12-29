@@ -23,6 +23,8 @@ class User(HasId, Base):
     is_platform_admin: Mapped[bool] = mapped_column(server_default=false())
     disabled_at: Mapped[datetime | None]
     trial_used_at: Mapped[datetime | None]
+    terms_version: Mapped[str | None]
+    terms_accepted_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = now_column()
     updated_at: Mapped[datetime] = now_column()
 

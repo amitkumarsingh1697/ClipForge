@@ -1,13 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { api, get, setCsrf } from '@/api/client'
-import { ago } from '@/lib/format'
+import { ago, date } from '@/lib/format'
 import { queryClient } from '@/lib/query'
-import { useMe } from '@/lib/session'
+import { signedOut, useMe, workspacesQuery } from '@/lib/session'
 import { device } from '@/lib/device'
 import { Button } from '@/ui/Button'
 import { ButtonLink } from '@/ui/ButtonLink'
+import { Dialog } from '@/ui/Dialog'
 import { fieldError, FormError, TextField, values } from '@/ui/Field'
 import { Loaded, Page, Panel } from '@/ui/Page'
 import { Status } from '@/ui/Status'
@@ -98,6 +99,70 @@ function Devices() {
   )
 }
 
+const deletedKey = ['deleted-workspaces']
+
+/** Shown only when there is something to bring back. */
+function DeletedWorkspaces() {
+  const all = useQuery({ queryKey: deletedKey, queryFn: async () => (await get(api.GET('/api/v1/me/deleted-workspaces'))).items })
+  const restore = useMutation({
+    mutationFn: (id: string) => get(api.POST('/api/v1/me/deleted-workspaces/{workspace_id}/restore', { params: { path: { workspace_id: id } } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: deletedKey })
+      void queryClient.invalidateQueries({ queryKey: workspacesQuery.queryKey })
+      toast.ok('The workspace is back. Planned posts were cancelled, so plan them again. If you had a paid plan, look at Billing.')
+    },
+    onError: toast.bad,
+  })
+  if (!all.data?.length) return null
+  return (
+    <Panel title="Deleted workspaces" flush>
+      <ul aria-label="Deleted workspaces" className="divide-y divide-line">
+        {all.data.map((w) => (
+          <li key={w.id} className="flex items-center justify-between gap-4 px-5 py-3">
+            <div className="min-w-0">
+              <p className="truncate font-medium">{w.name}</p>
+              <p className="text-sm text-text-3">Erased for good on {date(w.erased_on)}</p>
+            </div>
+            <Button busy={restore.isPending && restore.variables === w.id} onClick={() => restore.mutate(w.id)}>Bring back</Button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+function DeleteAccount() {
+  const [open, setOpen] = useState(false)
+  const remove = useMutation({
+    mutationFn: (password: string) => get(api.POST('/api/v1/me/deletion', { body: { password } })),
+    onSuccess: () => {
+      signedOut()
+      location.assign('/sign-in')
+    },
+  })
+  return (
+    <Panel title="Delete account">
+      <p className="max-w-2xl text-text-2">You leave all workspaces, and your account is erased at once. What you made in them belongs to the agency and stays. This can't be undone.</p>
+      <Button look="danger" className="mt-4" onClick={() => setOpen(true)}>Delete account</Button>
+      {open && (
+        <Dialog title="Delete your account?" onClose={() => setOpen(false)}>
+          <form
+            className="grid gap-5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              remove.mutate(values(e.currentTarget).password!)
+            }}
+          >
+            <TextField label="Your password" name="password" type="password" autoComplete="current-password" required error={fieldError(remove.error, 'password')} />
+            <FormError error={remove.error} shown={['password']} />
+            <Button type="submit" look="danger" busy={remove.isPending}>Delete account</Button>
+          </form>
+        </Dialog>
+      )}
+    </Panel>
+  )
+}
+
 export function Account() {
   const me = useMe()
   return (
@@ -114,6 +179,8 @@ export function Account() {
         <div className="grid gap-6">
           <Password />
           <Devices />
+          <DeletedWorkspaces />
+          <DeleteAccount />
         </div>
       </Page>
     </main>

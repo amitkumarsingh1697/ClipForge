@@ -162,6 +162,7 @@ def test_every_route_checks_the_session_and_the_workspace(api):
               # These need the secret of a link instead (tests/test_portal.py)
               "/api/v1/portal", "/api/v1/portal/code", "/api/v1/portal/confirm",
               "/api/v1/portal/requests/{request_id}/decisions", "/api/v1/portal/requests/{request_id}/comments",
+              "/api/v1/site",  # the public pages
               "/api/v1/webhooks/{provider}",  # signed, tests/test_billing.py
               "/api/v1/report", "/api/v1/report/pdf", "/api/v1/report/csv"}  # the same, tests/test_reports.py  # the last: the web app, when built
     from app.modules.identity.deps import signed_in
@@ -226,6 +227,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
         s.add(bill := Invoice(id=uuid.uuid4(), subscription_id=paid.id, external_id="x", number=uuid.uuid4().hex, description="x", net=1, total=1,
                               seller={}, buyer={}, paid_at=datetime.now(UTC)))
     theirs["invoice_id"] = str(bill.id)
+    theirs["export_id"] = a.ok("POST", "/exports")["items"][0]["id"]
     theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
     theirs["template_id"] = a.ok("POST", "/templates", name="Fast")["id"]
     theirs["text_id"] = a.ok("POST", f"{path}/texts", kind="linkedin", body="Hello")["id"]
@@ -246,7 +248,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
               "/links": {"name": "x", "email": "x@example.com"}, "/drive": {}, "/drive/files": {"file_ids": ["x"]}, "/sign-in": {"provider": "google"}, "/finish": {"state": "x", "code": "x"},
               "/choose": {"accounts": [{"platform": "youtube", "external_id": "UC1"}]},
               "/roles": {"name": "x", "permissions": []}, "/team": {"member_ids": []},
-              "/buyer": {"name": "x", "address": "Street 1", "state": "27"}, "/checkout": {"plan_id": "starter"},
+              "/buyer": {"name": "x", "address": "Street 1", "state": "27"}, "/checkout": {"plan_id": "starter"}, "/deletion": {"name": "x", "password": "x"},
               "/invitations": {"email": "x@example.com", "role_id": theirs["role_id"]}}
     font = next((Path(__file__).parents[1] / "app/assets/fonts").rglob("*.ttf")).read_bytes()
     routes = [(m, r.path) for r in all_routes(api) if "{org_id}" in r.path for m in r.methods]

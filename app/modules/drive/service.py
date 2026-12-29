@@ -134,6 +134,17 @@ def disconnect(ctx: Context) -> None:
                 record(s, ctx, "drive.disconnected", "drive_login", row.id)
 
 
+def give_back(org_id: uuid.UUID) -> None:
+    """The workspace is about to be erased: withdraws everybody's sign-in at Google. Raises base.Unavailable."""
+    with tenant_session(org_id) as s:
+        rows = [(d.id, json.loads(credentials.reveal(s.get(Credential, d.credential_id))))
+                for d in s.scalars(select(DriveLogin).where(DriveLogin.credential_id.is_not(None)))]
+    for login_id, saved in rows:
+        sign_in.revoke(base.Tokens(**saved))
+        with tenant_session(org_id) as s:
+            s.execute(delete(DriveLogin).where(DriveLogin.id == login_id))
+
+
 def _refusal(e: base.PlatformError) -> ApiError:
     if isinstance(e, base.NeedsReconnect):
         return ApiError(409, "drive_sign_in", AGAIN)

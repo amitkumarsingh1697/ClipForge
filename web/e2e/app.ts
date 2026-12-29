@@ -66,6 +66,7 @@ export async function register(page: Page, name: string, email: string) {
   await page.getByLabel('Your name').fill(name)
   await page.getByLabel('Work email').fill(email)
   await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('I accept the terms').check()
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
   await page.goto(await linkFor(email, /Confirm your email/))

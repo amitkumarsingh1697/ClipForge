@@ -340,6 +340,11 @@ const billing = createRoute({
   path: '/billing',
   component: lazyRouteComponent(() => import('./pages/settings/Billing'), 'BillingPage'),
 })
+const data = createRoute({
+  getParentRoute: () => settings,
+  path: '/data',
+  component: lazyRouteComponent(() => import('./pages/settings/Data'), 'Data'),
+})
 const activity = createRoute({
   getParentRoute: () => settings,
   path: '/activity',
@@ -376,7 +381,7 @@ export const router = createRouter({
         clientReview,
         notices,
         team.addChildren([members, roles]),
-        settings.addChildren([general, ai, usage, billing, activity]),
+        settings.addChildren([general, ai, usage, billing, data, activity]),
       ]),
     ]),
   ]),

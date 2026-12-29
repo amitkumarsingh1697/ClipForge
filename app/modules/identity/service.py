@@ -135,6 +135,7 @@ def _limit_mail(email: str, visitor: Visitor) -> None:
 
 # ---------------------------------------------------------------- register and confirm
 def register(email: str, name: str, password: str, visitor: Visitor) -> Mail:
+    """The page asked them to accept the terms. Which ones is kept with the account."""
     require_mail()
     _limit_mail(email, visitor)
     check_new_password(password, email)
@@ -149,6 +150,7 @@ def register(email: str, name: str, password: str, visitor: Visitor) -> Mail:
                         f"one. Sign in, or choose a new password, at {get_settings().public_url}\n\n"
                         "If this was not you, you can ignore this email. Nothing has changed.\n")
         user.name, user.password_hash, user.updated_at = name, hashed, _now()
+        user.terms_version, user.terms_accepted_at = get_settings().terms_version or "draft", _now()
         return _verify_mail(s, user)
 
 
@@ -302,6 +304,22 @@ def change_password(who: Identity, current: str, new: str, visitor: Visitor) -> 
         _revoke_sessions(s, user.id)
         log.info("password changed by user %s", user.id)
         return _start_session(s, user, visitor), _changed_mail(user)
+
+
+def check_password(who: Identity, password: str) -> None:
+    """Before something that can't be undone, or not for long."""
+    rate_limit.hit("check-password", str(who.user.id), 10, 15 * MINUTE)
+    if not verify_password(who.user.password_hash, password):
+        raise ApiError(400, "wrong_password", "The password is not right.", fields={"password": "The password is not right."})
+
+
+def erase(who: Identity) -> Mail:
+    with global_session() as s:
+        s.execute(delete(User).where(User.id == who.user.id))
+    log.info("account %s deleted", who.user.id)
+    return Mail(who.user.email, "Your ClipForge account was deleted",
+                "Your account, your sign-ins and your settings are erased. What you made in the workspaces of others stays there, and "
+                "their activity logs still name you.\n\nIf this was not you, write to us at once.\n")
 
 
 def take_trial(user_id: uuid.UUID) -> bool:

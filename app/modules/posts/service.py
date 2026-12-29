@@ -218,6 +218,13 @@ def cancel(ctx: Context, post_id: uuid.UUID) -> None:
         record(s, ctx, "post.cancelled", "post", row.id, client_id=row.client_id, title=row.title)
 
 
+def stop_all(s: TenantSession) -> None:
+    """The workspace is deleted. One that is being sent this very moment still goes out."""
+    for row in s.scalars(select(Post).where(Post.status == "scheduled").with_for_update()):
+        row.status = "cancelled"
+        _follow(s, row)
+
+
 def retry(ctx: Context, post_id: uuid.UUID, at: datetime | None) -> None:
     """A failed one is surely not posted, so it starts from nothing, with the version that is approved now."""
     when = _time(ctx, at)

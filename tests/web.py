@@ -60,7 +60,7 @@ def newest_token(outbox):
 
 def join(c, outbox, address="asha@example.com", password=PW):
     """Register, open the emailed link, and stay signed in."""
-    assert post(c, "/auth/register", email=address, name="Asha", password=password).status_code == 202
+    assert post(c, "/auth/register", email=address, name="Asha", password=password, accept_terms=True).status_code == 202
     r = post(c, "/auth/verify-email", token=newest_token(outbox), password=password)
     assert r.status_code == 200, r.text
     c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
