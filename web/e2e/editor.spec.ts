@@ -64,6 +64,8 @@ test('a clip is edited, and an older version comes back', async ({ page }) => {
   await page.getByLabel('Text on the cover').fill('Big moment')
   await page.getByRole('button', { name: /^Use the moment at/ }).click()
   await accessible(page, 'cover')
+  await page.getByLabel('Show what the apps cover with their buttons').check()
+  await shot(page, 'editor-safe')
 
   // Nobody loses work by accident
   await page.getByRole('link', { name: 'Dashboard' }).first().click()
@@ -76,6 +78,8 @@ test('a clip is edited, and an older version comes back', async ({ page }) => {
   await expect(clip.getByLabel('Version').locator('option')).toHaveCount(2)
   await expect(clip.getByText('0:05', { exact: true })).toBeVisible()
   await shot(page, 'edited')
+  const srt = await page.request.get((await clip.getByRole('link', { name: 'SRT' }).getAttribute('href'))!)
+  expect(await srt.text()).toContain('Right here')
 
   // What was changed is where the next edit starts
   await clip.getByRole('link', { name: 'Edit', exact: true }).click()

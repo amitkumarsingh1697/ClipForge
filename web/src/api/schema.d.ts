@@ -457,6 +457,27 @@ export interface paths {
         patch: operations["change_brand_api_v1_orgs__org_id__brands__brand_id__patch"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/brands/{brand_id}/font": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Font
+         * @description A TTF or OTF file. From then on the captions use it.
+         */
+        put: operations["set_font_api_v1_orgs__org_id__brands__brand_id__font_put"];
+        post?: never;
+        /** Remove Font */
+        delete: operations["remove_font_api_v1_orgs__org_id__brands__brand_id__font_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/brands/{brand_id}/logo": {
         parameters: {
             query?: never;
@@ -861,6 +882,26 @@ export interface paths {
         };
         /** Get Media */
         get: operations["get_media_api_v1_orgs__org_id__clips__clip_id__media_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Subtitles
+         * @description The captions of a finished version as a file, for players and platforms that show them themselves.
+         */
+        get: operations["get_subtitles_api_v1_orgs__org_id__clips__clip_id__subtitles_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2086,6 +2127,8 @@ export interface components {
              * Format: uuid
              */
             client_id: string;
+            /** Font Name */
+            font_name: string | null;
             /**
              * Id
              * Format: uuid
@@ -2223,6 +2266,24 @@ export interface components {
             /** Status */
             status?: ("draft" | "active" | "paused" | "completed" | "archived") | null;
         };
+        /**
+         * CaptionLook
+         * @description Left out: the look of the local edition.
+         */
+        CaptionLook: {
+            /** Capitals */
+            capitals?: boolean | null;
+            /** Color */
+            color?: string | null;
+            /** Font */
+            font?: ("montserrat" | "poppins" | "anton" | "bebas_neue" | "archivo_black" | "oswald" | "bangers" | "own") | null;
+            /** Position */
+            position?: ("lower" | "middle" | "top") | null;
+            /** Size */
+            size?: ("small" | "normal" | "large") | null;
+            /** Words */
+            words?: number | null;
+        };
         /** ChangePassword */
         ChangePassword: {
             /** Current Password */
@@ -2335,6 +2396,8 @@ export interface components {
              */
             id: string;
             job: components["schemas"]["Work"] | null;
+            /** Note */
+            note: string | null;
             /** Progress */
             progress: components["schemas"]["Step"][];
             /**
@@ -2667,9 +2730,11 @@ export interface components {
             /** Beat */
             beat?: boolean | null;
             /** Caption Style */
-            caption_style?: ("pop" | "classic" | "minimal" | "none") | null;
+            caption_style?: ("pop" | "box" | "classic" | "minimal" | "none") | null;
             /** Captions */
             captions?: boolean | null;
+            /** Captions Language */
+            captions_language?: ("en" | "hi" | "bn" | "mr" | "ta" | "te" | "gu" | "kn" | "ml" | "pa" | "ur" | "ar" | "cs" | "da" | "de" | "el" | "es" | "fi" | "fr" | "he" | "hu" | "id" | "it" | "ms" | "nl" | "no" | "pl" | "pt" | "ro" | "ru" | "sv" | "sw" | "tr" | "uk" | "vi") | "spoken" | null;
             /** Cover Intro */
             cover_intro?: boolean | null;
             /** Jump Cuts */
@@ -2862,13 +2927,15 @@ export interface components {
         };
         /**
          * Kit
-         * @description Only what the engine really uses. Own fonts are not possible yet.
+         * @description Only what the engine really uses.
          */
         Kit: {
             /** Beat Volume */
             beat_volume?: number | null;
             /** Caption Style */
-            caption_style?: ("pop" | "classic" | "minimal" | "none") | null;
+            caption_style?: ("pop" | "box" | "classic" | "minimal" | "none") | null;
+            /** @default {} */
+            captions: components["schemas"]["CaptionLook"];
             /** @default {} */
             colors: components["schemas"]["Colors"];
             /**
@@ -3078,6 +3145,7 @@ export interface components {
         NewBrand: {
             /**
              * @default {
+             *       "captions": {},
              *       "colors": {},
              *       "default_hashtags": "",
              *       "formats": [],
@@ -3379,9 +3447,11 @@ export interface components {
             /** Caption */
             caption?: string | null;
             /** Caption Style */
-            caption_style?: ("pop" | "classic" | "minimal" | "none") | null;
+            caption_style?: ("pop" | "box" | "classic" | "minimal" | "none") | null;
             /** Captions */
             captions?: boolean | null;
+            /** Captions Language */
+            captions_language?: ("en" | "hi" | "bn" | "mr" | "ta" | "te" | "gu" | "kn" | "ml" | "pa" | "ur" | "ar" | "cs" | "da" | "de" | "el" | "es" | "fi" | "fr" | "he" | "hu" | "id" | "it" | "ms" | "nl" | "no" | "pl" | "pt" | "ro" | "ru" | "sv" | "sw" | "tr" | "uk" | "vi") | "spoken" | null;
             /** Cover Intro */
             cover_intro?: boolean | null;
             /** Cover Text */
@@ -3488,9 +3558,11 @@ export interface components {
             /** Beat */
             beat?: boolean | null;
             /** Caption Style */
-            caption_style?: ("pop" | "classic" | "minimal" | "none") | null;
+            caption_style?: ("pop" | "box" | "classic" | "minimal" | "none") | null;
             /** Captions */
             captions?: boolean | null;
+            /** Captions Language */
+            captions_language?: ("en" | "hi" | "bn" | "mr" | "ta" | "te" | "gu" | "kn" | "ml" | "pa" | "ur" | "ar" | "cs" | "da" | "de" | "el" | "es" | "fi" | "fr" | "he" | "hu" | "id" | "it" | "ms" | "nl" | "no" | "pl" | "pt" | "ro" | "ru" | "sv" | "sw" | "tr" | "uk" | "vi") | "spoken" | null;
             /** Clip Seconds */
             clip_seconds?: number | null;
             /** Clips */
@@ -3509,6 +3581,8 @@ export interface components {
             ranking?: ("engagement" | "entertainment" | "gaming" | "educational" | "storytelling" | "thought_leadership" | "promotional" | "podcast" | "interview") | null;
             /** Replay */
             replay?: boolean | null;
+            /** Spoken Language */
+            spoken_language?: ("en" | "hi" | "bn" | "mr" | "ta" | "te" | "gu" | "kn" | "ml" | "pa" | "ur" | "ar" | "cs" | "da" | "de" | "el" | "es" | "fi" | "fr" | "he" | "hu" | "id" | "it" | "ms" | "nl" | "no" | "pl" | "pt" | "ro" | "ru" | "sv" | "sw" | "tr" | "uk" | "vi") | null;
             /** Tease */
             tease?: boolean | null;
             /** Zoom */
@@ -4558,6 +4632,8 @@ export interface components {
             };
             /** Height */
             height: number;
+            /** Subtitles */
+            subtitles: boolean;
             /** Version */
             version: number;
             /** Width */
@@ -5738,6 +5814,74 @@ export interface operations {
             };
         };
     };
+    set_font_api_v1_orgs__org_id__brands__brand_id__font_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "font/ttf": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_font_api_v1_orgs__org_id__brands__brand_id__font_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_logo_api_v1_orgs__org_id__brands__brand_id__logo_put: {
         parameters: {
             query?: never;
@@ -6826,6 +6970,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Media"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subtitles_api_v1_orgs__org_id__clips__clip_id__subtitles_get: {
+        parameters: {
+            query?: {
+                format?: "srt" | "vtt";
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": unknown;
                 };
             };
             /** @description Validation Error */

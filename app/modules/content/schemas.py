@@ -22,9 +22,14 @@ Stage = Literal["brief", "intake", "production", "internal_review", "client_revi
 ReviewStatus = Literal["draft", "internal_review", "internal_approved", "client_review", "changes_requested", "approved", "rejected"]
 
 
+Language = Literal["en", "hi", "bn", "mr", "ta", "te", "gu", "kn", "ml", "pa", "ur", "ar", "cs", "da", "de", "el", "es", "fi", "fr",
+                   "he", "hu", "id", "it", "ms", "nl", "no", "pl", "pt", "ro", "ru", "sv", "sw", "tr", "uk", "vi"]  # app.services.subtitles.LANGUAGES
+
+
 class Effects(Input):
     """What the editor may switch on or off. Left out: the engine's own choice."""
     captions: bool | None = None
+    captions_language: Language | Literal["spoken"] | None = None  # translated by the AI, unless it is the spoken one
     caption_style: CaptionStyle | None = None
     progress_bar: bool | None = None
     jump_cuts: bool | None = None
@@ -38,6 +43,7 @@ class Effects(Input):
 class Options(Effects):
     """How clips are made from a video. A source's own options win over its project's, and those over the brand's."""
     hook: bool | None = None
+    spoken_language: Language | None = None  # left out: it is recognised
     ranking: Ranking | None = None  # what makes a moment good
     formats: Annotated[list[Format], Field(min_length=1, max_length=4)] | None = None
     clips: Annotated[int, Field(ge=1, le=10)] | None = None
@@ -166,6 +172,7 @@ class ClipOut(Output):
     start_s: float
     end_s: float
     score: float | None
+    note: str | None  # what did not work as asked in the newest version
     why: Why | None  # null on clips from before this was kept
     render_status: Literal["queued", "rendering", "ready", "failed"]
     review_status: ReviewStatus
@@ -293,6 +300,7 @@ class VersionOut(Output):
     edit_spec: dict
     brand_kit_version: int | None
     content_hash: str
+    subtitles: bool  # there are captions to download as a file
     duration_s: float
     width: int
     height: int

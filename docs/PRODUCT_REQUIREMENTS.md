@@ -46,7 +46,6 @@ An agency registers, onboards its clients and their brands, turns long videos in
 | Left out | Why, and when |
 |---|---|
 | YouTube links and live clipping in the hosted edition | YouTube's rules put the permission to upload at risk (D-1). They stay in the local edition |
-| Own fonts per brand | The renderer has fixed fonts. Caption styles differ per brand |
 | LinkedIn, X, Threads, Pinterest | After the milestone. LinkedIn needs a registered company |
 | Reports that go out on their own, history, dashboards | Stage 6 |
 | Payments | Stage 7. Plan limits already hold, but their numbers are assumptions |

@@ -42,6 +42,17 @@ function Player({ clip, version }: { clip: Clip; version: number }) {
   )
 }
 
+/** The captions as a file, for platforms and players that show them themselves. */
+function Subtitles({ clip, version }: { clip: Clip; version: number }) {
+  const { id } = useWorkspace()
+  const href = (format: string) => `/api/v1/orgs/${id}/clips/${clip.id}/subtitles?format=${format}&version=${version}`
+  return (
+    <p className="text-text-2">
+      Subtitles as a file: <a className="underline hover:text-text" href={href('srt')} download>SRT</a>, <a className="underline hover:text-text" href={href('vtt')} download>VTT</a>
+    </p>
+  )
+}
+
 function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   const { id, slug, org, can } = useWorkspace()
   const versions = useQuery({ ...versionsQuery(id, clip.id, clip.version), enabled: clip.version > 0 }).data ?? []
@@ -82,6 +93,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             {project && <Link to="/w/$slug/projects/$projectId" params={{ slug, projectId: project.id }} className="underline hover:text-text">{project.name}</Link>}
           </div>
           <Status tone={status.tone}>{status.text}</Status>
+          {clip.note && !active && <p className="text-warning">{clip.note}</p>}
           {clip.error && !active && <p className="text-danger">{clip.error}</p>}
           {job?.status === 'running' && <Progress label="Progress of this clip" share={overall(clip.progress)} />}
         </div>
@@ -140,6 +152,7 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
             <p className="text-sm text-text-3">It becomes the newest version. The others stay.</p>
           </div>
         )}
+        {shown?.subtitles && <Subtitles clip={clip} version={version} />}
         {shown && <Texts key={version} copy={shown.copy} />}
         <div className="flex flex-wrap gap-2">
           {can('clips.edit') && !active && clip.version > 0 && (

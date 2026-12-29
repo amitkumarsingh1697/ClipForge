@@ -26,6 +26,7 @@ DEFAULTS: dict[str, Any] = {
     "whisper_model": None,                     # None = WHISPER_MODEL from .env
     "watermark": "",                           # your handle drawn on every clip, e.g. @peakmoments
     "beat_volume": None,                       # 0-1, None = BEAT_VOLUME from .env
+    "caption_look": {},                        # font, position, size, capitals, words, color: transcriber.look
     "default_hashtags": "",                    # added when the LLM gives none
 }
 # Hosted edition only, through the job's preferences: "brand", the look of a client's clips, and "brand_notes", which tell
@@ -77,6 +78,7 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
                 data["llm_key_urls"][provider] = _address(data, provider)
         if data["whisper_model"] not in WHISPER_MODELS:
             raise ValueError(f"whisper_model must be one of {', '.join(WHISPER_MODELS)}")
+        _check_look(data["caption_look"])
         vol = data["beat_volume"]
         if vol is not None and not 0 <= float(vol) <= 1:
             raise ValueError("beat_volume must be between 0 and 1")
@@ -84,8 +86,23 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
         return data
 
 
+def _check_look(look: dict) -> None:
+    from app.services.transcriber import FONTS, POSITIONS, SIZES
+
+    for key, known in (("font", FONTS), ("position", POSITIONS), ("size", SIZES)):
+        if look.get(key) and look[key] not in known:
+            raise ValueError(f"caption {key} must be one of {', '.join(known)}")
+
+
 def brand(data: dict[str, Any]) -> dict[str, Any]:
     return {**BRAND, **(data.get("brand") or {})}
+
+
+def caption_look(data: dict[str, Any]):
+    from app.services import transcriber
+
+    s = get_settings()
+    return transcriber.look(data.get("caption_look") or {}, s.caption_font, s.caption_words_per_line)
 
 
 def beat_volume(data: dict[str, Any]) -> float:
@@ -142,11 +159,15 @@ def api_key(data: dict[str, Any], provider: str | None = None, base_url: str | N
 def public(data: dict[str, Any]) -> dict[str, Any]:
     """What the UI may see: API keys are reported as set/unset only."""
     from app.services.llm import PROVIDERS
+    from app.services.subtitles import LANGUAGES
+    from app.services.transcriber import FONTS
 
     out = {k: v for k, v in data.items() if k not in ("llm_keys", "llm_key_urls")}
     out["beat_volume"] = beat_volume(data)
     out["llm_api_key"] = bool(api_key(data))
     out["llm_keys_set"] = sorted(k for k, v in (data.get("llm_keys") or {}).items() if v)
     out["whisper_models"] = WHISPER_MODELS
+    out["caption_fonts"] = {k: v[0] for k, v in FONTS.items()}
+    out["languages"] = LANGUAGES
     out["providers"] = {k: {kk: vv for kk, vv in v.items()} for k, v in PROVIDERS.items()}
     return out

@@ -56,6 +56,12 @@ def can_burn_captions() -> bool:
     return has_filter("ass")
 
 
+def captions_filter(ass_file: Path) -> str:
+    """For ffmpeg that runs in the folder of the captions file."""
+    fonts = ass_file.with_suffix(".fonts")
+    return f",ass={ass_file.name}" + (f":fontsdir={fonts.name}" if fonts.is_dir() else "")
+
+
 def even(x: float) -> int:
     return int(x) // 2 * 2
 
@@ -230,7 +236,7 @@ def render_clip(src: Path, dst: Path, start: float, end: float, ass_file: Path |
         log.warning("ffmpeg has no 'ass' filter (built without libass); rendering %s without captions", dst.name)
         ass_file = None
     if ass_file is not None:
-        vf += f",ass={ass_file.name}"
+        vf += captions_filter(ass_file)
 
     cmd = ["ffmpeg", "-y", "-v", "error", "-nostdin"]
     for a, b, _sp in spans:
@@ -630,7 +636,7 @@ def make_cover(src: Path, dst: Path, t: float, out_w: int, out_h: int, crop_x: i
     cwd = None
     if ass_file is not None and can_burn_captions():
         cwd = ass_file.parent
-        vf += f",ass={ass_file.name}"
+        vf += captions_filter(ass_file)
     run(["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.3f}", "-i", src.resolve(), "-filter_complex",
          f"[0:v]{vf}[v]", "-map", "[v]", "-frames:v", "1", "-q:v", "3", dst.resolve()], cwd=cwd)
     return dst
@@ -642,7 +648,7 @@ def cover_from_image(img: Path, dst: Path, out_w: int, out_h: int, ass_file: Pat
     cwd = None
     if ass_file is not None and can_burn_captions():
         cwd = ass_file.parent
-        vf += f",ass={ass_file.name}"
+        vf += captions_filter(ass_file)
     run(["ffmpeg", "-y", "-v", "error", "-i", img.resolve(), "-vf", vf, "-frames:v", "1", "-q:v", "3",
          dst.resolve()], cwd=cwd)
     return dst

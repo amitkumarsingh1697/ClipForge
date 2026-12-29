@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useBlocker, useParams } from '@tanstack/react-router'
-import { RotateCcw } from 'lucide-react'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { RotateCcw, Type } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, get, type Schemas } from '@/api/client'
-import { brandQuery, CAPTIONS, FORMATS, RANKINGS, type Brand, type Format } from '@/lib/content'
+import { brandQuery, CAPTIONS, FONTS, FORMATS, RANKINGS, type Brand, type Format } from '@/lib/content'
 import { queryClient } from '@/lib/query'
 import { useWorkspace } from '@/lib/session'
 import { ClientSwitcher } from '@/shell/ClientSwitcher'
@@ -16,9 +16,11 @@ import { Progress } from '@/ui/Progress'
 import { toast } from '@/ui/toast'
 import { COLOR_NAMES, DEFAULT_COLORS } from './Brands'
 
+type Look = NonNullable<Schemas['Kit']['captions']>
 type ColorKey = keyof typeof COLOR_NAMES
 type Colors = Record<ColorKey, string | null>
-const HINTS: Record<ColorKey, string> = {
+const HINTS: Record<ColorKey | 'captions', string> = {
+  captions: 'All other words of the captions',
   highlight: 'The word being spoken, and the progress bar',
   keyword: 'Important words in the captions',
   hook_text: 'The first line of text on a clip',
@@ -68,24 +70,26 @@ function Preview({ brand, unsaved }: { brand: Brand; unsaved: boolean }) {
   )
 }
 
-function ColorField({ name, value, onChange }: { name: ColorKey; value: string | null; onChange: (v: string | null) => void }) {
+const LABELS = { ...COLOR_NAMES, captions: 'Text' }
+const STANDARD = { ...DEFAULT_COLORS, captions: '#FFFFFF' }
+function ColorField({ name, value, onChange }: { name: ColorKey | 'captions'; value: string | null; onChange: (v: string | null) => void }) {
   return (
     <div className="flex items-center gap-3">
       <input
         type="color"
         id={`color-${name}`}
         aria-describedby={`color-${name}-hint`}
-        value={value ?? DEFAULT_COLORS[name]}
+        value={value ?? STANDARD[name]}
         onChange={(e) => onChange(e.target.value.toUpperCase())}
         className="h-10 w-12 shrink-0 cursor-pointer rounded-control border border-line-strong bg-canvas p-1"
       />
       <div className="min-w-0 grow">
         <label htmlFor={`color-${name}`} className="font-medium">
-          {COLOR_NAMES[name]} <span className="tabular font-normal text-text-3">{value ?? DEFAULT_COLORS[name]}</span>
+          {LABELS[name]} <span className="tabular font-normal text-text-3">{value ?? STANDARD[name]}</span>
         </label>
         <p id={`color-${name}-hint`} className="text-sm text-text-3">{HINTS[name]}</p>
       </div>
-      {value && <IconButton icon={RotateCcw} label={`${COLOR_NAMES[name]}: back to the standard colour`} onClick={() => onChange(null)} />}
+      {value && <IconButton icon={RotateCcw} label={`${LABELS[name]}: back to the standard colour`} onClick={() => onChange(null)} />}
     </div>
   )
 }
@@ -110,6 +114,45 @@ function LogoPanel({ brand }: { brand: Brand }) {
   )
 }
 
+/** The font file. Which font the captions use is chosen in the form. */
+function FontPanel({ brand }: { brand: Brand }) {
+  const { id } = useWorkspace()
+  const picker = useRef<HTMLInputElement>(null)
+  const path = { params: { path: { org_id: id, brand_id: brand.id } } }
+  const done = (b: Brand) => queryClient.setQueryData(brandQuery(id, brand.id).queryKey, b)
+  const set = useMutation({
+    mutationFn: (file: File) => get(api.PUT('/api/v1/orgs/{org_id}/brands/{brand_id}/font', { ...path, ...asPng(file), headers: { 'Content-Type': 'font/ttf' } })),
+    onSuccess: done,
+  })
+  const remove = useMutation({ mutationFn: () => get(api.DELETE('/api/v1/orgs/{org_id}/brands/{brand_id}/font', path)), onSuccess: done, onError: toast.bad })
+  return (
+    <Panel title="Own font">
+      <div className="grid gap-3">
+        <p className="text-text-2">
+          {brand.font_name ? <>Your font is <strong className="font-medium text-text">{brand.font_name}</strong>.</> : 'A TTF or OTF file up to 2.5 MB, for captions, hooks and covers.'} Only add a font that you may use in videos.
+        </p>
+        <div className="flex gap-2">
+          <input
+            ref={picker}
+            type="file"
+            accept=".ttf,.otf"
+            aria-label="Font file"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) set.mutate(file)
+              e.target.value = ''
+            }}
+          />
+          <Button icon={Type} busy={set.isPending} onClick={() => picker.current?.click()}>{brand.font_name ? 'Replace' : 'Choose a font file'}</Button>
+          {brand.font_name && <Button look="ghost" busy={remove.isPending} onClick={() => remove.mutate()}>Remove font</Button>}
+        </div>
+        <FormError error={set.error} />
+      </div>
+    </Panel>
+  )
+}
+
 const Two = ({ children }: { children: ReactNode }) => <div className="grid gap-5 sm:grid-cols-2">{children}</div>
 
 function Editor({ brand }: { brand: Brand }) {
@@ -117,6 +160,8 @@ function Editor({ brand }: { brand: Brand }) {
   const { kit, voice } = brand
   const start: Colors = { highlight: null, keyword: null, hook_text: null, hook_background: null, ...kit.colors }
   const [colors, setColors] = useState(start)
+  const look = kit.captions ?? {}
+  const [textColor, setTextColor] = useState(look.color ?? null)
   const [unsaved, setUnsaved] = useState(false)
   const manage = can('brands.manage')
   const save = useMutation({
@@ -140,6 +185,14 @@ function Editor({ brand }: { brand: Brand }) {
       kit: {
         colors,
         caption_style: (text('caption_style') || null) as Schemas['Kit']['caption_style'],
+        captions: {
+          font: (text('font') || null) as Look['font'],
+          position: text('position') as Look['position'],
+          size: text('size') as Look['size'],
+          words: text('words') ? Number(text('words')) : null,
+          capitals: form.has('capitals'),
+          color: textColor,
+        },
         formats: form.getAll('format') as Format[],
         ranking: (text('ranking') || null) as Schemas['Kit']['ranking'],
         watermark: text('watermark'),
@@ -158,6 +211,7 @@ function Editor({ brand }: { brand: Brand }) {
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid gap-6">
         <LogoPanel brand={brand} />
+        {manage && <FontPanel brand={brand} />}
         <form className="grid gap-6" onSubmit={submit} onChange={() => setUnsaved(true)}>
           <fieldset disabled={!manage} className="grid min-w-0 gap-6">
             <Panel title="Colours">
@@ -187,12 +241,6 @@ function Editor({ brand }: { brand: Brand }) {
                   <p className="text-sm text-text-3">Every clip is made once in each shape. The preview shows the first one.</p>
                 </fieldset>
                 <Two>
-                  <Select label="Captions" name="caption_style" defaultValue={kit.caption_style ?? ''}>
-                    <option value="">Standard</option>
-                    {Object.entries(CAPTIONS).map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
-                    ))}
-                  </Select>
                   <Select label="What to look for" name="ranking" defaultValue={kit.ranking ?? 'engagement'} hint="Used when AI helps to choose the moments.">
                     {Object.entries(RANKINGS).map(([value, label]) => (
                       <option key={value} value={value}>{label}</option>
@@ -202,6 +250,44 @@ function Editor({ brand }: { brand: Brand }) {
                   <TextField label="Watermark text" name="watermark" defaultValue={kit.watermark ?? ''} maxLength={40} optional placeholder="@brand" hint="Small, in the top right corner." />
                   <TextField label="Hashtags to always add" name="default_hashtags" defaultValue={kit.default_hashtags ?? ''} maxLength={200} optional placeholder="#brand #shorts" />
                 </Two>
+              </div>
+            </Panel>
+            <Panel title="Captions">
+              <div className="grid gap-5">
+                <Two>
+                  <Select label="Captions" name="caption_style" defaultValue={kit.caption_style ?? ''}>
+                    <option value="">Standard</option>
+                    {Object.entries(CAPTIONS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </Select>
+                  <Select key={brand.font_name} label="Font" name="font" defaultValue={look.font ?? ''} hint="For the hook and the cover too." error={fieldError(save.error, 'font')}>
+                    <option value="">Standard</option>
+                    {Object.entries(FONTS).map(([value, label]) => (value !== 'own' || brand.font_name) && (
+                      <option key={value} value={value}>{value === 'own' ? brand.font_name : label}</option>
+                    ))}
+                  </Select>
+                  <Select label="Place" name="position" defaultValue={look.position ?? 'lower'}>
+                    <option value="lower">Lower part, above the buttons of the apps</option>
+                    <option value="middle">Middle</option>
+                    <option value="top">Top, below the hook</option>
+                  </Select>
+                  <Select label="Size" name="size" defaultValue={look.size ?? 'normal'}>
+                    <option value="small">Small</option>
+                    <option value="normal">Normal</option>
+                    <option value="large">Large</option>
+                  </Select>
+                  <TextField label="Words shown together" name="words" type="number" min={1} max={6} defaultValue={look.words ?? ''} placeholder="3" hint="1 to 6" />
+                  <ColorField
+                    name="captions"
+                    value={textColor}
+                    onChange={(v) => {
+                      setTextColor(v)
+                      setUnsaved(true)
+                    }}
+                  />
+                </Two>
+                <Checkbox name="capitals" defaultChecked={look.capitals !== false} label="In capitals" />
               </div>
             </Panel>
             <Panel title="Voice">

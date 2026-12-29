@@ -11,7 +11,7 @@ from app.modules.workspaces.schemas import Input, Name
 Color = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f]*$")]
 Format = Literal["vertical", "portrait", "square", "landscape"]
-CaptionStyle = Literal["pop", "classic", "minimal", "none"]
+CaptionStyle = Literal["pop", "box", "classic", "minimal", "none"]
 Ranking = Literal["engagement", "entertainment", "gaming", "educational", "storytelling", "thought_leadership", "promotional",
                   "podcast", "interview"]  # app.services.scoring.STRATEGIES
 
@@ -24,10 +24,21 @@ class Colors(Input):
     hook_background: Color | None = None
 
 
+class CaptionLook(Input):
+    """Left out: the look of the local edition."""
+    font: Literal["montserrat", "poppins", "anton", "bebas_neue", "archivo_black", "oswald", "bangers", "own"] | None = None
+    position: Literal["lower", "middle", "top"] | None = None  # lower: just above the buttons of the apps
+    size: Literal["small", "normal", "large"] | None = None
+    capitals: bool | None = None
+    words: Annotated[int, Field(ge=1, le=6)] | None = None  # shown together
+    color: Color | None = None
+
+
 class Kit(Input):
-    """Only what the engine really uses. Own fonts are not possible yet."""
+    """Only what the engine really uses."""
     colors: Colors = Colors()
     caption_style: CaptionStyle | None = None
+    captions: CaptionLook = CaptionLook()
     formats: Annotated[list[Format], Field(max_length=4)] = []
     ranking: Ranking | None = None  # what makes a moment good for this brand
     watermark: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40, pattern=r"^[^\x00-\x1f]*$")] = ""
@@ -70,6 +81,7 @@ class BrandOut(BaseModel):
     voice: Voice
     kit_version: int
     logo_url: str | None
+    font_name: str | None  # of the font that was uploaded for this brand
     preview: Preview
     updated_at: datetime
 

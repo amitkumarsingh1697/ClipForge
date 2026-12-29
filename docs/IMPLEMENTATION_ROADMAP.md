@@ -66,7 +66,7 @@ Order: H-1, H-2 and F-1 first. Then F-2 leads to F-3, F-5, F-9 on one side and F
 Automated in Playwright against test doubles of the platforms, then done once by hand with real accounts:
 
 1. Register an agency and verify the email.
-2. Create five clients, each with a brand kit using different colours, caption styles and logos. (Own fonts per brand are not possible yet: the renderer has fixed ones.)
+2. Create five clients, each with a brand kit using different colours, caption styles and logos. (Own fonts per brand came with P-3.)
 3. Invite two editors, one assigned to clients 1 to 3 and the other to 3 to 5, and a reviewer.
 4. Each editor uploads videos. The first cannot see client 5, in the app or through the API.
 5. Rendered clips carry the right brand. Checked by comparing frames, not only settings.

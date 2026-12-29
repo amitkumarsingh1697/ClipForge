@@ -3,11 +3,13 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal, get_args
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.core import storage
 from app.core.context import Context
+from app.core.errors import ApiError
 from app.core.paging import after, marker
 from app.modules.clients import service as clients
 from app.modules.content import service
@@ -16,6 +18,7 @@ from app.modules.content.schemas import (Assignment, ClipOut, ClipPage, Dashboar
                                          Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
                                          StageCount, Task, VersionList, VersionOut, WorkList)
 from app.modules.workspaces.deps import require
+from app.services import subtitles
 
 router = APIRouter(prefix="/orgs/{org_id}", tags=["content"])
 # Client-side people see work when it is sent to them for review (stage 4), not here
@@ -150,6 +153,7 @@ def clips_out(ctx: Context, found: list[tuple]) -> list[ClipOut]:
     for clip, v in found:
         clip.assignee = people.get(clip.editor_membership_id)
         clip.version, clip.progress, clip.job = v.version if v else 0, _progress(clip.engine_meta), jobs.get(clip.id)
+        clip.note = clip.engine_meta.get("caption_note")
         clip.why = clip.engine_meta.get("why")
         clip.duration_s = v.duration_s if v else clip.end_s - clip.start_s
         clip.cover_url = storage.link(v.cover_key, "image/jpeg") if v and v.cover_key else None
@@ -192,8 +196,9 @@ def assign_clip(clip_id: uuid.UUID, body: Assignment, ctx: Edit) -> ClipOut:
 def list_versions(clip_id: uuid.UUID, ctx: See) -> VersionList:
     out = []
     for v in service.versions(ctx, clip_id):
-        fields = {k: getattr(v, k) for k in VersionOut.model_fields if k not in ("copy_", "content_hash")}
+        fields = {k: getattr(v, k) for k in VersionOut.model_fields if k not in ("copy_", "content_hash", "subtitles")}
         fields["edit_spec"] = {k: v.edit_spec.get(k) for k in SHOWN_SPEC}
+        fields["subtitles"] = bool(v.edit_spec.get("cues"))
         out.append(VersionOut(copy=v.copy, content_hash=v.content_hash.hex(), **fields))
     return VersionList(items=out)
 
@@ -220,6 +225,20 @@ def restore_version(clip_id: uuid.UUID, number: int, body: Restore, ctx: Edit) -
     """Makes a new version with the video, texts and settings of an older one."""
     service.restore(ctx, clip_id, body.base_version, number)
     return clips_out(ctx, [service.clip(ctx, clip_id)])[0]
+
+
+@router.get("/clips/{clip_id}/subtitles", response_class=Response, responses={200: {"content": {"text/plain": {}}}})
+def get_subtitles(clip_id: uuid.UUID, ctx: See, format: Literal["srt", "vtt"] = "srt",
+                  version: Annotated[int | None, Query(ge=1)] = None) -> Response:
+    """The captions of a finished version as a file, for players and platforms that show them themselves."""
+    clip, v = service.version(ctx, clip_id, version)
+    cues = v.edit_spec.get("cues")
+    if not cues:
+        raise ApiError(404, "not_found", "This version has no captions." if cues is not None else
+                       "This version is older than subtitle files. Make a new version first.")
+    text = subtitles.srt(cues) if format == "srt" else subtitles.vtt(cues)
+    return Response(text, media_type="application/x-subrip" if format == "srt" else "text/vtt", headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{clip.title or "clip"} v{v.version}.{format}')}"})
 
 
 @router.get("/clips/{clip_id}/media")

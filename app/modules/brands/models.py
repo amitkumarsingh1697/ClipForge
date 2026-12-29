@@ -22,6 +22,9 @@ class Brand(HasId, TenantOwned, Base):
     voice: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     kit_version: Mapped[int] = mapped_column(server_default=text("1"))
     logo_key: Mapped[str | None]
+    font_key: Mapped[str | None]  # for the captions, under a name of our own (app/core/fonts.py)
+    font_name: Mapped[str | None]  # what its maker calls it
+    font_scale: Mapped[float | None]
     preview_key: Mapped[str | None]  # a picture of the kit, made by a worker
     preview_version: Mapped[int | None]  # of the kit in that picture
     created_at: Mapped[datetime] = now_column()

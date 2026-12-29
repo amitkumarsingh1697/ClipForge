@@ -37,11 +37,11 @@ SOMEDAY = datetime(9999, 1, 1, tzinfo=UTC)  # sorts work without a date behind e
 PROJECT_OVER = "published", "archived"
 CLIP_OVER = "approved", "rejected"
 CLIP_S = 5, 300  # shortest and longest clip
-SPEC_FIELDS = ("format", "captions", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
+SPEC_FIELDS = ("format", "captions", "captions_language", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
                "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text", "crop", "crop_moves",
                "cover_time")
-STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at", "crop_path",
-                "crop_people")  # what else it takes to go on from an older version
+STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at", "crop_path", "translation", "cues",
+                "crop_people", "caption_note")  # what else it takes to go on from an older version
 
 
 def _visible(ctx: Context, model: type) -> Select:
@@ -376,7 +376,7 @@ def editing(ctx: Context, clip_id: uuid.UUID) -> dict:
         "crop": meta.get("crop"), "crop_at": meta.get("crop_at"),
         "crop_moves": meta.get("crop_moves") or [], "crop_path": meta.get("crop_path") or [],
         "crop_people": meta.get("crop_people") or 0,
-        "lines": captions.lines((meta.get("words") or {}).get("items") or []),
+        "lines": captions.lines((_translation(meta) or meta.get("words") or {}).get("items") or []),
         "effects": pipeline.job_options({"meta": {"options": meta}}),
         "source": {"available": source.object_key is not None, "duration_s": source.duration_s, "width": source.width,
                    "height": source.height},
@@ -397,9 +397,15 @@ def delete_clip(ctx: Context, clip_id: uuid.UUID) -> None:
 WITHOUT_WORK_COPY = dict.fromkeys(("work_key", "strip_key", "work_start_s", "work_end_s"))
 
 
+def _translation(meta: dict) -> dict | None:
+    """The captions in the language that they are shown in, when that isn't the spoken one."""
+    found = meta.get("translation")
+    return found if found and found["to"] == meta.get("captions_language") else None
+
+
 def _notes(changes: dict) -> dict:
     """An edit in the names the engine keeps in `meta`."""
-    out = {k: changes[k] for k in ("captions", "caption_style", "progress_bar", "jump_cuts", "zoom", "cover_intro",
+    out = {k: changes[k] for k in ("captions", "captions_language", "caption_style", "progress_bar", "jump_cuts", "zoom", "cover_intro",
                                    "tease", "replay", "beat", "cover_time", "crop", "crop_moves") if k in changes}
     if "title" in changes:
         out["title_locked"] = True
@@ -431,15 +437,18 @@ def _trim(row: Clip, source: SourceVideo, changes: dict, notes: dict) -> None:
 
 
 def _correct(row: Clip, source: SourceVideo, found: list[dict]) -> dict:
-    """The words the engine will show, out of corrected lines."""
+    """The words the engine will show, out of corrected lines. They belong to the language that was shown."""
     before = 0.0
     for line in found:
         if not (before - 0.001 <= line["start_s"] < line["end_s"] <= (source.duration_s or 0) + 0.05):
             raise ApiError(422, "invalid", "Caption lines must follow each other and end before the video does.",
                            fields={"lines": "not in order"})
         before = line["end_s"]
+    if kept := _translation(row.engine_meta):
+        return {"translation": kept | {"items": captions.words(kept["items"], found)}}
     kept = row.engine_meta.get("words") or {"from": row.start_s, "to": row.end_s, "items": []}
-    return kept | {"items": captions.words(kept["items"], found)}
+    # An older translation was made from other words
+    return {"words": kept | {"items": captions.words(kept["items"], found)}, "translation": None}
 
 
 def _to_edit(s: TenantSession, ctx: Context, clip_id: uuid.UUID, base_version: int) -> tuple[Clip, ClipVersion | None]:
@@ -497,7 +506,7 @@ def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> 
             if {"start_s", "end_s"} & set(changes):
                 _trim(row, source, changes, notes)
             if "lines" in changes:
-                notes["words"] = _correct(row, source, changes["lines"])
+                notes |= _correct(row, source, changes["lines"])
             row.engine_meta = row.engine_meta | notes
             row.engine_status = row.render_status = "queued"
             row.error = None

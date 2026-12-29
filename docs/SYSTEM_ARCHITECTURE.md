@@ -110,6 +110,8 @@ Built in P-1. Every request goes through `llm.chat_json()`, in both editions:
 
 **Following the speaker** (P-2). `reframe.find` makes a path `[[second, place], ...]`, with a place from 0 (left) to 1 (right). Two points at the same second are a jump. The path is kept in the clip's `engine_meta.crop_path`, `reframe.commands` turns it into orders for ffmpeg's `sendcmd`, so tease, jump cuts and slow replay take it along, and `placeAt` in the web editor draws the same path. What a person chose (`crop`, `crop_moves`) wins.
 
+**Captions** (P-3). The words that were heard stay in `engine_meta.words`, in seconds of the original. `engine_meta.translation` holds the other language next to them, with the part of the original that it covers, so an edit only translates what is new and corrections stay. `subtitles.cues` makes the lines that the .srt and .vtt files use. The fonts of the app are in `app/assets/fonts` (open licences). `app/core/fonts.py` checks a brand's own font and gives it one fixed family name, so a font cannot pass for another. ffmpeg gets a folder with the fonts of this one clip, so no client's font is ever in reach of another client's clip.
+
 In the hosted edition the engine's fifth port, `EngineContext.ai`, checks the workspace's monthly limit before each request and writes an `ai_runs` row after it: purpose, model, outcome, tokens, time and cost, never the content. The cost is known only for models in `llm_prices.py`, and for OpenRouter, which reports it.
 
 ## 7. Dependency analysis

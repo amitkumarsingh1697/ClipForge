@@ -294,6 +294,7 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
           <div><label class="field">Captions</label>
             <select id="capStyle">
               <option value="pop">Pop: word-by-word highlight (viral look)</option>
+              <option value="box">Box: the spoken word on a coloured box</option>
               <option value="classic">Classic: bold white words</option>
               <option value="minimal">Minimal: text on a dark box</option>
               <option value="none">No captions</option>
@@ -310,6 +311,8 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
               <option value="podcast">Quotable podcast moments</option>
               <option value="interview">Questions with good answers</option>
             </select><div class="meta">Counts when AI moment picking is on (AI page). From "Useful lessons" down, the AI reads the whole video first, which takes longer.</div></div>
+          <div><label class="field" for="spokenLang">Spoken language</label><select id="spokenLang"><option value="">Recognise it</option></select></div>
+          <div><label class="field" for="capLang">Language of the captions</label><select id="capLang"><option value="">As it is spoken</option></select><div class="meta">Another language needs an AI provider (AI page).</div></div>
           <div><label class="field">Campaign (optional)</label><select id="campaign"><option value="">None</option></select></div>
         </div>
         <div class="toggles mt">
@@ -472,6 +475,11 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
           <div><label class="field">Watermark (your handle on every clip)</label><input type="text" id="watermark" placeholder="@yourchannel" maxlength="40"></div>
           <div><label class="field">Default hashtags</label><input type="text" id="defTags" placeholder="#shorts #viral"></div>
           <div><label class="field" for="beatVol">Background beat volume: <b id="beatVolOut"></b></label><input type="range" id="beatVol" min="0" max="100" step="1"></div>
+          <div><label class="field" for="capFont">Font of captions, hook and cover</label><select id="capFont"><option value="">Standard</option></select></div>
+          <div><label class="field" for="capPos">Place of the captions</label><select id="capPos"><option value="">Lower part, above the buttons of the apps</option><option value="middle">Middle</option><option value="top">Top, below the hook</option></select></div>
+          <div><label class="field" for="capSize">Size of the captions</label><select id="capSize"><option value="small">Small</option><option value="">Normal</option><option value="large">Large</option></select></div>
+          <div><label class="field" for="capWords">Words shown together</label><select id="capWords"><option value="">Standard</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+          <label class="tg"><input type="checkbox" id="capCaps"><div><b>Captions in capitals</b><span>LIKE THIS, not like this</span></div></label>
         </div>
         <div class="actions"><button class="primary" id="saveBrand" type="button">Save</button><span class="msg" id="brandMsg"></span></div>
       </div>
@@ -637,7 +645,7 @@ $("go").onclick = async () => {
     caption_style: style, hook: $("hook").checked, progress_bar: $("pbar").checked, jump_cuts: $("cuts").checked,
     zoom: $("zoom").checked, cover_intro: $("intro").checked, campaign: $("campaign").value || null,
     tease: $("tease").checked, replay: $("replay").checked, beat: $("beat").checked,
-    ranking: $("ranking").value, title: $("title").value.trim() || null };
+    ranking: $("ranking").value, spoken_language: $("spokenLang").value || null, captions_language: $("capLang").value || null, title: $("title").value.trim() || null };
   $("go").disabled = true;
   try {
     let res;
@@ -702,6 +710,7 @@ function clipHtml(c) {
   if (c.status === "failed") btns += `<button class="btn" data-act="retry" data-id="${c.id}">Retry</button>`;
   if (hasVideo) btns += `<a class="btn" href="${mediaUrl(c.id)}" download>⬇ Video</a>`;
   if (m.cover_path) btns += `<a class="btn" href="${coverUrl(c.id)}" download>⬇ Cover</a>`;
+  if (hasVideo && (m.cues || []).length) btns += `<a class="btn" href="${mediaUrl(c.id).replace(".mp4", ".srt")}" download>⬇ Subtitles</a>`;
   if (c.output_path) btns += `<button class="btn" data-act="post" data-id="${c.id}" title="Title, description, hashtags and tags for each platform">📝 Post text</button>`;
   if (m.youtube_id && m.youtube_privacy && m.youtube_privacy !== "public") btns += `<button class="btn ok" data-act="ytpublic" data-id="${c.id}">🌍 Make public on YouTube</button>`;
   if (["awaiting_approval", "approved", "failed", "rejected"].includes(c.status)) btns += `<button class="btn" data-act="rerender" data-id="${c.id}" title="Make it again with a fresh AI title and hook">↻ Remake</button>`;
@@ -731,6 +740,7 @@ function clipHtml(c) {
       ${m.why && m.why.reason ? `<div class="meta">Why: ${esc(m.why.reason)}</div>` : ""}
       ${m.why && (m.why.flags || []).length ? `<div class="warn-text">Check before posting: ${esc(m.why.flags.join(", "))}</div>` : ""}
       ${m.caption_error ? `<div class="warn-text">Captions: ${esc(m.caption_error.slice(0, 120))}</div>` : ""}
+      ${m.caption_note ? `<div class="warn-text">${esc(m.caption_note)}</div>` : ""}
       <div class="chips"><span class="status ${c.status}">${esc(LABEL[c.status] || c.status)}</span>${chips.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>
       ${sched}
       ${links.length ? `<div class="meta">${links.join(" · ")}${views ? ` · 👁 ${nf(views)}` : ""}${m.earnings_est ? ` · <span class="money">$${m.earnings_est.toFixed(2)}</span>` : ""}</div>` : ""}
@@ -1063,6 +1073,11 @@ async function initAi() {
   $("llmTitles").checked = settings.llm_titles; $("llmRank").checked = settings.llm_rank;
   $("whisperModel").innerHTML = settings.whisper_models.map((m) => `<option ${m === settings.whisper_model ? "selected" : ""}>${m}</option>`).join("");
   $("watermark").value = settings.watermark || ""; $("defTags").value = settings.default_hashtags || "";
+  const look = settings.caption_look || {};
+  if ($("capFont").options.length === 1) for (const [k, n] of Object.entries(settings.caption_fonts)) $("capFont").add(new Option(n, k));
+  for (const id of ["spokenLang", "capLang"]) if ($(id).options.length === 1) for (const [k, n] of Object.entries(settings.languages)) $(id).add(new Option(n, k));
+  $("capFont").value = look.font || ""; $("capPos").value = look.position || ""; $("capSize").value = look.size || "";
+  $("capWords").value = look.words || ""; $("capCaps").checked = look.capitals !== false;
   $("beatVol").value = Math.round(settings.beat_volume * 100); showBeatVol();
   $("aiSummary").textContent = settings.llm_provider === "none" ? "No LLM" : `${(providers[settings.llm_provider] || {}).label || settings.llm_provider} · ${settings.llm_model || "no model"}`;
   aiVisibility();
@@ -1095,7 +1110,9 @@ const showBeatVol = () => { const v = +$("beatVol").value; $("beatVolOut").textC
 $("beatVol").oninput = showBeatVol;
 $("saveBrand").onclick = async () => {
   try {
-    const body = { watermark: $("watermark").value.trim(), default_hashtags: $("defTags").value.trim() };
+    const body = { watermark: $("watermark").value.trim(), default_hashtags: $("defTags").value.trim(),
+      caption_look: { font: $("capFont").value || null, position: $("capPos").value || null, size: $("capSize").value || null,
+        words: +$("capWords").value || null, capitals: $("capCaps").checked } };
     if (+$("beatVol").value !== Math.round(settings.beat_volume * 100)) body.beat_volume = +$("beatVol").value / 100;
     settings = await api("/api/settings", { method: "PUT", json: body });
     setMsg($("brandMsg"), "Saved. New and remade clips will use it.", "good");
