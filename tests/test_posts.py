@@ -178,6 +178,8 @@ def test_nothing_unapproved_is_posted(ready, world, db, monkeypatch):  # noqa: F
     assert code(boss("POST", f"/posts/{p['id']}/retry", publish_at=None)) == (409, "not_approved")
     # Approved again, it goes out with the new version
     boss.version = approve(boss, boss.ids["clip_id"], copy=COPY | {"title": "Newer"})
+    r = boss("POST", "/posts", clip_id=boss.ids["clip_id"], version=boss.version, publish_at=None, accounts=to(boss, "youtube"))
+    assert "Open that post to try it again" in r.text
     boss.ok("POST", f"/posts/{p['id']}/retry", publish_at=None)
     # Taken back while the upload is under way: the last moment counts
     real = publishers.send
