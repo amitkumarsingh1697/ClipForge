@@ -36,6 +36,8 @@ def _clean(words: str) -> str:
 
 def _tiles(posts: list[dict]) -> list[list[str]]:
     tiles = [["Posts", f"{len(posts):,}", ""]]
+    if len({x["platform"] for x in posts}) > 1:  # YouTube's rules don't allow adding its numbers to those of others
+        return tiles
     for what in ("views", "likes", "comments", "shares"):
         n, known = total(posts, what)
         tiles.append([what.capitalize(), _number(n), "" if known == len(posts) or n is None else f"from {known} of {len(posts)} posts"])

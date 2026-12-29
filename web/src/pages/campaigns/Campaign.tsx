@@ -6,6 +6,7 @@ import { CAMPAIGN_STATUS, campaignQuery, PLATFORMS, type Campaign } from '@/lib/
 import { projectsQuery } from '@/lib/content'
 import { days, money, number } from '@/lib/format'
 import { useWorkspace } from '@/lib/session'
+import { Results } from '@/pages/analytics/Results'
 import { ProjectForm } from '@/pages/content/ProjectForm'
 import { ProjectRow } from '@/pages/content/Projects'
 import { ClientSwitcher } from '@/shell/ClientSwitcher'
@@ -98,6 +99,13 @@ export function CampaignPage() {
             <Projects campaign={c} />
             <Brief campaign={c} />
           </div>
+          {can('analytics.view') && (
+            <section aria-label="Results" className="mt-8">
+              <h2 className="mb-3 text-xl">Results</h2>
+              {c.brief.target_views && <p className="mb-3 text-text-2">The goal is {number(c.brief.target_views)} views. Each platform counts views in its own way, so they are shown one by one.</p>}
+              <Results clientId={c.client_id} campaignId={c.id} />
+            </section>
+          )}
           {editing && <CampaignForm campaign={c} onClose={() => setEditing(false)} />}
         </Page>
       )}

@@ -1,8 +1,8 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 29 December 2026, during stage 5.
+**Read this first when picking up work.** Last updated 29 December 2026, during stage 6.
 
-**Now:** stage 5 (AI production), piece by piece in the table below.
+**Now:** stage 6 (Analytics), piece by piece in the table below.
 **Next:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3.
 
 ## How to pick up a piece
@@ -91,9 +91,19 @@ Written code alone is never "Tested".
 | P-5 | Brand voice, templates, quality checks, text posts | P-1 | Tested | `app/services/checks.py`, `writing.py`, `cards.py`, `app/modules/templates/`, `app/modules/texts/`, `tests/test_checks.py`, `tests/test_texts.py`. A brand has an industry, words to prefer and to avoid, rules and a call to action, and the AI gets them. Eight templates come with the app, and a workspace can save its own, also for one client. Every clip lists what to look at before it goes out: these are reminders, not a legal check. A clip can also become a LinkedIn post, a thread, a part of a newsletter, an article outline or a quote card. People edit, approve and download them; ClipForge does not publish them. A quote that was not said word for word is refused. The writing was not tried with a real model yet |
 | P-6 | Live Studio, in the local edition | D-1 | Tested | `app/live.py`, `tests/test_live.py`, the Live page. It shows the state of the stream, how full the buffer is, chat speed, sound, a timeline and, if wanted, what is said. Moments become clips at once or wait for a person, who sets start and end. A person can mark a moment and give words to listen for. A lost connection is tried again for 10 minutes, and a restart of the app goes on; what was missed is shown as a gap. Every list and folder has a limit. Tried on a test stream from this computer with the connection cut and the app killed, not yet on a real YouTube or Twitch stream |
 
-## Stages 6 to 8
+## Stage 6: Analytics
 
-All Planned. They are broken down in the roadmap and start after Amit has seen the five-client demo (W-10).
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| N-1 | Scheduled collection and history | W-9 | Tested | `app/modules/analytics/collect.py`, a part of `python -m app.courier`. Every published post is asked about on its own: every 6 hours for 2 days, daily until day 15, weekly until day 90, then every 14 days. Every answer is kept. `tests/test_analytics.py`, with stand-ins for the platforms |
+| N-2 | Dashboards for the agency, each client and each campaign | N-1 | Tested | `/analytics`, the Analytics tab of a client, Results on a campaign, and the numbers of one post in the calendar. Reports no longer add platforms up. See the rules in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md#what-may-be-done-with-the-numbers) |
+| N-3 | Learning per client | N-1 | Planned | |
+| N-4 | Recommendations | N-3 | Planned | |
+| N-5 | Scheduled reports | N-1 | Planned | |
+
+## Stages 7 and 8
+
+All Planned. They are broken down in the roadmap.
 
 ## The existing app
 

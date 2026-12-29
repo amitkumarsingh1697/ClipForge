@@ -38,7 +38,7 @@ erDiagram
 | 2 Foundation | `users`, `sessions`, `user_tokens`, `organizations`, `roles`, `memberships`, `invitations`, `clients`, `client_assignments`, `brands`, `brand_assets`, `credentials`, `content_projects`, `source_videos`, `clips`, `clip_versions`, `transcripts`, `processing_jobs`, `audit_events`, `plans`, `subscriptions`, `usage_records` |
 | 4 Agency workflows | `social_accounts`, `drive_logins`, `campaigns`, `approval_requests`, `approval_links`, `approval_decisions`, `comments`, `posts`, `analytics_snapshots`, `reports`, `report_links`, `notifications` |
 | 5 AI production | `ai_runs` (0020: append-only, never what was asked or answered). The choice of models and the monthly limit are in `organizations.settings.ai`, so there is no `ai_configurations`. `templates` (0022): a name, options, and a client if it is only for one. `texts` (0023): what was written from a clip, with a `version` that every change raises and that takes an approval back |
-| 6 Analytics | `learned_models` |
+| 6 Analytics | `post_numbers` (0024), `learned_models` |
 | 7 Commercial | `billing_customers` |
 
 `content_projects.campaign_id` is added with `campaigns` in stage 4, and so are `clips.editor_membership_id` and `clips.due_at` (migration 0011). `clips.work_key` and `strip_key` (0012) are the files the editor works with; they go when the original does.
@@ -74,4 +74,5 @@ erDiagram
 
 - Migrations run as a separate owner role, before the new code starts, and must work with the previous version of the code (add, backfill, then remove in a later release).
 - CI migrates an empty database, runs the isolation check, and compares models with migrations.
+- `post_numbers` has the newest numbers of each published post and when to ask again. A trigger on `posts` adds the row, whichever way a post gets published. `posts.traits` keeps what the clip was like when it went out, because clips can be edited or deleted later.
 - `analytics_snapshots` and `audit_events` are the tables that grow. They get monthly partitions when they pass about 50 million rows, not before.

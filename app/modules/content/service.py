@@ -38,7 +38,7 @@ SOMEDAY = datetime(9999, 1, 1, tzinfo=UTC)  # sorts work without a date behind e
 PROJECT_OVER = "published", "archived"
 CLIP_OVER = "approved", "rejected"
 CLIP_S = 5, 300  # shortest and longest clip
-SPEC_FIELDS = ("format", "captions", "captions_language", "caption_style", "hook", "hook_text", "progress_bar", "jump_cuts", "zoom",
+SPEC_FIELDS = ("format", "captions", "captions_language", "caption_style", "hook", "hook_text", "hook_style", "progress_bar", "jump_cuts", "zoom",
                "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text", "crop", "crop_moves",
                "cover_time")
 STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at", "crop_path", "translation", "cues",

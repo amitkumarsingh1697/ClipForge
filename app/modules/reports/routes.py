@@ -71,6 +71,7 @@ class ReportPost(BaseModel):
     shares: int | None
     saves: int | None
     avg_watch_s: float | None
+    avg_view_pct: float | None = None  # reports from before this was asked don't have it
     missing: str | None
 
 
@@ -107,7 +108,7 @@ class ReportPage(BaseModel):
     timezone: str
     status: Literal["collecting", "ready"]
     captured_at: datetime | None  # when the platforms were asked
-    totals: Totals
+    totals: Totals | None  # null with more than one platform: their rules don't allow adding them up
     platforms: list[PlatformTotals]
     posts: list[ReportPost]
 
@@ -152,7 +153,8 @@ def _page(p: service.Page) -> ReportPage:
         title=r.title, note=r.note, client=p.client, agency=p.agency, color=p.color, campaign=p.campaign, platform=r.platform,
         agency_logo_url=p.agency_logo and storage.link(p.agency_logo, "image/png"),
         brand_logo_url=p.brand_logo and storage.link(p.brand_logo, "image/png"), first_day=r.first_day, last_day=r.last_day,
-        timezone=r.timezone, status=r.status, captured_at=r.captured_at, totals=Totals(**_totals(p.posts)), posts=p.posts,
+        timezone=r.timezone, status=r.status, captured_at=r.captured_at, posts=p.posts,
+        totals=Totals(**_totals(p.posts)) if len(names) < 2 else None,
         platforms=[PlatformTotals(platform=k, **_totals([x for x in p.posts if x["platform"] == k])) for k in names])
 
 

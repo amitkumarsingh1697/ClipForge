@@ -8,7 +8,8 @@ from app.modules.social.platforms.base import Found, Health, NeedsReconnect, Ref
 
 NAME, PLATFORMS = "YouTube", ("youtube",)
 UPLOAD, READ = "https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"
-API = "https://www.googleapis.com/youtube/v3"
+STATISTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"  # shares and watch time. Posting works without it
+API, ANALYTICS = "https://www.googleapis.com/youtube/v3", "https://youtubeanalytics.googleapis.com/v2"
 
 
 def configured() -> bool:
@@ -20,7 +21,7 @@ def sign_in_url(state: str, challenge: str, redirect: str) -> str:
     # "consent" makes Google send a refresh token each time; "select_account" lets people switch to the client's login
     return address("https://accounts.google.com/o/oauth2/v2/auth") + "?" + urlencode({
         "client_id": get_settings().google_client_id, "redirect_uri": redirect, "response_type": "code",
-        "scope": f"{UPLOAD} {READ}", "access_type": "offline", "prompt": "consent select_account", "state": state,
+        "scope": f"{UPLOAD} {READ} {STATISTICS}", "access_type": "offline", "prompt": "consent select_account", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
 
 

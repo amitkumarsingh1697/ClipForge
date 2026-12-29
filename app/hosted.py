@@ -22,6 +22,7 @@ from app.core.web_app import add_pages
 from app.engine.context import require_context
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.ai_gateway.routes import router as ai
+from app.modules.analytics.routes import router as analytics
 from app.modules.audit.routes import router as audit
 from app.modules.billing.routes import router as usage
 from app.modules.brands.routes import router as brands
@@ -72,7 +73,7 @@ def health() -> dict[str, str]:
 
 def add_api(app: FastAPI) -> None:
     api = APIRouter(prefix="/api/v1")
-    for router in (identity, workspaces, clients, brands, campaigns, templates, uploads, content, texts, review, portal, social, drive, posts, reports,
+    for router in (identity, workspaces, clients, brands, campaigns, templates, uploads, content, texts, review, portal, social, drive, posts, reports, analytics,
                    notifications, jobs, ai, usage, audit):
         api.include_router(router)
     app.include_router(api)

@@ -1,12 +1,15 @@
 """Asks the platforms how posts are doing. A number they don't give stays empty, and is never guessed or set to zero.
 
-The docs: developers.google.com/youtube/v3/docs/videos/list, developers.tiktok.com/doc/tiktok-api-v2-video-query and
+The docs: developers.google.com/youtube/v3/docs/videos/list, developers.google.com/youtube/analytics/channel_reports, developers.tiktok.com/doc/tiktok-api-v2-video-query and
 developers.facebook.com/docs, "Instagram Media Insights" and "Video insights"
 """
 from __future__ import annotations
 
+import logging
+import math
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
 from itertools import batched
 from typing import Any
 
@@ -14,6 +17,7 @@ from app.modules.posts.models import Post
 from app.modules.social.platforms import google, meta, tiktok
 from app.modules.social.platforms.base import NeedsReconnect, Refused, Tokens, ask
 
+log = logging.getLogger(__name__)
 COUNTS = "views", "likes", "comments", "shares", "saves"
 
 
@@ -25,6 +29,7 @@ class Numbers:
     shares: int | None = None
     saves: int | None = None
     avg_watch_s: float | None = None
+    avg_view_pct: float | None = None
 
     @property
     def empty(self) -> bool:
@@ -42,6 +47,10 @@ def _int(v: Any) -> int | None:
         return None
 
 
+def _float(v: Any) -> float | None:
+    return float(v) if isinstance(v, int | float) and math.isfinite(v) else None
+
+
 def _youtube(posts: list[Post], tokens: Tokens) -> dict[Post, Said]:
     out: dict[Post, Said] = {}
     for some in batched(posts, 50):
@@ -53,7 +62,26 @@ def _youtube(posts: list[Post], tokens: Tokens) -> dict[Post, Said]:
             n = found.get(p.external_id)
             out[p] = GONE.format("YouTube") if n is None else Numbers(
                 _int(n.get("viewCount")), _int(n.get("likeCount")), _int(n.get("commentCount")))
+        _youtube_watching({p.external_id: out[p] for p in some if isinstance(out[p], Numbers)}, min(p.published_at for p in some), tokens)
     return out
+
+
+def _youtube_watching(found: dict[str, Numbers], since: datetime, tokens: Tokens) -> None:
+    """Shares and watch time are in another interface, two or three days late. Accounts can be connected without it."""
+    if not found:
+        return
+    status, d = ask("GET", f"{google.ANALYTICS}/reports", "YouTube", headers={"Authorization": f"Bearer {tokens.access}"}, params={
+        "ids": "channel==MINE", "startDate": f"{since - timedelta(days=1):%Y-%m-%d}", "endDate": f"{datetime.now(UTC):%Y-%m-%d}",
+        "metrics": "views,shares,averageViewDuration,averageViewPercentage", "dimensions": "video",
+        "filters": f"video=={','.join(found)}", "sort": "-views", "maxResults": len(found)})
+    if status >= 400:  # not allowed for this account, or not switched on in our Google project
+        log.info("no watch time from YouTube: %s", status)
+        return
+    names = [c.get("name") for c in d.get("columnHeaders") or []]
+    for row in d.get("rows") or []:
+        got = dict(zip(names, row))
+        if (n := found.get(got.get("video"))) and got.get("views"):  # without views, the averages mean nothing
+            n.shares, n.avg_watch_s, n.avg_view_pct = _int(got.get("shares")), _float(got.get("averageViewDuration")), _float(got.get("averageViewPercentage"))
 
 
 def _insights(path: str, metrics: str, tokens: Tokens) -> dict[str, Any]:
@@ -109,7 +137,9 @@ def _tiktok_id(p: Post, tokens: Tokens) -> str | None:
 
 
 def _tiktok(posts: list[Post], tokens: Tokens) -> dict[Post, Said]:
-    ids = {p: p.external_id or _tiktok_id(p, tokens) for p in posts}
+    for p in posts:
+        p.external_id = p.external_id or _tiktok_id(p, tokens)
+    ids = {p: p.external_id for p in posts}
     out: dict[Post, Said] = {p: "TikTok gives numbers only for videos that everyone can see." for p, i in ids.items() if not i}
     for some in batched([p for p, i in ids.items() if i], 20):
         status, d = ask("POST", f"{tiktok.API}/video/query/", "TikTok", headers={"Authorization": f"Bearer {tokens.access}"},

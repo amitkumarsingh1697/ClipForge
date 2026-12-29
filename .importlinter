@@ -34,6 +34,7 @@ source_modules =
     app.modules.drive
     app.modules.reports
     app.modules.ai_gateway
+    app.modules.analytics
     app.modules.uploads
     app.modules.production
     app.modules.templates

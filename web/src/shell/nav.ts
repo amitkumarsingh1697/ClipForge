@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, CircleCheckBig, Clapperboard, FileChartColumn, Film, LayoutDashboard, ListChecks, Megaphone, Settings, Users, type LucideIcon } from 'lucide-react'
+import { Building2, CalendarDays, ChartNoAxesColumn, CircleCheckBig, Clapperboard, FileChartColumn, Film, LayoutDashboard, ListChecks, Megaphone, Settings, Users, type LucideIcon } from 'lucide-react'
 import type { LinkProps } from '@tanstack/react-router'
 import { useWorkspace, type Permission } from '@/lib/session'
 
@@ -17,6 +17,7 @@ export const NAV: NavItem[] = [
   { label: 'Approvals', to: '/w/$slug/approvals', icon: CircleCheckBig, needs: ['sources.create', 'review.internal'], phone: true },
   { label: 'Calendar', to: '/w/$slug/calendar', icon: CalendarDays, needs: ['sources.create', 'review.internal', 'posts.schedule'] },
   { label: 'Campaigns', to: '/w/$slug/campaigns', icon: Megaphone, needs: ['sources.create', 'review.internal'] },
+  { label: 'Analytics', to: '/w/$slug/analytics', icon: ChartNoAxesColumn, needs: ['analytics.view'] },
   { label: 'Reports', to: '/w/$slug/reports', icon: FileChartColumn, needs: ['reports.view'] },
   { label: 'Team', to: '/w/$slug/team', icon: Users, needs: ['members.manage', 'clients.manage'] },
   { label: 'Settings', to: '/w/$slug/settings', icon: Settings, needs: ['org.manage', 'billing.manage', 'audit.view'] },

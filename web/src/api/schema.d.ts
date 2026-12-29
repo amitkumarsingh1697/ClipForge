@@ -334,6 +334,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/analytics/clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Client Results
+         * @description Posts that went out in the last days (today is one of them, in the client's time zone), and how they are doing now.
+         */
+        get: operations["get_client_results_api_v1_orgs__org_id__analytics_clients__client_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Overview */
+        get: operations["get_overview_api_v1_orgs__org_id__analytics_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/analytics/posts/{post_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Post Results */
+        get: operations["get_post_results_api_v1_orgs__org_id__analytics_posts__post_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/approval-links": {
         parameters: {
             query?: never;
@@ -2534,6 +2588,50 @@ export interface components {
             /** Website */
             website?: string | null;
         };
+        /** ClientResults */
+        ClientResults: {
+            /** As Of */
+            as_of: string | null;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /** Platforms */
+            platforms: components["schemas"]["PlatformResults"][];
+            /** Posts */
+            posts: components["schemas"]["PostResult"][];
+            /** Posts Total */
+            posts_total: number;
+            /** Timezone */
+            timezone: string;
+        };
+        /** ClientWork */
+        ClientWork: {
+            /** Active Campaigns */
+            active_campaigns: number;
+            /** Clips Made */
+            clips_made: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Post At */
+            last_post_at: string | null;
+            /** Name */
+            name: string;
+            /** Published */
+            published: number;
+            /** Scheduled */
+            scheduled: number;
+            /** Unclear */
+            unclear: number;
+            /** Waiting */
+            waiting: number;
+        };
         /** ClipOut */
         ClipOut: {
             assignee: components["schemas"]["Person"] | null;
@@ -3145,6 +3243,13 @@ export interface components {
              * @default
              */
             watermark: string;
+        };
+        /** Known */
+        Known: {
+            /** Known */
+            known: number;
+            /** Value */
+            value: number | null;
         };
         /**
          * Line
@@ -3816,6 +3921,39 @@ export interface components {
             /** Zoom */
             zoom?: boolean | null;
         };
+        /**
+         * Overview
+         * @description `clips_made`, `published` and `failed` are since `first_day`. The others are as of now.
+         */
+        Overview: {
+            /** Active Campaigns */
+            active_campaigns: number;
+            /** By Client */
+            by_client: components["schemas"]["ClientWork"][];
+            /** Clients */
+            clients: number;
+            /** Clips Made */
+            clips_made: number;
+            /** Failed */
+            failed: number;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /** Platforms */
+            platforms: components["schemas"]["PlatformWork"][];
+            /** Published */
+            published: number;
+            /** Scheduled */
+            scheduled: number;
+            /** Timezone */
+            timezone: string;
+            /** Unclear */
+            unclear: number;
+            /** Waiting */
+            waiting: number;
+        };
         /** PartLink */
         PartLink: {
             /** Number */
@@ -3858,6 +3996,27 @@ export interface components {
              */
             platform: "youtube" | "instagram" | "facebook" | "tiktok";
         };
+        /** PlatformResults */
+        PlatformResults: {
+            avg_view_pct: components["schemas"]["Known"];
+            avg_watch_s: components["schemas"]["Known"];
+            comments: components["schemas"]["Known"];
+            engagement: components["schemas"]["Known"] | null;
+            groups: components["schemas"]["ResultGroups"];
+            likes: components["schemas"]["Known"];
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /** Posts */
+            posts: number;
+            saves: components["schemas"]["Known"];
+            shares: components["schemas"]["Known"];
+            views: components["schemas"]["Known"];
+            /** Views By Day */
+            views_by_day: components["schemas"]["ViewsOnDay"][];
+        };
         /** PlatformTotals */
         PlatformTotals: {
             comments: components["schemas"]["Total"];
@@ -3872,6 +4031,18 @@ export interface components {
             saves: components["schemas"]["Total"];
             shares: components["schemas"]["Total"];
             views: components["schemas"]["Total"];
+        };
+        /** PlatformWork */
+        PlatformWork: {
+            /** Failed */
+            failed: number;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /** Published */
+            published: number;
         };
         /** PortalComment */
         PortalComment: {
@@ -3968,6 +4139,56 @@ export interface components {
             /** Items */
             items: components["schemas"]["PortalItem"][];
         };
+        /** PostHistory */
+        PostHistory: {
+            /** Account */
+            account: string;
+            /** Avg View Pct */
+            avg_view_pct: number | null;
+            /** Avg Watch S */
+            avg_watch_s: number | null;
+            /** Campaign */
+            campaign: string | null;
+            /** Captured At */
+            captured_at: string | null;
+            /** Clip Id */
+            clip_id: string | null;
+            /** Comments */
+            comments: number | null;
+            /** History */
+            history: components["schemas"]["Reading"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Likes */
+            likes: number | null;
+            /** Link */
+            link: string | null;
+            /** Missing */
+            missing: string | null;
+            /** Next At */
+            next_at: string | null;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Saves */
+            saves: number | null;
+            /** Shares */
+            shares: number | null;
+            /** Title */
+            title: string;
+            /** Views */
+            views: number | null;
+        };
         /** PostList */
         PostList: {
             /** Items */
@@ -4027,6 +4248,55 @@ export interface components {
             title: string | null;
             /** Visibility */
             visibility: string | null;
+        };
+        /**
+         * PostResult
+         * @description A number is null when the platform did not give it. `missing` says why the last question gave none.
+         */
+        PostResult: {
+            /** Account */
+            account: string;
+            /** Avg View Pct */
+            avg_view_pct: number | null;
+            /** Avg Watch S */
+            avg_watch_s: number | null;
+            /** Campaign */
+            campaign: string | null;
+            /** Captured At */
+            captured_at: string | null;
+            /** Clip Id */
+            clip_id: string | null;
+            /** Comments */
+            comments: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Likes */
+            likes: number | null;
+            /** Link */
+            link: string | null;
+            /** Missing */
+            missing: string | null;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Saves */
+            saves: number | null;
+            /** Shares */
+            shares: number | null;
+            /** Title */
+            title: string;
+            /** Views */
+            views: number | null;
         };
         /**
          * PostTo
@@ -4182,6 +4452,28 @@ export interface components {
         Read: {
             /** Ids */
             ids?: string[] | null;
+        };
+        /** Reading */
+        Reading: {
+            /** Avg View Pct */
+            avg_view_pct: number | null;
+            /** Avg Watch S */
+            avg_watch_s: number | null;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Comments */
+            comments: number | null;
+            /** Likes */
+            likes: number | null;
+            /** Saves */
+            saves: number | null;
+            /** Shares */
+            shares: number | null;
+            /** Views */
+            views: number | null;
         };
         /** Register */
         Register: {
@@ -4358,7 +4650,7 @@ export interface components {
             timezone: string;
             /** Title */
             title: string;
-            totals: components["schemas"]["Totals"];
+            totals: components["schemas"]["Totals"] | null;
         };
         /**
          * ReportPost
@@ -4367,6 +4659,8 @@ export interface components {
         ReportPost: {
             /** Account */
             account: string;
+            /** Avg View Pct */
+            avg_view_pct?: number | null;
             /** Avg Watch S */
             avg_watch_s: number | null;
             /** Comments */
@@ -4462,6 +4756,29 @@ export interface components {
         Restore: {
             /** Base Version */
             base_version: number;
+        };
+        /** ResultGroup */
+        ResultGroup: {
+            /** Average */
+            average: number | null;
+            /** Name */
+            name: string;
+            /** Posts */
+            posts: number;
+            views: components["schemas"]["Known"];
+        };
+        /** ResultGroups */
+        ResultGroups: {
+            /** Campaign */
+            campaign: components["schemas"]["ResultGroup"][];
+            /** Captions */
+            captions: components["schemas"]["ResultGroup"][];
+            /** Goal */
+            goal: components["schemas"]["ResultGroup"][];
+            /** Hook */
+            hook: components["schemas"]["ResultGroup"][];
+            /** Length */
+            length: components["schemas"]["ResultGroup"][];
         };
         /** Return */
         Return: {
@@ -4966,6 +5283,16 @@ export interface components {
             version: number;
             /** Width */
             width: number;
+        };
+        /** ViewsOnDay */
+        ViewsOnDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Views */
+            views: number;
         };
         /**
          * Voice
@@ -5877,6 +6204,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiUsage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_client_results_api_v1_orgs__org_id__analytics_clients__client_id__get: {
+        parameters: {
+            query?: {
+                days?: number;
+                campaign_id?: string | null;
+            };
+            header?: never;
+            path: {
+                client_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_overview_api_v1_orgs__org_id__analytics_overview_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_post_results_api_v1_orgs__org_id__analytics_posts__post_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostHistory"];
                 };
             };
             /** @description Validation Error */

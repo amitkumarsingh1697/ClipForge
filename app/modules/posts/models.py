@@ -26,6 +26,7 @@ class Post(HasId, TenantOwned, Base):
                              ["social_accounts.org_id", "social_accounts.client_id", "social_accounts.id"]),
         Index("posts_once", "org_id", "clip_id", "social_account_id", unique=True, postgresql_where=text("status <> 'cancelled'")),
         Index("posts_org_id_publish_at_idx", "org_id", "publish_at"),
+        Index("posts_org_id_client_id_published_at_idx", "org_id", "client_id", "published_at"),
         Index("posts_org_id_social_account_id_idx", "org_id", "social_account_id"),
         Index("posts_due", "publish_at", postgresql_where=text("status IN ('scheduled', 'publishing')")))
 
@@ -35,6 +36,7 @@ class Post(HasId, TenantOwned, Base):
     social_account_id: Mapped[uuid.UUID]
     title: Mapped[str | None]
     options: Mapped[dict] = mapped_column(server_default=text("'{}'"))
+    traits: Mapped[dict] = mapped_column(server_default=text("'{}'"))  # what the clip was like when it went out
     publish_at: Mapped[datetime]
     status: Mapped[str] = mapped_column(server_default=text("'scheduled'"))
     progress: Mapped[dict] = mapped_column(server_default=text("'{}'"))

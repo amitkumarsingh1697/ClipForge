@@ -244,7 +244,7 @@ def resolve(ctx: Context, post_id: uuid.UUID, posted: bool, link: str | None) ->
         _expect(row, "needs_check")
         if posted:
             row.status, row.permalink, row.published_at = "published", link, row.started_at or row.publish_at
-            row.last_error = None
+            row.last_error, row.traits = None, _traits(s, row)
         else:
             row.status, row.last_error = "failed", "Somebody checked: it was not posted."
         notifications.over(s, _event(row))
@@ -385,6 +385,19 @@ def _publish(org_id: uuid.UUID, post_id: uuid.UUID, stopping: threading.Event | 
     return True
 
 
+def _traits(s: TenantSession, row: Post) -> dict:
+    """What can explain later how well it did (app/modules/analytics)."""
+    clip, version = s.get(Clip, row.clip_id) if row.clip_id else None, s.get(ClipVersion, row.version_id) if row.version_id else None
+    if clip is None or version is None:
+        return {}
+    spec = version.edit_spec
+    hook = bool(spec.get("hook_text")) and spec.get("hook") is not False
+    return {"seconds": round(version.duration_s, 1), "format": clip.format, "hook": hook,
+            "hook_style": spec.get("hook_style") if hook else None,
+            "captions": "none" if spec.get("captions") is False else spec.get("caption_style"),
+            "goal": (clip.engine_meta.get("why") or {}).get("strategy")}
+
+
 def _event(row: Post) -> str:
     return f"post:{row.id}"
 
@@ -393,6 +406,7 @@ def _end(s: TenantSession, row: Post, status: str, why: str | None) -> None:
     row.status, row.last_error, row.claim, row.claimed_until, row.next_try_at = status, why, None, None, None
     if status == "published":
         row.published_at = _now()
+        row.traits = _traits(s, row)
     _follow(s, row)
     account = s.get(SocialAccount, row.social_account_id)
     where = f"{platforms.LABELS[account.platform]} “{account.display_name}”"

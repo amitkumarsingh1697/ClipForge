@@ -24,6 +24,7 @@ class Snapshot(TenantOwned, Base):
     shares: Mapped[int | None] = mapped_column(BigInteger)
     saves: Mapped[int | None] = mapped_column(BigInteger)
     avg_watch_s: Mapped[float | None] = mapped_column(Double)
+    avg_view_pct: Mapped[float | None] = mapped_column(Double)  # how much of it people see; more than 100 when they see it again
 
 
 class Report(HasId, TenantOwned, Base):

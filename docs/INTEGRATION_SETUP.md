@@ -16,7 +16,7 @@ The settings below go to the API **and** the courier, and those of Google also t
 ## YouTube
 
 1. In [Google Cloud](https://console.cloud.google.com/), make a project and turn on **YouTube Data API v3**.
-2. Make the consent screen. Ask for the permissions `youtube.upload` and `youtube.readonly`. They are sensitive, so Google verifies the app before strangers can use it without a warning.
+2. Make the consent screen. Ask for the permissions `youtube.upload`, `youtube.readonly` and `yt-analytics.readonly`, and switch on the YouTube Analytics API next to the YouTube Data API. They are sensitive, so Google verifies the app before strangers can use it without a warning.
 3. Make an OAuth client of the type **Web application** with the redirect address from above.
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
@@ -67,11 +67,23 @@ A report asks for views, likes, comments and so on with the same permission as p
 | Platform | Numbers | Needs |
 |---|---|---|
 | YouTube | views, likes, comments. A channel can hide its likes | `youtube.readonly` |
+| YouTube Analytics | shares, average time and average part watched, two or three days late | `yt-analytics.readonly`. Accounts connected without it, before December 2026 for example, work as before and just lack these three |
 | Instagram | views, likes, comments, shares, saves, average watch time, [up to 48 hours late](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md) | `instagram_manage_insights` |
 | Facebook | plays, reactions, comments, shares, average watch time | `read_insights` |
 | TikTok | views, likes, comments, shares, for posts that everyone can see | `video.list` |
 
 An account that was connected without one of these permissions still posts. Its reports say why the numbers are missing, and connecting it again fixes that. None of this was tried with real accounts yet.
+
+### What may be done with the numbers
+
+YouTube is the strictest, and ClipForge keeps to its rules everywhere ([policies](https://developers.google.com/youtube/terms/developer-policies), [guide](https://developers.google.com/youtube/terms/developer-policies-guide), [derived metrics](https://developers.google.com/youtube/terms/derived-metrics-policy)):
+
+- Its numbers are never added to those of another platform. That is why there is no "total views" for a client, and why a report with several platforms shows them one by one.
+- Only sums and simple averages are made from them. There is no engagement rate for YouTube, because its likes may not be used to calculate other metrics.
+- Channels of different owners are not compared. The agency's overview counts clips and posts, not views.
+- Numbers may be kept only while the permission and the video are confirmed at least every 30 days. ClipForge asks every 14 days, for ever, and deletes what it could not confirm for 30 days.
+
+Meta keeps the numbers of a post for two years, so other platforms are not asked about older posts.
 
 ## What happens to a permission
 
