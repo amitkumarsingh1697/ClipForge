@@ -168,13 +168,16 @@ test('a video goes up, its progress is shown, and it becomes a clip', async ({ p
     const judged = { by: 'ai', strategy: 'educational', score: 7.9, parts: { relevance: 9, engagement: 6, completeness: 9, hook: 5.5, context: 8 }, reason: 'Explains in one minute why small batches bake better.', audience: 'Home bakers', platform: 'youtube', confidence: 'high', flags: ['medical claim'], livelier_than: null }
     await route.fulfill({ response: r, json: { ...(await r.json()), why: judged } })
   })
+  const checks = /\/clips\/[^/]+\/checks$/
+  await page.route(checks, (route) => route.fulfill({ json: { version: 1, items: [{ kind: 'sensitive', text: "It may need the client's consent: medical claim." }] } }))
   await page.reload()
-  await expect(why).toContainText('Check before posting: medical claim.')
+  await expect(page.getByRole('region', { name: 'Before it goes out' }).getByRole('listitem')).toHaveText("It may need the client's consent: medical claim.")
   await expect(why).toContainText('For home bakers, best on YouTube.')
   await expect(why).toContainText('looking for: useful lessons')
   await accessible(page, 'clip chosen by AI')
   await shot(page, 'clip-why')
   await page.unroute(one)
+  await page.unroute(checks)
   const saved = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download' }).click()
   expect((await saved).suggestedFilename()).toMatch(/ v1\.mp4$/)
