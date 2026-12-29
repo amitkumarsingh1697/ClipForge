@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 
 from app import live, pipeline
 from app.config import get_settings
-from app.main import app
 from app.services import highlight_ai, ingest, moments
 from app.services.transcriber import Word
 from app.utils.job_store import get_store
@@ -111,6 +110,7 @@ def stream(monkeypatch, piece):
 
 @pytest.fixture
 def client():
+    from app.main import app  # it makes its folders when it is imported
     return TestClient(app, headers={"X-API-Token": "test-token"})
 
 
