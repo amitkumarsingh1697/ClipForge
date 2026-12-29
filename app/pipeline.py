@@ -9,12 +9,13 @@ import logging
 import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 from app.config import get_settings
 from app.engine.context import carry, current
-from app.services import (highlight_ai, ingest, learning, llm, moments, music, rights, seo, telegram_bot, transcriber,
-                          video_editor)
+from app.services import (highlight_ai, ingest, learning, llm, moments, music, rights, scoring, seo, telegram_bot,
+                          transcriber, video_editor)
 from app.utils import campaigns, progress, runtime_settings
 from app.utils.errors import public_error, report
 from app.utils.job_store import get_store
@@ -75,6 +76,7 @@ def job_options(job: dict) -> dict:
     o.setdefault("replay", s.payoff_replay)
     o.setdefault("beat", s.beat)
     o.setdefault("campaign", None)
+    o.setdefault("ranking", scoring.DEFAULT)
     return o
 
 
@@ -83,7 +85,7 @@ BOOL_OPTS = ("captions", "hook", "progress_bar", "jump_cuts", "zoom", "cover_int
 
 def clean_options(formats=None, clips=None, clip_seconds=None, captions=None, caption_style=None,
                   hook=None, progress_bar=None, jump_cuts=None, zoom=None, cover_intro=None,
-                  campaign=None, tease=None, replay=None, beat=None) -> dict:
+                  campaign=None, tease=None, replay=None, beat=None, ranking=None) -> dict:
     s = get_settings()
     o: dict = {}
     if formats:
@@ -109,6 +111,10 @@ def clean_options(formats=None, clips=None, clip_seconds=None, captions=None, ca
                  ("replay", replay), ("beat", beat)):
         if v is not None:
             o[k] = bool(v)
+    if ranking:
+        if ranking not in scoring.STRATEGIES:
+            raise ValueError(f"ranking must be one of {', '.join(scoring.STRATEGIES)}")
+        o["ranking"] = ranking
     if campaign:
         if not campaigns.get(campaign):
             raise ValueError(f"unknown campaign {campaign!r}")
@@ -187,30 +193,40 @@ def ingest_source(job_id: str) -> list[str]:
         if raw is None or not raw.exists():
             raise FileNotFoundError(f"raw file missing for job {job_id}")
         store.update(job_id, status="analyzing")
-        P("analyze", detail="Scanning loudness, laughter/shouting and on-screen action…")
         opts = job_options(job)
         rs = runtime_settings.load()
         use_rank = llm.enabled(rs) and rs["llm_rank"]
+        if use_rank and scoring.STRATEGIES[opts["ranking"]].reads:
+            hls = speech_pick(raw, opts, title, rs, job_id, P)
+            if hls:
+                return _queue_clips(job_id, job, raw, hls, title, opts, P)
+        P("analyze", detail="Scanning loudness, laughter/shouting and on-screen action…")
         hls = highlight_ai.find_highlights(raw, s.temp_dir, target_s=opts["clip_seconds"], min_s=s.clip_min_s,
                                            max_s=s.clip_max_s, top_n=opts["clips"] * (3 if use_rank else 1))
         P("analyze", "done", detail=f"{len(hls)} candidate moments found")
         if use_rank and len(hls) > opts["clips"]:
             P("rank", detail=f"AI is reading what is said in {len(hls)} moments…")
-            hls = llm_pick(raw, hls, opts["clips"], title, rs, job_id)
+            hls = llm_pick(raw, hls, opts["clips"], title, rs, job_id, opts["ranking"])
             P("rank", "done", detail=f"Picked the best {len(hls)}")
         else:
             hls = hls[:opts["clips"]]
             P("rank", "skipped", detail="AI moment picking is off (AI page)" if not use_rank else "Few candidates")
-        clip_ids = _make_clips(job_id, job, raw, hls, title, opts)
-        P("clips", "done", detail=f"{len(clip_ids)} clip(s) queued for rendering")
-        store.update(job_id, status="done")
-        for cid in clip_ids:
-            _dispatch("render_clip_task", cid)
-        return clip_ids
+        if rs.get("keep_words"):  # they are needed again for the captions, so listening now costs nothing extra
+            hls = [_whole_sentences(raw, h, rs) for h in hls]
+        return _queue_clips(job_id, job, raw, hls, title, opts, P)
     except Exception as e:
         why = _fail(job_id, "ingest", e)
         _notify(f"❌ Job {job_id} failed while ingesting: {why}\nRetry it from the web UI.")
         return []
+
+
+def _queue_clips(job_id: str, job: dict, raw: Path, hls: list, title: str | None, opts: dict, P) -> list[str]:
+    clip_ids = _make_clips(job_id, job, raw, hls, title, opts)
+    P("clips", "done", detail=f"{len(clip_ids)} clip(s) queued for rendering")
+    get_store().update(job_id, status="done")
+    for cid in clip_ids:
+        _dispatch("render_clip_task", cid)
+    return clip_ids
 
 
 def _most_replayed(job_id: str, job: dict, P) -> list[str] | None:
@@ -261,6 +277,7 @@ def _most_replayed(job_id: str, job: dict, P) -> list[str] | None:
             log.warning("peak %s unreadable: %s", f.name, e)
             continue
         h.score = max(h.score, v * 3)
+        h.verdict = {"by": "viewers"}
         clip_ids += _make_clips(job_id, job, f, [h], title, opts,
                                 name_prefix=title if len(files) == 1 else f"{title} (part {n})")
     P("analyze", "done", detail=f"{len(clip_ids)} moments from the Most replayed graph")
@@ -298,17 +315,114 @@ def _clip_words(job_id: str, meta: dict, raw: Path, start: float, end: float, rs
     return [transcriber.Word(a - start, min(b, end) - start, t) for a, b, t in kept["items"] if start <= a < end]
 
 
-def llm_pick(raw: Path, hls: list, n: int, title: str | None, rs: dict, job_id: str) -> list:
+AROUND_S = 6.0  # listened to before and after a moment, to find where its sentences begin and end
+
+
+def _whole_sentences(raw: Path, h, rs: dict):
+    """The same moment without a cut inside a sentence, with what was heard. Unchanged when nothing can be heard."""
+    if h.words:
+        return h
+    s = get_settings()
+    try:
+        info = video_editor.probe(raw)
+        a, b = max(0.0, h.start - AROUND_S), min(info.duration, h.end + AROUND_S)
+        words = [[round(a + w.start, 3), round(a + w.end, 3), w.text] for w in _transcript(raw, a, b, rs)]
+    except Exception as e:  # rendering tries again and tells the person
+        log.warning("could not listen to %.0f-%.0f s: %s", h.start, h.end, e)
+        return h
+    start, end = h.start, h.end
+    if (start, end) != (0.0, info.duration):
+        start, end = scoring.finish_sentences(words, start, end, (a, b), min(s.clip_min_s, h.duration),
+                                              max(s.clip_max_s, h.duration))
+    return replace(h, start=start, end=end, words={"from": a, "to": b, "items": words})
+
+
+READ_PIECE_S, READ_AT_MOST_S = 600.0, 45 * 60  # seconds of video in one go; seconds of work before it stops
+ENOUGH_WORDS = 40  # a minute, on average. Below that the video is not about what is said
+
+
+def _read_video(raw: Path, duration: float, rs: dict, P) -> tuple[list, float]:
+    """Everything that is said, and up to where. It stops early when listening takes too long."""
+    words, at, began = [], 0.0, time.monotonic()
+    while at < duration - 0.5 and time.monotonic() - began < READ_AT_MOST_S:
+        P("analyze", detail=f"Listening to everything that is said, {at / 60:.0f} of {duration / 60:.0f} min…",
+          pct=100 * at / duration)
+        piece = min(duration, at + READ_PIECE_S)
+        words += [[round(at + w.start, 3), round(at + w.end, 3), w.text] for w in _transcript(raw, at, piece, rs)]
+        at = piece
+    return words, at
+
+
+def speech_pick(raw: Path, opts: dict, title: str | None, rs: dict, job_id: str, P) -> list | None:
+    """Moments chosen from what is said in the whole video. None when that doesn't work here: then the sound decides."""
+    s, n = get_settings(), int(opts["clips"])
+    strategy = opts["ranking"]
+    try:
+        duration = video_editor.probe(raw).duration
+        if duration <= opts["clip_seconds"] * 1.25:
+            return None
+        words, heard = _read_video(raw, duration, rs, P)
+        said = scoring.sentences(words)
+        if len(words) < ENOUGH_WORDS * heard / 60:
+            P("analyze", detail="Little is said in this video, so its sound decides")
+            return None
+        P("analyze", "done", detail=f"{len(words)} words heard" + (
+            f" in the first {heard / 60:.0f} of {duration / 60:.0f} min" if heard < duration - 1 else ""))
+        length = (float(opts["clip_seconds"]), float(s.clip_min_s), float(max(s.clip_max_s, opts["clip_seconds"])))
+        found = []
+        pieces = _pieces(said)
+        for i, piece in enumerate(pieces, 1):
+            P("rank", detail=f"AI is reading what is said, part {i} of {len(pieces)}…", pct=100 * (i - 1) / len(pieces))
+            for a, b, v in llm.propose_moments(piece, title or raw.stem, max(3, n), length, rs, strategy=strategy):
+                if span := scoring.fit(piece, a, b, *length[1:]):
+                    found.append((*span, v))
+        picks: list = []
+        for a, b, v in sorted(found, key=lambda x: -x[2]["score"]):
+            if len(picks) < n and all(b <= h.start or h.end <= a for h in picks):
+                around = {"from": max(0.0, a - 30), "to": min(heard, b + 30)}
+                around["items"] = [w for w in words if around["from"] <= w[0] < around["to"]]
+                picks.append(highlight_ai.Highlight(a, b, 0.0, llm_rank=v["score"], verdict={"by": "ai", **v}, words=around))
+        if not picks:
+            P("rank", detail="The AI found no moment that stands on its own, so the sound decides")
+            return None
+        P("rank", "done", detail=f"Picked the best {len(picks)} of {len(found)}")
+        return sorted(picks, key=lambda h: h.start)
+    except Exception as e:
+        log.warning("reading the video skipped: %s", e)
+        why = public_error(e).message
+        get_store().update(job_id, meta={"llm_error": why})
+        P("rank", "warn", detail=f"The AI could not read this video ({why}), so its sound decides")
+        return None
+
+
+def _pieces(said: list, seconds: float = 1200.0, letters: int = 24_000) -> list[list]:
+    """Parts of a transcript that a model can read in one go. Each begins a minute before the one before it ends."""
+    out: list[list] = []
+    first = 0
+    while first < len(said):
+        last, size = first, 0
+        while last < len(said) and (last == first or said[last][1] - said[first][0] <= seconds and size <= letters):
+            size += len(said[last][2]) + 8
+            last += 1
+        out.append(said[first:last])
+        if last >= len(said):
+            break
+        again = next((i for i in range(first + 1, last) if said[i][0] >= said[last - 1][1] - 60), last)
+        first = again
+    return out
+
+
+def llm_pick(raw: Path, hls: list, n: int, title: str | None, rs: dict, job_id: str,
+             strategy: str = scoring.DEFAULT) -> list:
     """Re-rank audio candidates with the LLM using what is said in each; falls back to audio order."""
     import numpy as np
 
     try:
-        cands = []
-        for i, h in enumerate(hls):
-            words = _transcript(raw, h.start, h.end, rs)
-            cands.append({"id": i, "start": h.start, "end": h.end, "score": h.score,
-                          "transcript": " ".join(w.text for w in words)})
-        llm_scores = llm.rank_moments(cands, title or raw.stem, rs)
+        hls = [_whole_sentences(raw, h, rs) for h in hls]
+        cands = [{"id": i, "start": h.start, "end": h.end, "score": h.score, "transcript": " ".join(
+            t for a, _, t in (h.words or {}).get("items", []) if h.start <= a < h.end)} for i, h in enumerate(hls)]
+        found = llm.rank_moments(cands, title or raw.stem, rs, strategy=strategy)
+        llm_scores = {i: v["score"] for i, v in found.items()}
         audio = np.array([h.score for h in hls], dtype=float)
         a = (audio - audio.mean()) / (audio.std() or 1.0)
         l_raw = np.array([llm_scores.get(i, 5.0) for i in range(len(hls))])
@@ -317,6 +431,7 @@ def llm_pick(raw: Path, hls: list, n: int, title: str | None, rs: dict, job_id: 
         order = np.argsort(-(w["audio"] * a + w["llm"] * lz))[:n]
         for i, h in enumerate(hls):
             h.llm_rank = llm_scores.get(i)
+            h.verdict = {"by": "ai", **found[i]} if i in found else None
         get_store().update(job_id, meta={"llm_rank": {str(i): llm_scores.get(i) for i in range(len(hls))},
                                          "rank_weights": w})
         return sorted((hls[int(i)] for i in order), key=lambda h: h.start)
@@ -333,12 +448,16 @@ def _make_clips(parent_id: str, job: dict, raw: Path, hls, title: str | None, op
     base_title = title or Path(job["source"] or raw.name).stem
     ids = []
     for n, h in enumerate(hls, 1):
+        by = "live" if job["source_type"] == "live" else "sound" if h.livelier_than is not None else "whole"
+        why = {"strategy": opts.get("ranking", scoring.DEFAULT), "livelier_than": h.livelier_than, "by": by,
+               **(h.verdict or {})}
+        words = {"words": h.words} if h.words and runtime_settings.load().get("keep_words") else {}
         t = name_prefix or (base_title if len(hls) == 1 else f"{base_title} (part {n})")
         for fmt in opts["formats"]:
             ids.append(store.create("clip", parent_id=parent_id, source_type=job["source_type"],
                                     source=job["source"], raw_path=str(raw), start_s=h.start, end_s=h.end,
                                     score=h.score, title=t,
-                                    meta={"format": fmt, "captions": opts["captions"],
+                                    meta={**words, "why": why, "format": fmt, "captions": opts["captions"],
                                           "caption_style": opts.get("caption_style", "pop"),
                                           "hook": opts.get("hook", True),
                                           "progress_bar": opts.get("progress_bar", True),

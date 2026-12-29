@@ -96,18 +96,20 @@ def test_llm_rank_can_change_the_pick(sample_video, words, monkeypatch):
     runtime_settings.save({"llm_provider": "ollama", "llm_model": "x", "llm_rank": True, "llm_titles": False})
     picked = {}
 
-    def rank(cands, title, cfg=None):
+    def rank(cands, title, cfg=None, strategy=None):
         picked["n"] = len(cands)
         ordered = sorted(cands, key=lambda c: c["score"])
         middle = ordered[1]  # LLM loves the 2nd-loudest moment; equal weighting lets that win
         picked["start"] = middle["start"]
         picked["loudest"] = ordered[-1]["start"]
-        return {c["id"]: (10.0 if c is middle else 0.0) for c in cands}
+        return {c["id"]: {"score": 10.0 if c is middle else 0.0, "reason": "The jump lands"} for c in cands}
     monkeypatch.setattr(llm, "rank_moments", rank)
     job = pipeline.submit("upload", "g.mp4", raw_path=sample_video, options={"clips": 1, "clip_seconds": 20})
     c = get_store().children(job)[0]
     assert picked["n"] == 3
     assert c["start_s"] == picked["start"] != picked["loudest"]
+    assert c["meta"]["why"]["by"] == "ai" and c["meta"]["why"]["reason"] == "The jump lands"
+    assert c["meta"]["llm_rank_score"] == 10 and 0 < c["meta"]["why"]["livelier_than"] < 1
 
 
 def test_settings_api(monkeypatch):

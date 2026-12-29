@@ -1,0 +1,26 @@
+[
+  {"name": "baking lesson", "strategy": "educational", "title": "Bread for beginners", "best": [40, 75], "said": [
+    [0, "Hello everybody and welcome back to the channel."], [4, "It is so nice to see all of you again."],
+    [9, "Before we begin, my cat has been very funny this week."], [14, "Anyway, let me just find my notes."],
+    [20, "So today it's all about bread, I think."], [27, "We'll get to the oven in a moment."],
+    [40, "Why does your bread come out dense?"], [44, "It is almost never the yeast."],
+    [48, "It is because the dough has not rested long enough."], [54, "Press a finger into it and watch."],
+    [60, "If the dent fills up slowly, it is ready for the oven."], [67, "If it jumps back at once, give it thirty more minutes."],
+    [76, "Okay, where did I put that bowl?"], [82, "One second, I'll be right back."], [95, "Thank you for waiting."]]},
+  {"name": "founder story", "strategy": "storytelling", "title": "How we started", "best": [30, 72], "said": [
+    [0, "Yeah, thanks for having me on."], [4, "I had some coffee on the way, it was good."], [10, "The office is in the north of the city."],
+    [18, "We have twelve people now."], [30, "In our first winter we had four days of money left."],
+    [36, "I had already written the email that would close the company."], [43, "Then a customer called who I had never heard of."],
+    [50, "She said her whole clinic ran on our tool, and she wanted to pay for three years at once."],
+    [60, "I deleted the email while she was still on the line."], [66, "That clinic is still our customer today."],
+    [74, "And yes, the coffee machine is new."], [80, "We might move next year."], [88, "We'll see how it goes."]]},
+  {"name": "interview answer", "strategy": "interview", "title": "Talking to a nurse", "best": [25, 58], "said": [
+    [0, "Can you hear me well?"], [3, "Yes, it's fine now."], [8, "Great, then we can start."], [14, "Let me look at my list."],
+    [25, "What do people get wrong about night shifts?"], [29, "They think it's quiet."],
+    [32, "But at three in the morning you are one person for thirty patients."], [39, "Everything that goes wrong, goes wrong then."],
+    [46, "So the most useful thing I ever learned is to walk the round before midnight, not after."],
+    [60, "Nice, okay."], [64, "Next question, let me see."], [70, "I had something about uniforms here."], [78, "No, that was for somebody else."]]},
+  {"name": "nothing worth it", "strategy": "promotional", "title": "Sound check", "best": null, "said": [
+    [0, "One two, one two."], [5, "Is this on?"], [10, "Can you turn it up a little?"], [18, "One two."], [25, "Now it's too loud."],
+    [33, "Okay, back again."], [40, "One two, one two."], [50, "Good, let's take a break."]]}
+]

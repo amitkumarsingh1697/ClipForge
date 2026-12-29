@@ -189,7 +189,7 @@ def _add(s: TenantSession, ctx: Context, project: ContentProject, name: str, tit
          **values: Any) -> SourceVideo:
     """The search for its best moments is queued."""
     kit = s.scalar(select(Brand.kit).where(Brand.id == project.brand_id))
-    chosen = {k: kit[k] for k in ("formats", "caption_style") if kit.get(k)} | project.options | options
+    chosen = {k: kit[k] for k in ("formats", "caption_style", "ranking") if kit.get(k)} | project.options | options
     row = SourceVideo(client_id=project.client_id, project_id=project.id, origin_name=name,
                       title=title or PurePath(name).stem[:100], engine_meta={"options": chosen}, created_by=ctx.user_id,
                       **values)

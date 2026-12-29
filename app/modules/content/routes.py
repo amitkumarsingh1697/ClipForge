@@ -150,6 +150,7 @@ def clips_out(ctx: Context, found: list[tuple]) -> list[ClipOut]:
     for clip, v in found:
         clip.assignee = people.get(clip.editor_membership_id)
         clip.version, clip.progress, clip.job = v.version if v else 0, _progress(clip.engine_meta), jobs.get(clip.id)
+        clip.why = clip.engine_meta.get("why")
         clip.duration_s = v.duration_s if v else clip.end_s - clip.start_s
         clip.cover_url = storage.link(v.cover_key, "image/jpeg") if v and v.cover_key else None
     return [ClipOut.model_validate(clip) for clip, _ in found]

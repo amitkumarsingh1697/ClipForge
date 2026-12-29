@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { api, get, type Schemas } from '@/api/client'
-import { brandsQuery, CAPTIONS, contentChanged, FORMATS, MANUAL_STAGES, projectQuery, STAGES, SWITCHES, type Format, type Options, type Project, type Switch } from '@/lib/content'
+import { brandsQuery, CAPTIONS, contentChanged, FORMATS, MANUAL_STAGES, projectQuery, RANKINGS, STAGES, SWITCHES, type Format, type Options, type Project, type Switch } from '@/lib/content'
 import { campaignsQuery, type Campaign } from '@/lib/campaigns'
 import { clientsQuery, peopleQuery } from '@/lib/data'
 import { dayOf, endOfDay } from '@/lib/format'
@@ -20,6 +20,7 @@ function readOptions(form: FormData): Options {
   if (text('clips')) out.clips = Number(text('clips'))
   if (text('clip_seconds')) out.clip_seconds = Number(text('clip_seconds'))
   if (text('caption_style')) out.caption_style = text('caption_style') as Options['caption_style']
+  if (text('ranking')) out.ranking = text('ranking') as Options['ranking']
   const formats = form.getAll('format') as Format[]
   if (formats.length) out.formats = formats
   for (const key of Object.keys(SWITCHES) as Switch[]) if (text(key)) out[key] = text(key) === 'on'
@@ -32,6 +33,12 @@ function OptionFields({ options }: { options: Options }) {
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField label="Clips per video" name="clips" type="number" min={1} max={10} defaultValue={options.clips ?? ''} placeholder="Automatic" hint="1 to 10" />
         <TextField label="Seconds per clip" name="clip_seconds" type="number" min={15} max={300} defaultValue={options.clip_seconds ?? ''} placeholder="Automatic" hint="15 to 300" />
+        <Select label="What to look for" name="ranking" defaultValue={options.ranking ?? ''} hint="Used when AI helps to choose.">
+          <option value="">As in the brand</option>
+          {Object.entries(RANKINGS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </Select>
       </div>
       <details className="group rounded-control border border-line">
         <summary className="px-4 py-2.5 font-medium">Shapes and effects</summary>

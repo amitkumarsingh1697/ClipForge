@@ -90,13 +90,14 @@ class UrlIn(BaseModel):
     tease: bool | None = None
     replay: bool | None = None
     beat: bool | None = None
+    ranking: str | None = None  # what makes a moment good: see app.services.scoring.STRATEGIES
 
     def options(self) -> dict:
         try:
             return pipeline.clean_options(self.formats, self.clips, self.clip_seconds, self.captions,
                                           self.caption_style, self.hook, self.progress_bar, self.jump_cuts,
                                           self.zoom, self.cover_intro, self.campaign, self.tease, self.replay,
-                                          self.beat)
+                                          self.beat, self.ranking)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
 
@@ -228,11 +229,12 @@ async def upload(file: UploadFile = File(...), formats: str | None = Form(None),
                  hook: bool | None = Form(None), progress_bar: bool | None = Form(None),
                  jump_cuts: bool | None = Form(None), zoom: bool | None = Form(None),
                  cover_intro: bool | None = Form(None), campaign: str | None = Form(None),
-                 tease: bool | None = Form(None), replay: bool | None = Form(None), beat: bool | None = Form(None)):
+                 tease: bool | None = Form(None), replay: bool | None = Form(None), beat: bool | None = Form(None),
+                 ranking: str | None = Form(None)):
     s = get_settings()
     try:
         opts = pipeline.clean_options(formats, clips, clip_seconds, captions, caption_style, hook, progress_bar,
-                                      jump_cuts, zoom, cover_intro, campaign, tease, replay, beat)
+                                      jump_cuts, zoom, cover_intro, campaign, tease, replay, beat, ranking)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     ext = Path(file.filename or "").suffix.lower()

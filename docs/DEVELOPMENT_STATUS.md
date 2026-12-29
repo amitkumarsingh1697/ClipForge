@@ -85,7 +85,7 @@ Written code alone is never "Tested".
 | ID | Piece | Needs | Status | Notes |
 |---|---|---|---|---|
 | P-1 | AI gateway, budgets and run log | F-6 | Tested | `app/services/llm.py`, `llm_prices.py`, `app/modules/ai_gateway/`, `tests/test_ai_gateway.py`. Busy providers are asked again, a backup model steps in, unusable answers are asked for once more, and every request is in the log without its content. The monthly limit is in tokens; jobs running side by side can go a little over it. Prices are list prices of 29 December 2026 and need a look now and then. Not tried with a real key |
-| P-4 | Explained clip scores | P-1 | Planned | |
+| P-4 | Explained clip scores | P-1 | Tested | `app/services/scoring.py`, `tests/test_scoring.py`. Nine ranking strategies, chosen per brand or project. For the six about speech, the AI reads the whole video first. Cuts move to the ends of sentences. Each clip keeps why it was chosen, by whom (AI, sound, viewers) and what to check before posting. `scripts/eval_ai.py` compares models on small made-up transcripts. Not tried with a real model yet |
 | P-2 | Speaker-aware crop | F-10 | Planned | |
 | P-3 | Word-level captions and translation | P-1, W-3 | Planned | |
 | P-5 | Brand voice, templates, quality checks, text posts | P-1 | Planned | |

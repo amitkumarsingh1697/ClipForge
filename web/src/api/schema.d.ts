@@ -2370,6 +2370,7 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            why: components["schemas"]["Why"] | null;
         };
         /** ClipPage */
         ClipPage: {
@@ -2817,6 +2818,22 @@ export interface components {
             /** Title */
             title: string | null;
         };
+        /**
+         * Judged
+         * @description 0 to 10, each.
+         */
+        Judged: {
+            /** Completeness */
+            completeness?: number | null;
+            /** Context */
+            context?: number | null;
+            /** Engagement */
+            engagement?: number | null;
+            /** Hook */
+            hook?: number | null;
+            /** Relevance */
+            relevance?: number | null;
+        };
         /** KeyOut */
         KeyOut: {
             /**
@@ -2829,7 +2846,7 @@ export interface components {
         };
         /**
          * Kit
-         * @description Only what the renderer really draws. Own fonts are not possible yet.
+         * @description Only what the engine really uses. Own fonts are not possible yet.
          */
         Kit: {
             /** Beat Volume */
@@ -2848,6 +2865,8 @@ export interface components {
              * @default []
              */
             formats: ("vertical" | "portrait" | "square" | "landscape")[];
+            /** Ranking */
+            ranking?: ("engagement" | "entertainment" | "gaming" | "educational" | "storytelling" | "thought_leadership" | "promotional" | "podcast" | "interview") | null;
             /**
              * Watermark
              * @default
@@ -3468,6 +3487,8 @@ export interface components {
             jump_cuts?: boolean | null;
             /** Progress Bar */
             progress_bar?: boolean | null;
+            /** Ranking */
+            ranking?: ("engagement" | "entertainment" | "gaming" | "educational" | "storytelling" | "thought_leadership" | "promotional" | "podcast" | "interview") | null;
             /** Replay */
             replay?: boolean | null;
             /** Tease */
@@ -4554,6 +4575,48 @@ export interface components {
         Waiting: {
             clip: components["schemas"]["ClipOut"];
             request: components["schemas"]["RequestOut"];
+        };
+        /**
+         * Why
+         * @description Why this moment became a clip. A judgement of the moment, not a forecast of views.
+         */
+        Why: {
+            /**
+             * Audience
+             * @default
+             */
+            audience: string;
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "ai" | "sound" | "viewers" | "live" | "whole";
+            /** Confidence */
+            confidence?: ("low" | "medium" | "high") | null;
+            /**
+             * Flags
+             * @default []
+             */
+            flags: string[];
+            /** Livelier Than */
+            livelier_than?: number | null;
+            /** @default {} */
+            parts: components["schemas"]["Judged"];
+            /** Platform */
+            platform?: string | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Score */
+            score?: number | null;
+            /**
+             * Strategy
+             * @default engagement
+             * @enum {string}
+             */
+            strategy: "engagement" | "entertainment" | "gaming" | "educational" | "storytelling" | "thought_leadership" | "promotional" | "podcast" | "interview";
         };
         /**
          * Work

@@ -298,6 +298,18 @@ dialog::backdrop { background: rgba(10, 5, 25, .55); backdrop-filter: blur(3px);
               <option value="minimal">Minimal: text on a dark box</option>
               <option value="none">No captions</option>
             </select></div>
+          <div><label class="field">What to look for</label>
+            <select id="ranking">
+              <option value="engagement">Strong hooks and reactions</option>
+              <option value="entertainment">Entertaining moments</option>
+              <option value="gaming">Gaming highlights</option>
+              <option value="educational">Useful lessons</option>
+              <option value="storytelling">Small stories</option>
+              <option value="thought_leadership">Expert opinions</option>
+              <option value="promotional">Reasons to buy</option>
+              <option value="podcast">Quotable podcast moments</option>
+              <option value="interview">Questions with good answers</option>
+            </select><div class="meta">Counts when AI moment picking is on (AI page). From "Useful lessons" down, the AI reads the whole video first, which takes longer.</div></div>
           <div><label class="field">Campaign (optional)</label><select id="campaign"><option value="">None</option></select></div>
         </div>
         <div class="toggles mt">
@@ -625,7 +637,7 @@ $("go").onclick = async () => {
     caption_style: style, hook: $("hook").checked, progress_bar: $("pbar").checked, jump_cuts: $("cuts").checked,
     zoom: $("zoom").checked, cover_intro: $("intro").checked, campaign: $("campaign").value || null,
     tease: $("tease").checked, replay: $("replay").checked, beat: $("beat").checked,
-    title: $("title").value.trim() || null };
+    ranking: $("ranking").value, title: $("title").value.trim() || null };
   $("go").disabled = true;
   try {
     let res;
@@ -716,6 +728,8 @@ function clipHtml(c) {
       <div class="clip-title">${esc(c.title || "")}</div>
       ${m.hook_text ? `<div class="hookline">Hook: <b>${esc(m.hook_text)}</b></div>` : ""}
       ${tags ? `<div class="tags">${esc(tags)}</div>` : ""}
+      ${m.why && m.why.reason ? `<div class="meta">Why: ${esc(m.why.reason)}</div>` : ""}
+      ${m.why && (m.why.flags || []).length ? `<div class="warn-text">Check before posting: ${esc(m.why.flags.join(", "))}</div>` : ""}
       ${m.caption_error ? `<div class="warn-text">Captions: ${esc(m.caption_error.slice(0, 120))}</div>` : ""}
       <div class="chips"><span class="status ${c.status}">${esc(LABEL[c.status] || c.status)}</span>${chips.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>
       ${sched}
