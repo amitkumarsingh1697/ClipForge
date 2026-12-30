@@ -13,7 +13,7 @@ HTTPS_PORT=18443
 X
 echo "CREDENTIAL_KEYS=k1:$(openssl rand -base64 32)" > app.env
 export COMPOSE_PROJECT_NAME=cf-deploy-check
-trap 'docker compose logs --tail 15 api migrate > last.log 2>&1; docker compose down -v -t 5 > /dev/null 2>&1; rm -rf "$work"' EXIT
+trap 'docker compose logs --tail 15 api migrate > last.log 2>&1; docker compose run --rm --no-deps -T backup sh -c "rm -f /backups/*" > /dev/null 2>&1; docker compose down -v -t 5 > /dev/null 2>&1; rm -rf "$work"' EXIT
 docker compose up -d --wait --wait-timeout 180 api proxy worker courier backup || { docker compose logs --tail 30; exit 1; }
 web() { curl -sfk --connect-to localhost:443:127.0.0.1:18443 "https://localhost$1"; }
 for _ in $(seq 20); do web /health && break; sleep 1; done
@@ -29,6 +29,9 @@ sql "INSERT INTO users (email, name) VALUES ('kept@example.com', 'Kept')
 docker compose run --rm --no-deps -T backup sh /backup.sh
 copy=$(ls backups/*.dump | tail -1)
 sql "DELETE FROM users; DELETE FROM organizations; INSERT INTO erased_workspaces VALUES ('00000000-0000-0000-0000-000000000001', now(), now())"
+docker compose run --rm --no-deps -T backup sh -c "echo broken > /backups/broken.dump"
+YES=1 ./restore.sh backups/broken.dump && exit 1  # refused before anything is touched
+sql "SELECT 1 FROM erased_workspaces" | grep -q 1
 YES=1 ./restore.sh "$copy"
 [ "$(sql "SELECT email FROM users")" = kept@example.com ]
 [ "$(sql "SELECT count(*) FROM organizations WHERE deleted_at > now() - interval '30 days'")" = 0 ]  # due to be erased again
