@@ -156,7 +156,7 @@ def clips_out(ctx: Context, found: list[tuple]) -> list[ClipOut]:
         clip.note = clip.engine_meta.get("caption_note")
         clip.why = clip.engine_meta.get("why")
         clip.duration_s = v.duration_s if v else clip.end_s - clip.start_s
-        clip.cover_url = storage.link(v.cover_key, "image/jpeg") if v and v.cover_key else None
+        clip.cover_url = storage.cover_link(v.cover_key) if v and v.cover_key else None
     return [ClipOut.model_validate(clip) for clip, _ in found]
 
 
@@ -253,4 +253,4 @@ def get_media(clip_id: uuid.UUID, ctx: See, version: Annotated[int | None, Query
     clip, v = service.version(ctx, clip_id, version)
     name = f"{clip.title or 'clip'} v{v.version}.mp4" if download else None
     return Media(video_url=storage.link(v.video_key, "video/mp4", name),
-                 cover_url=v.cover_key and storage.link(v.cover_key, "image/jpeg"))
+                 cover_url=v.cover_key and storage.cover_link(v.cover_key))

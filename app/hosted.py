@@ -7,8 +7,11 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, FastAPI, Request
+from botocore.exceptions import BotoCoreError
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
@@ -17,7 +20,9 @@ from app.core.crypto import master_keys
 from app.core.db import get_engine
 from app.core.errors import ApiError
 from app.core.http_security import ApiSecurity
+from app.core.running import system_problems
 from app.core.storage import configured
+from app.core.traffic import Traffic
 from app.core.web_app import add_pages
 from app.engine.context import require_context
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
@@ -68,10 +73,23 @@ async def _invalid(_: Request, e: RequestValidationError) -> JSONResponse:
     return JSONResponse(error_body("invalid", "Some of the values are not valid.", fields=fields), status_code=422)
 
 
+async def _away(_: Request, e: Exception) -> JSONResponse:
+    """The database or the storage can't be reached, or is too busy. Nothing is broken, so trying again helps."""
+    log.error("not available: %s: %s", type(e).__name__, str(e).partition("\n")[0][:300])
+    return JSONResponse(error_body("unavailable", "ClipForge is not available for a moment. Please try again."), status_code=503,
+                        headers={"Retry-After": "5"})
+
+
 def health() -> dict[str, str]:
     with get_engine().connect() as c:
         c.execute(text("SELECT 1"))
     return {"status": "ok"}
+
+
+def working() -> JSONResponse:
+    """For an uptime service that writes to whoever runs this: are videos made and posts sent? 503 when not."""
+    problems = system_problems()
+    return JSONResponse({"status": "problem" if problems else "ok", "problems": problems}, status_code=503 if problems else 200)
 
 
 def add_api(app: FastAPI) -> None:
@@ -95,10 +113,14 @@ def create_app() -> FastAPI:
     app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None, openapi_url=None)
     add_api(app)
     app.add_api_route("/health", health)
+    app.add_api_route("/health/work", working)
     add_pages(app)
     app.add_exception_handler(ApiError, _api_error)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _invalid)
+    for problem in (OperationalError, PoolTimeout, BotoCoreError):
+        app.add_exception_handler(problem, _away)
+    app.add_middleware(Traffic)
     app.add_middleware(ApiSecurity)
     app.add_middleware(RequestContext)
     return app

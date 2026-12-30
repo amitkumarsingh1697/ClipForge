@@ -180,7 +180,11 @@ def test_every_route_checks_the_session_and_the_workspace(api):
             assert checks[0] or own or r.methods == {"GET"}, f"{r.path} changes something without a permission"
 
 
-def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
+OF_A_CLIENT = {"client_id", "brand_id", "campaign_id", "project_id", "source_id", "clip_id", "upload_id", "job_id", "account_id", "connection_id",
+               "post_id", "request_id", "link_id", "comment_id", "report_id", "report_link_id", "report_schedule_id", "text_id"}
+
+
+def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db):
     a, b = agency("nova"), agency("rival")
     c = client(a, "Acme")
     ed = hire(a, "ed", "editor", [c])
@@ -270,8 +274,25 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire):
             assert code(r) == (404, "not_found"), (method, url, r.text)
     for path in ("campaigns", "projects", "sources", "clips", "approvals", "approval-links", "jobs", "audit-events", "reports"):
         assert b.c.get(f"/api/v1/orgs/{b.org}/{path}?client_id={c}").json()["items"] == []
+    # In the same agency: whoever works for one client, or is one, reaches nothing of the others
+    zen = client(a, "Zen")
+    for role in ("account_manager", "client_approver", "viewer"):
+        sql(db, "DELETE FROM rate_limits")
+        near = hire(a, role, role, [zen])
+        for method, path in routes:
+            inner = path.split("{org_id}")[1]
+            if not set(re.findall(r"{(\w+)}", inner)) & OF_A_CLIENT:
+                continue
+            body = {"body": "x"} if "/client-review/" in inner and inner.endswith("/comments") else next((v for k, v in bodies.items() if inner.endswith(k)), {})
+            sent = {"json": body} if not inner.endswith(("/logo", "/font")) else {
+                "content": font if inner.endswith("/font") else b"x", "headers": {"Content-Type": "image/png"}}
+            r = near.c.request(method, path.format(org_id=a.org, **theirs), **(sent if method in ("POST", "PATCH", "PUT") else {}))
+            assert code(r) in ((404, "not_found"), (403, "forbidden")), (role, method, path, r.text)
+            if role == "account_manager" and "/client-review/" not in inner:
+                assert r.status_code == 404, (role, method, path, r.text)
+    sql(db, "DELETE FROM clients WHERE id = CAST(:z AS uuid)", z=zen)
     # Nothing changed, and B can't pull A's people or roles into its own workspace
-    assert names(a) == ["Acme", "Bolt"] and len(a.get("/members")["items"]) == 2
+    assert names(a) == ["Acme", "Bolt"] and len(a.get("/members")["items"]) == 5
     assert code(b("POST", "/projects", brand_id=theirs["brand_id"], name="x")) == (404, "not_found")
     own = client(b, "Own")
     mine = one_of_each(b, own)

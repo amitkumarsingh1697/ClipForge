@@ -23,6 +23,7 @@ web /api/v1/site | grep -q '"selling":false'
 sql() { docker compose exec -T db psql -v ON_ERROR_STOP=1 -qtAU postgres -d clipforge -c "$1"; }
 for _ in $(seq 40); do [ "$(sql "SELECT count(DISTINCT kind) FROM heartbeats")" = 2 ] && break; sleep 1; done
 [ "$(sql "SELECT count(DISTINCT kind) FROM heartbeats")" = 2 ]  # a worker and the courier
+web /health/work | grep -q '"status":"ok"'
 docker compose exec -T worker sh -c 'env; ! env | grep -q MIGRATION' > /dev/null  # the owner's login stays away from the videos
 sql "INSERT INTO users (email, name) VALUES ('kept@example.com', 'Kept')
      ; INSERT INTO organizations (id, name, slug, deleted_at) VALUES ('00000000-0000-0000-0000-000000000001', 'Gone', 'gone', now() - interval '20 days')"

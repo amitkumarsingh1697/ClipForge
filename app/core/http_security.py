@@ -15,6 +15,7 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 MAX_BODY = 3 * 1024 * 1024  # a logo is the largest thing sent here; videos go straight to storage
 
 
+HEALTH = ("/health", "/health/work")
 WEBHOOKS = "/api/v1/webhooks/"  # from servers and not from pages. Their signature is checked instead
 API_POLICY = "default-src 'none'; frame-ancestors 'none'"
 
@@ -59,7 +60,7 @@ class ApiSecurity:
             await self.app(scope, receive, send)
             return
 
-        api = scope["path"].startswith("/api/") or scope["path"] == "/health"
+        api = scope["path"].startswith("/api/") or scope["path"] in HEALTH
         drive = scope["path"] == "/drive"
 
         async def send_with_headers(message: Message) -> None:
@@ -80,7 +81,7 @@ class ApiSecurity:
 
         headers = Headers(scope=scope)
         refused = None
-        if scope["path"] != "/health":  # load balancers ask by address
+        if scope["path"] not in HEALTH:  # load balancers ask by address
             if headers.get("host", "").lower() != self.host:
                 refused = 400, "bad_request", "This address isn't served here."
             elif scope["method"] not in SAFE_METHODS and not scope["path"].startswith(WEBHOOKS) and headers.get("origin", "").lower() != self.origin:
