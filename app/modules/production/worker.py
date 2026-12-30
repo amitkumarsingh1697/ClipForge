@@ -16,7 +16,7 @@ import time
 
 from app.config import get_settings
 from app.core import storage
-from app.core.running import report_running
+from app.core.running import hide_memory, report_running
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.content import service as content
 from app.modules.production import files, jobs, run
@@ -118,6 +118,7 @@ class Worker:
 
 
 def main() -> None:
+    hide_memory()
     setup_logging(get_settings().log_format)
     jobs.recover()  # also stops the start when the database login is missing or unsafe
     worker = Worker()

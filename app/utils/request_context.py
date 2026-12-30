@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 
 from starlette.datastructures import MutableHeaders
@@ -11,6 +12,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.utils.logs import request_id
 
 log = logging.getLogger(__name__)
+SLOW_S = 2.0
 
 
 def error_body(code: str, message, **extra) -> dict:
@@ -29,12 +31,14 @@ class RequestContext:
             return
         rid = uuid.uuid4().hex[:12]
         reset = request_id.set(rid)
-        started = False
+        started, since = False, time.monotonic()
 
         async def send_with_id(message: Message) -> None:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
+                if (took := time.monotonic() - since) > SLOW_S:  # until the answer began: sending a video may take long
+                    log.warning("slow: %s %s took %.1f s, answer %d", scope["method"], scope["path"], took, message["status"])
                 MutableHeaders(scope=message)["X-Request-ID"] = rid
             await send(message)
 

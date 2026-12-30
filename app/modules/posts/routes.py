@@ -95,7 +95,7 @@ def _out(row: service.Row) -> PostOut:
     post, account, clip, version, campaign_id = row
     return PostOut(
         id=post.id, client_id=post.client_id, clip_id=post.clip_id, campaign_id=campaign_id, title=post.title,
-        cover_url=storage.link(version.cover_key, "image/jpeg") if version and version.cover_key else None,
+        cover_url=storage.cover_link(version.cover_key) if version and version.cover_key else None,
         account_id=account.id, account=account.display_name, platform=account.platform, status=post.status,
         at=post.published_at or post.publish_at, problem=service.problem(row), error=post.last_error, link=post.permalink,
         visibility=post.visibility)

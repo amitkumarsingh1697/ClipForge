@@ -266,6 +266,48 @@ def test_the_engine_gets_no_secrets_in_its_environment(farm):
     assert "LEFT [] True" in r.stdout, r.stderr
 
 
+def test_no_secret_is_forgotten():
+    """Whoever adds a secret to the settings adds it to run.SECRETS too."""
+    from app.config import Settings
+
+    of_the_local_edition = {"api_token", "telegram_bot_token", "telegram_webhook_secret", "youtube_client_secrets", "instagram_access_token", "instagram_app_secret"}
+    seen_by_browsers = {"google_picker_key"}
+    secret = {n for n in Settings.model_fields if any(x in n for x in ("secret", "token", "password", "_key", "database_url", "mail_url"))}
+    harmless = {"tiktok_client_key", "razorpay_key_id", "password_breach_check"}
+    assert {n.upper() for n in secret - of_the_local_edition - seen_by_browsers - harmless} <= set(run.SECRETS)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux only")
+def test_what_opens_the_videos_cannot_read_the_worker(tmp_path):
+    """Run as another user than root, a program can't read the environment of a process that hides it."""
+    code = ("import ctypes, sys, time\nfrom app.core.running import hide_memory\nhide_memory()\n"
+            "print(ctypes.CDLL(None).prctl(3, 0, 0, 0, 0), flush=True)\ntime.sleep(30)")
+    p = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    try:
+        assert p.stdout.readline() == "0\n"
+        if os.getuid():
+            with pytest.raises(PermissionError):
+                open(f"/proc/{p.pid}/environ").read()
+    finally:
+        p.kill()
+        p.wait()
+
+
+def test_a_download_that_was_killed_leaves_nothing(storage, tmp_path, monkeypatch):
+    monkeypatch.setenv("WORK_DIR", str(tmp_path / "work"))
+    get_settings.cache_clear()
+    token = uuid.uuid4()
+    files.scratch(token).mkdir(parents=True)
+
+    def killed(key, path):
+        path.write_bytes(b"half")
+        raise SystemExit  # as after SIGKILL, nothing more of the job runs
+    with pytest.raises(SystemExit):
+        files.source("a/1.mp4", 100, files.scratch(token), killed)
+    files.remove_scratch(token)  # by the worker
+    assert [p for p in (tmp_path / "work").rglob("*") if p.is_file()] == []
+
+
 def test_sources_are_kept_for_the_next_job_up_to_a_limit(storage, tmp_path, monkeypatch):
     monkeypatch.setenv("WORK_DIR", str(tmp_path / "work"))
     monkeypatch.setenv("SOURCE_CACHE_GB", "0")

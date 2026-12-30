@@ -20,11 +20,12 @@ export function Privacy({ site }: { site: Site }) {
           <li><strong className="text-text">Permissions</strong> for YouTube, Instagram, Facebook, TikTok and Google Drive, and keys for AI providers. They are stored encrypted, and nobody can read them on a page.</li>
           <li><strong className="text-text">Numbers of your posts</strong> that the platforms give us, such as views and likes.</li>
           <li><strong className="text-text">An activity log</strong> of who did what in a workspace.</li>
+          <li><strong className="text-text">A technical log</strong> of the requests to our server, with their internet address, to find mistakes and attacks.</li>
           <li><strong className="text-text">Payments:</strong> plan, invoice address and invoices. Card and bank details go only to the payment company. We never see them.</li>
         </ul>
       </Part>
       <Part title="What we use it for">
-        <p>To do what you ask ClipForge for, to keep it safe, to send you the emails you chose, and to keep the invoices that the law asks for. We don't sell data, show no advertising, and don't use your videos to train AI models. There are no cookies except the one that keeps you signed in.</p>
+        <p>To do what you ask ClipForge for, to keep it safe, to send you the emails you chose, and to keep the invoices that the law asks for. We don't sell data, show no advertising, and don't use your videos to train AI models. There are two cookies, and both are needed: one keeps you signed in, and one remembers that a person of a client has confirmed their email before approving clips. Neither follows you anywhere.</p>
       </Part>
       <Part title="Who else gets data">
         <ul>
@@ -46,6 +47,8 @@ export function Privacy({ site }: { site: Site }) {
           <li>Clips and everything else: until someone deletes them, their client or the workspace.</li>
           <li>A deleted workspace: 30 days, so that its owners can bring it back. Then its data, files and permissions are erased for good.</li>
           <li>A deleted account: erased at once. What you made in an agency's workspace stays there, and its activity log still names you.</li>
+          <li>An account whose email was never confirmed, and a sign-in that has ended: 7 days at most. Links to confirm an email or set a new password: deleted within a day of their end.</li>
+          <li>The technical log: until newer entries take its place. It has a fixed size.</li>
           <li>Numbers from YouTube that we can't confirm any more: 30 days.</li>
           <li>Backups: until they are replaced, 30 days at most.</li>
           <li>Invoices: as long as tax law asks for.</li>

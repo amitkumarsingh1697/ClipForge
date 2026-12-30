@@ -38,7 +38,7 @@ def remove_leftovers(max_age_s: float = 24 * 3600) -> None:
 
 def _make_room(cache: Path, needed: int) -> None:
     limit = get_settings().source_cache_gb * 1024 ** 3
-    files = sorted((p.stat().st_mtime, p.stat().st_size, p) for p in cache.glob("*") if p.suffix != ".part")
+    files = sorted((p.stat().st_mtime, p.stat().st_size, p) for p in cache.glob("*"))
     total = sum(size for _, size, _ in files) + needed
     for _, size, p in files:  # the one not used for the longest time first
         # A running job has its own link to the file, so removing it here takes nothing away from that job
@@ -55,13 +55,10 @@ def source(key: str, size: int, folder: Path, get: Callable[[str, Path], None] |
     mine = folder / Path(key).name
     if not (kept.is_file() and kept.stat().st_size == size):
         _make_room(cache, size)
-        part = kept.with_name(f"{uuid.uuid4().hex}.part")
-        try:
-            part.parent.mkdir(parents=True, exist_ok=True)
-            (get or storage.fetch)(key, part)
-            part.replace(kept)
-        finally:
-            part.unlink(missing_ok=True)
+        cache.mkdir(parents=True, exist_ok=True)
+        part = folder / f"{uuid.uuid4().hex}.part"  # goes away with the folder, also when this process is killed
+        (get or storage.fetch)(key, part)
+        part.replace(kept)
     os.utime(kept)
     try:
         os.link(kept, mine)

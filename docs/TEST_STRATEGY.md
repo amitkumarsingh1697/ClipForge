@@ -12,6 +12,10 @@
 | Docker images | `scripts/check_image.sh`: builds the hosted image, migrates a database, starts the API and a worker | Docker |
 | Setup for a server | `scripts/check_deploy.sh`: starts `deploy/` with HTTPS, makes a backup, destroys the data and brings it back | Docker |
 | Payments, leaving, admin area | `test_billing`, `test_leaving`, `test_platform` | PostgreSQL |
+| Outages | `test_recovery.py`: cuts the database and the storage off for 20 seconds in the middle of a render | PostgreSQL, ffmpeg |
+| Large letters, wide spacing, high contrast, keyboard alone | `web/e2e/access.spec.ts`, on every page | PostgreSQL, ffmpeg, Node 22 |
+| Safari's and Firefox's engine | CI job `browsers`: accounts, the five-client test, editor, review and portal. On your computer: `BROWSER=webkit npm run e2e` after `npx playwright install webkit` | the same |
+| Many people at once, by hand | `scripts/load_test.py`: fills a database with made-up agencies and lets people click. Not in CI, because the times depend on the computer | PostgreSQL |
 | Database rules | `test_tenancy.py`: isolation, and that models and migrations agree | PostgreSQL |
 
 ```bash
@@ -39,12 +43,14 @@ Without `TEST_DATABASE_URL`, the hosted tests are skipped on your computer. In C
 
 ## Not covered yet
 
+The results of the final run, and what they mean: [TEST_REPORT.md](TEST_REPORT.md).
+
 | Gap | When |
 |---|---|
 | Speech recognition in the hosted worker, and its speed | F-11, on the chosen host |
 | A paid storage provider, a real mail provider, the password leak service | F-11 |
-| Restoring a backup | F-11 |
-| A person trying the web app with a screen reader | End of stage 3 |
-| Safari and Firefox | Stage 8 |
+| Restoring a backup on the real server. CI does it with `deploy/` | F-11 |
+| A person trying the web app with a screen reader | Before launch |
+| A real iPhone and a real Android phone | F-11 |
 | Real posting to each platform | Stage 4, needs approved platform apps |
-| Many customers at the same time | Stage 8 |
+| An outside penetration test | Before paid launch, needs the online site |

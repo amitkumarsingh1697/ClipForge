@@ -7,6 +7,7 @@ Browsers send and fetch videos with links that are signed here and expire. The w
 from __future__ import annotations
 
 import re
+import time
 import uuid
 from collections.abc import Iterator
 from functools import lru_cache
@@ -115,6 +116,23 @@ def size(key: str) -> int | None:
         if e.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
             return None
         raise
+
+
+_covers: dict[tuple, tuple[float, str]] = {}  # what: (when it was signed, the link)
+
+
+def cover_link(key: str) -> str:
+    """The link of a picture in a list. The same one for a few minutes: lists are asked for again and again, signing
+    takes longer than reading the rows, and the browser only keeps a picture whose address stays."""
+    s, now = get_settings(), time.monotonic()
+    what = (key, s.storage_bucket, s.storage_endpoint, s.storage_access_key)
+    signed, url = _covers.get(what, (0.0, ""))
+    if not url or now - signed > LINK_S / 2:
+        if len(_covers) >= 20_000:
+            _covers.clear()
+        url = link(key, "image/jpeg")
+        _covers[what] = now, url
+    return url
 
 
 def link(key: str, content_type: str, download_as: str | None = None) -> str:

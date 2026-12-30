@@ -22,6 +22,7 @@ from sqlalchemy import delete, func, select, update
 from app import pipeline
 from app.config import get_settings
 from app.core import storage
+from app.core.running import hide_memory
 from app.core.errors import ApiError
 from app.core.tenancy import tenant_session
 from app.engine import context
@@ -50,7 +51,8 @@ from app.utils.media import MediaError, probe
 log = logging.getLogger(__name__)
 FINISHED, LOST = 0, 3  # exit codes; anything else means "try again"
 SECRETS = ("DATABASE_URL", "MIGRATION_DATABASE_URL", "CREDENTIAL_KEYS", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY",
-           "MAIL_URL", "REDIS_URL", "GOOGLE_CLIENT_SECRET", "META_APP_SECRET", "TIKTOK_CLIENT_SECRET")
+           "MAIL_URL", "REDIS_URL", "GOOGLE_CLIENT_SECRET", "META_APP_SECRET", "TIKTOK_CLIENT_SECRET", "RAZORPAY_KEY_SECRET",
+           "RAZORPAY_WEBHOOK_SECRET")
 
 
 class Refused(Exception):
@@ -344,5 +346,6 @@ def main(org_id: str, job_id: str, token: str) -> int:
 
 
 if __name__ == "__main__":
+    hide_memory()
     _die_with_the_worker()
     sys.exit(main(*sys.argv[1:]))

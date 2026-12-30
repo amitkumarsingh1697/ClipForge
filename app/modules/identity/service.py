@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 SESSION_MAX = timedelta(days=30)
 SESSION_IDLE = timedelta(days=7)
 SEEN_EVERY = timedelta(minutes=5)
+UNCONFIRMED = timedelta(days=7)
 VERIFY_FOR, RESET_FOR = timedelta(hours=24), timedelta(hours=1)
 MINUTE, HOUR = 60, 3600
 
@@ -323,6 +324,16 @@ def erase(who: Identity) -> Mail:
     return Mail(who.user.email, "Your ClipForge account was deleted",
                 "Your account, your sign-ins and your settings are erased. What you made in the workspaces of others stays there, and "
                 "their activity logs still name you.\n\nIf this was not you, write to us at once.\n")
+
+
+def forget_old() -> None:
+    """Accounts whose address was never confirmed (anybody can type somebody else's), and sessions and links that ended."""
+    now = _now()
+    with global_session() as s:
+        s.execute(delete(User).where(User.email_verified_at.is_(None), User.disabled_at.is_(None), User.updated_at < now - UNCONFIRMED))
+        s.execute(delete(UserSession).where(or_(UserSession.expires_at < now, UserSession.revoked_at < now - UNCONFIRMED,
+                                                UserSession.last_seen_at < now - SESSION_IDLE)))
+        s.execute(delete(UserToken).where(UserToken.expires_at < now))
 
 
 def take_trial(user_id: uuid.UUID) -> bool:

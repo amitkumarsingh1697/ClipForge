@@ -11,7 +11,8 @@ import httpx
 
 from app.config import get_settings
 from app.core import mail, passwords, rate_limit
-from app.modules.identity.deps import COOKIE
+from app.core.web_app import COOKIE
+from app.modules.identity import service
 
 # ---------------------------------------------------------------- register and confirm
 def test_register_confirm_and_use(browser, outbox, db):
@@ -328,3 +329,37 @@ def test_smtp_uses_tls_before_the_password(monkeypatch, scheme):
     assert ("login", "user@x", "p/w") in did
     with pytest.raises(ValueError):  # no second header can be smuggled in
         mail.send_mail("a@example.com\nBcc: b@example.com", "Hi", "text")
+
+
+def test_on_localhost_without_https_the_cookie_is_one_that_safari_keeps(api, browser, outbox, db, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.hosted import create_app
+
+    here = "http://localhost:8190"
+    monkeypatch.setenv("PUBLIC_URL", here)
+    get_settings.cache_clear()
+    c = TestClient(create_app(), base_url=here, headers={"Origin": here})
+    r = join(c, outbox)
+    cookie = r.headers["set-cookie"]
+    assert cookie.startswith("clipforge=") and "HttpOnly" in cookie and "Secure" not in cookie
+    assert c.get("/api/v1/me").status_code == 200
+    assert post(c, "/auth/logout").status_code == 204 and not c.cookies
+
+
+def test_what_is_over_is_forgotten(browser, outbox, db):
+    asha, never = browser(), "never@example.com"
+    join(asha, outbox)
+    other = browser()
+    assert post(other, "/auth/login", email="asha@example.com", password=PW).status_code == 200
+    post(browser(), "/auth/register", email=never, name="Somebody", password=PW, accept_terms=True)
+    count = lambda t: sql(db, f"SELECT count(*) FROM {t}")[0][0]  # noqa: E731
+    service.forget_old()
+    assert (count("users"), count("sessions"), count("user_tokens")) == (2, 2, 2)  # nothing is old yet
+    sql(db, "UPDATE users SET updated_at = now() - interval '8 days'")
+    sql(db, "UPDATE user_tokens SET expires_at = now() - interval '1 minute'")
+    sql(db, "UPDATE sessions SET last_seen_at = now() - interval '8 days' WHERE id = (SELECT id FROM sessions ORDER BY created_at LIMIT 1)")
+    service.forget_old()
+    assert sql(db, "SELECT email FROM users") == [("asha@example.com",)]
+    assert (count("sessions"), count("user_tokens")) == (1, 0)
+    assert other.get("/api/v1/me").status_code == 200 and asha.get("/api/v1/me").status_code == 401

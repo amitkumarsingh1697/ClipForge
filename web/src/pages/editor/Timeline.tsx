@@ -11,7 +11,7 @@ export const clock = (t: number) => {
 // Three of the browser's own sliders on top of each other, so arrow keys and screen readers work. A slider's knob stays
 // inside its track, so each one is half a knob wider than the pictures on both sides (-mx-2)
 const slider =
-  'absolute inset-y-0 -left-2 w-[calc(100%+1rem)] appearance-none bg-transparent ' +
+  'absolute inset-y-0 -left-2 w-[calc(100%+1rem)] appearance-none bg-transparent forced-color-adjust-none ' +
   '[&::-webkit-slider-runnable-track]:h-full [&::-moz-range-track]:h-full [&::-moz-range-track]:bg-transparent ' +
   '[&::-webkit-slider-thumb]:h-full [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none ' +
   '[&::-moz-range-thumb]:h-full [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:border-0 '

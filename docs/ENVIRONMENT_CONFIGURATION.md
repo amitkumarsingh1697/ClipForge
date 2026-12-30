@@ -1,6 +1,6 @@
 # Environment configuration
 
-How to put all of this on a server is in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Settings of the local edition are in the [README](../README.md#10-settings-env). This page covers the hosted edition, which is being built. **The local edition needs none of this.**
+How to put all of this on a server is in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). Settings of the local edition are in the [README](../README.md#10-settings-env). This page covers the hosted edition. **The local edition needs none of this.**
 
 ## Try it on your computer
 
@@ -51,9 +51,8 @@ uvicorn app.hosted:create_app --factory --port 8080
 | `MAIL_FROM` | The sender. Its domain needs the provider's SPF and DKIM records, or the emails land in spam |
 | `PASSWORD_BREACH_CHECK` | On by default. Sends the first 5 characters of a new password's SHA-1 to `api.pwnedpasswords.com`, never the password. If that service is down, the check is skipped |
 | `FORWARDED_ALLOW_IPS` | The proxy's address, read by uvicorn. Without it, every visitor seems to come from the proxy and they share one sign-in limit |
-
+| `WEB_CONCURRENCY` | Processes that answer, read by uvicorn. 1 by default, and 2 in `deploy/` (`API_PROCESSES`). One answers about 40 requests a second: [TEST_REPORT.md](TEST_REPORT.md#many-people-at-the-same-time) |
 | `CREDENTIAL_KEYS` | Master keys for stored credentials, newest first, as `id:key`. Make one with `echo "k1:$(openssl rand -base64 32)"`. Keep it in the host's secret store **and** in a second safe place: without it, stored credentials are lost |
-
 | `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | A private bucket at any S3-compatible provider, and a key for that bucket only |
 | `STORAGE_ENDPOINT`, `STORAGE_REGION` | The provider's address, for example `https://<account>.r2.cloudflarestorage.com` with region `auto`. Empty endpoint for AWS, with the real region |
 | `HOSTED_MAX_UPLOAD_GB` | Largest single file, 10 by default |
@@ -63,6 +62,19 @@ After setting up storage, run `python -m app.core.storage`. It checks that files
 **Changing the master key:** put the new one first (`k2:…,k1:…`), restart, run `python -m app.modules.credentials.rotate`, and remove the old one when it says so.
 
 Without `MAIL_URL`, nobody can register, and the API says so. **Still needed before real use:** an account at an email provider and a domain.
+
+### Limits on requests
+
+Sign-in, invitations, links and uploads have their own limits, counted in the database. On top of that, `app/core/traffic.py` stops floods: one browser gets 20 requests a second and 200 at once, and one internet address 100 a second and 1,000 at once. Who is over it gets 429 with `Retry-After`. Each process counts for itself, so with two processes twice as much can pass.
+
+### Is it running?
+
+| Address | Answers 503 when | Ask it |
+|---|---|---|
+| `/health` | The API or the database is away | From the load balancer, and every minute from an uptime service |
+| `/health/work` | No worker or no courier runs, a video waits for more than 30 minutes though nothing else of its workspace runs, or a post is 15 minutes late. It names which, and nothing else | Every minute from the uptime service |
+
+When the database or the storage is away, people get 503 with "Please try again", and the pages ask again by themselves.
 
 ### Notification emails
 
@@ -108,9 +120,10 @@ The API and the courier need them. Without all three Razorpay values nothing is 
 
 ### How accounts work
 
-- The session is a random value in a `__Host-` cookie. The database holds only its hash. It ends after 7 days without use, or after 30 days.
+- The session is a random value in a `__Host-` cookie. On `http://localhost` the cookie has a plain name, because Safari keeps no secure cookies there. The database holds only its hash. It ends after 7 days without use, or after 30 days.
 - Changing requests also need the `X-CSRF-Token` that signing in and `GET /me` return.
 - Confirming an email needs the emailed link **and** the password, so nobody can prepare an account on someone else's address.
+- An account whose email is not confirmed within 7 days is deleted, and so are ended sessions and old links. The courier does it once an hour.
 - Attempts are counted in PostgreSQL, not in Redis as first planned. The traffic is small, and the API then needs one service less.
 
 ## Workers
@@ -135,7 +148,7 @@ Start one for each video that should be processed at the same time. They need no
 - **Files are cleaned up** by the workers. Source videos go after the workspace's `retention_days` (90 by default), and finished clips stay until someone deletes them. When a clip, a video, a logo or a whole client is deleted, the database notes the files in `unused_files` and a worker removes them within a minute.
 - **AI:** the job's process gets the workspace's own AI key in memory. ffmpeg, which opens the untrusted video, does not get it.
 
-**Capacity**, measured on 4 virtual CPUs with a worst-case moving picture and all effects on, without speech recognition: finding the moments in a 70-second 1080p video took 7 s. One vertical 1080 × 1920 clip of 40 s took 77 s and 1.3 GB of memory. ffmpeg uses all CPUs, so a second worker on such a machine adds little. Speech recognition comes on top and is not measured yet.
+**Capacity**, measured on 4 virtual CPUs with a worst-case moving picture and all effects on, without speech recognition: finding the moments in a 70-second 1080p video took 7 s. One vertical 1080 × 1920 clip of 40 s took 77 s and 1.3 GB of memory. ffmpeg uses all CPUs, so a second worker on such a machine adds little. Speech recognition comes on top and is not measured yet. A one-hour video, and two workers side by side: [TEST_REPORT.md](TEST_REPORT.md#a-one-hour-video).
 
 ## Adding a table
 

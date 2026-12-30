@@ -10,6 +10,7 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints
 from app.core import storage
 from app.core.context import Context
 from app.core.mail import send_later
+from app.core.web_app import https
 from app.modules.content.schemas import Format
 from app.modules.identity.deps import From
 from app.modules.notifications.service import person
@@ -161,7 +162,7 @@ def _page(who: portal.Reader) -> dict:
             status=r.status, version=v.version, content_hash=v.content_hash.hex(), duration_s=v.duration_s,
             texts={k: v.copy[k] for k in POST_TEXTS if isinstance(v.copy.get(k), str) and v.copy[k]},
             video_url=None if gone else storage.link(v.video_key, "video/mp4"),
-            cover_url=storage.link(v.cover_key, "image/jpeg") if v.cover_key and not gone else None,
+            cover_url=storage.cover_link(v.cover_key) if v.cover_key and not gone else None,
             decision=d and PortalDecision(decision=d.decision, reason=d.reason, by=d.on_behalf_of or person(d.actor_label), at=d.decided_at),
             comments=[PortalComment(id=c.id, parent_id=c.parent_id, version=n, at_s=c.at_s, body=c.body,
                                     author=person(c.actor_label), mine=who.mine(c), created_at=c.created_at) for c, n in said]))
@@ -199,7 +200,7 @@ def send_code(who: Guest, tasks: BackgroundTasks) -> None:
 
 @router.post("/portal/confirm", status_code=204)
 def confirm(body: Code, who: Guest, response: Response) -> None:
-    response.set_cookie(_cookie(who.link), portal.confirm(who, body.code), path="/api/v1/portal", secure=True, httponly=True,
+    response.set_cookie(_cookie(who.link), portal.confirm(who, body.code), path="/api/v1/portal", secure=https(), httponly=True,
                         samesite="strict", max_age=max(1, int((who.link.expires_at - datetime.now(UTC)).total_seconds())))
 
 

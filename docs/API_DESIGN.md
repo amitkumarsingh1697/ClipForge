@@ -7,7 +7,7 @@ Design from Phase Zero for the SaaS edition. Built so far, in `app/hosted.py` wi
 - **Base:** `/api/v1`. Tenant routes sit under `/orgs/{org_id}`. JSON, snake_case, UUIDs, UTC timestamps with offset.
 - **Types:** pydantic models produce OpenAPI, and the front end's client is generated from it. CI fails when they drift.
 - **Lists:** cursor pagination (`?cursor=&limit=`, at most 100), returning `{items, next_cursor}`. Filters are named query parameters.
-- **Errors:** `{error: {code, message, fields?, request_id}}`. 401 not signed in, 403 no permission, 404 not found or not yours, 409 wrong state, 422 invalid, 402 plan limit, 429 slow down (with `Retry-After`).
+- **Errors:** `{error: {code, message, fields?, request_id}}`. 401 not signed in, 403 no permission, 404 not found or not yours, 409 wrong state, 422 invalid, 402 plan limit, 429 slow down and 503 not available for a moment (both with `Retry-After`).
 - **Safe repeats:** `Idempotency-Key` is accepted on POSTs that start work and required for publishing.
 - **Edits:** `base_version` in the body on brands, clips and campaigns: the version that was edited. A stale edit gets 409, not a silent overwrite.
 - **Security:** session cookie plus `X-CSRF-Token` on unsafe methods. Every route declares its permission.

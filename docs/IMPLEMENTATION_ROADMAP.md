@@ -121,7 +121,7 @@ Most need a website, a privacy policy and a business identity (D-3), so that is 
 | Document | Written in |
 |---|---|
 | `ENVIRONMENT_CONFIGURATION`, `TEST_STRATEGY`, `DEPLOYMENT_GUIDE` | Stage 2 |
-| `UI_UX_GUIDELINES`, `COMPONENT_INVENTORY` | Stage 3 |
+| `UI_UX_GUIDELINES`, `COMPONENT_INVENTORY` | Stage 8 |
 | `PRODUCT_REQUIREMENTS`, `USER_WORKFLOWS`, `INTEGRATION_SETUP` | Stage 4 |
 | `SAAS_PLANS_AND_ENTITLEMENTS` | F-12, finished in stage 7 |
 | `TEST_REPORT`, `KNOWN_LIMITATIONS`, `PRODUCTION_READINESS` | Stage 8, with limitations kept current from stage 2 |

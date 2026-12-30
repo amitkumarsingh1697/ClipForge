@@ -6,8 +6,9 @@ from fastapi import APIRouter, BackgroundTasks, Request, Response
 
 from app.core.errors import ApiError
 from app.core.mail import send_later
+from app.core.web_app import session_cookie
 from app.modules.identity import schemas, service
-from app.modules.identity.deps import COOKIE, From, SignedInUser, clear_cookie, set_cookie
+from app.modules.identity.deps import From, SignedInUser, clear_cookie, set_cookie
 
 router = APIRouter(tags=["identity"])
 CHECK_INBOX = "Check your email. If nothing arrives in a few minutes, look in spam or try again."
@@ -67,7 +68,7 @@ def reset_password(body: schemas.ResetPassword, visitor: From, tasks: Background
 @router.get("/me")
 def me(who: SignedInUser, request: Request) -> schemas.SignedIn:
     return schemas.SignedIn(user=schemas.UserOut.model_validate(who.user),
-                            csrf_token=service.csrf_token(request.cookies[COOKIE]))
+                            csrf_token=service.csrf_token(request.cookies[session_cookie()]))
 
 
 @router.post("/me/password")

@@ -36,6 +36,7 @@ services:
 
   api:
     <<: *app
+    environment: { <<: *settings, WEB_CONCURRENCY: "${API_PROCESSES:-2}" }  # one answers about 40 requests a second
     volumes: ["api-work:/work"]
     networks: [front, database, internet]
     healthcheck:

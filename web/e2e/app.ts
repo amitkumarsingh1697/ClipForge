@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test as base, type Browser, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { OUTBOX } from '../playwright.config'
+import { OUTBOX, PORT } from '../playwright.config'
 
 export const PASSWORD = 'correct horse battery'
 
@@ -10,7 +10,10 @@ function watch(page: Page, problems: string[]) {
   page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`))
   page.on('console', (m) => {
     // The browser itself reports every refused request; those the tests cause on purpose are checked on the page
-    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`${page.url()}: ${m.text()}`)
+    // WebKit's words for a request to our own address that it stopped because the page was left. Our own can't be refused for access
+    if (m.text().includes(`/localhost:${PORT}/`) && m.text().endsWith('due to access control checks.')) return
+    // Firefox also reports what it stopped loading because the test went on to the next page (NS_BINDING_ABORTED)
+    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') && !m.text().includes('status=2152398850')) problems.push(`${page.url()}: ${m.text()}`)
   })
 }
 
@@ -32,8 +35,9 @@ export const test = base.extend<{ newPerson: () => Promise<Page> }>({
       watch(page, problems)
       return page
     })
+    const found = [...problems] // closing takes a picture, and Playwright's own style for it is refused in WebKit
     for (const c of opened) await c.close()
-    expect(problems).toEqual([])
+    expect(found).toEqual([])
   },
 })
 export { expect }
@@ -88,7 +92,17 @@ export async function newAgency(page: Page, name = 'Bright Reels'): Promise<stri
 /** Automated accessibility rules (WCAG 2.2 AA). They find about a third of all problems, so they are a floor. */
 export async function accessible(page: Page, name: string) {
   await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
+  // Colours still change right after a page appears, and in WebKit that begins a moment later. So wait until nothing moves
+  await page.evaluate(async () => {
+    const still = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const moving = () => document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity && a.playState === 'running')
+    await document.fonts.ready
+    await still()
+    for (let i = 0; i < 20 && moving().length; i++) {
+      await Promise.all(moving().map((a) => a.finished.catch(() => {})))
+      await still()
+    }
+  })
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
   expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).join(', ')}`)).toEqual([])
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
