@@ -19,6 +19,7 @@ from app.core.tenancy import workspaces_from
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.analytics import collect, learn
 from app.modules.billing import subscriptions
+from app.modules.identity import service as identity
 from app.modules.leaving import export
 from app.modules.leaving import service as leaving
 from app.modules.notifications import service as notifications
@@ -78,6 +79,7 @@ def run(stopping: threading.Event) -> None:
                 social.forget_old()
                 collect.forget_unconfirmed()
                 leaving.erase_due()
+                identity.forget_old()
         except Exception:  # the database is away
             log.exception("courier problem; trying again")
             stopping.wait(5)
