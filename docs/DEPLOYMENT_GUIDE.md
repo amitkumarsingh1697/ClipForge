@@ -7,7 +7,7 @@
 | Part | Command, from the same image | How many |
 |---|---|---|
 | Migrations | `alembic upgrade head` | once per release, before the rest |
-| API | the image's default command, port 8080 | 1 or more |
+| API | the image's default command, port 8080 | 1 or more. Two processes (`API_PROCESSES`) are enough for about 150 people who click at the same time |
 | Worker | `python -m app.modules.production.worker` | 1 per 4 CPUs, with 4 GB of memory and 60 GB of disk at `/work` |
 | Courier | `python -m app.courier` | 1, small. It publishes the posts, sends the notification emails, collects the numbers, makes the regular reports and checks the connected social accounts. Without it, nothing is posted. It reads the videos from storage in pieces and needs no disk |
 
@@ -30,7 +30,7 @@ Outside of the image: PostgreSQL 16, private S3-compatible storage, an email pro
    ```
 
    It prints a secret for an authenticator app. The area is at `/admin`.
-8. **Watch it:** ask `https://<domain>/health` every minute from an uptime service that writes to you. `/admin` shows whether workers and the courier run, waiting jobs and late posts.
+8. **Watch it:** have an uptime service that writes to you ask `https://<domain>/health` and `https://<domain>/health/work` every minute. The first says whether the site answers, the second whether videos are made and posts are sent, and its answer names the problem. Watch the disk with the host's own alarm. `/admin` shows the details.
 
 **Development, staging and production** are apart. Development is `scripts/dev_hosted.py`, which makes everything up. Staging and production each get their own files, database, bucket, keys and platform apps, with Razorpay's test keys on staging. On one server: `APP_ENV=staging-app.env BACKUPS=./staging-backups HTTP_PORT=8081 HTTPS_PORT=8443 docker compose -p clipforge-staging --env-file staging.env up -d`.
 
@@ -59,5 +59,5 @@ Outside of the image: PostgreSQL 16, private S3-compatible storage, an email pro
 
 - Choose the host, and do the steps above there once.
 - Bring the backups to another place, and restore one there.
-- Monitoring that writes to someone: errors, waiting jobs, disk space. Today `/admin` only shows them.
+- An account at an uptime service for `/health` and `/health/work`, and an alarm for the disk. Collecting the errors of all parts in one place is not built.
 - Try a paid storage provider, a real mail provider, and speech recognition in a worker, and measure its speed.

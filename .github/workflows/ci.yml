@@ -108,6 +108,40 @@ jobs:
       - name: Browser tests, with accessibility checks
         run: npm run e2e
 
+  # Safari's and Firefox's engine: the whole way of an agency with five clients, accounts, the editor, review and the portal
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { browser: [webkit, firefox] }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+      BROWSER: ${{ matrix.browser }}
+    defaults:
+      run: { working-directory: web }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Install the locked dependencies
+        timeout-minutes: 10
+        run: |
+          npm ci --no-fund
+          (cd .. && uv venv && uv pip install --require-hashes -r requirements-dev.lock)
+          sudo apt-get update -q $APT
+          sudo apt-get install -yq $APT --no-install-recommends ffmpeg fonts-dejavu-core
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      - name: Browser tests
+        run: npm run e2e -- --trace off accounts five-clients editor review portal
+
   images:
     runs-on: ubuntu-latest
     timeout-minutes: 20

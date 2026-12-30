@@ -5,6 +5,8 @@ const own = new URL('../.venv/bin/python', import.meta.url)
 const python = process.env.PYTHON ?? (existsSync(own) ? own.pathname : 'python3')
 // Another port makes a second run possible at the same time, each with its own server and database
 export const PORT = Number(process.env.E2E_PORT ?? 8090)
+// firefox or webkit, which is the engine of Safari. CI runs what people do most in each of them
+const browser = (process.env.BROWSER ?? 'chromium') as 'chromium' | 'firefox' | 'webkit'
 export const OUTBOX = `/tmp/clipforge-e2e-outbox-${PORT}`
 
 /** The real app in a real browser: API, PostgreSQL, storage and a worker. Needs TEST_DATABASE_URL and a built web app. */
@@ -21,7 +23,8 @@ export default defineConfig({
     actionTimeout: 15_000,
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1440, height: 900 },
-    launchOptions: { executablePath: process.env.CHROMIUM },
+    browserName: browser,
+    launchOptions: { executablePath: browser === 'chromium' ? process.env.CHROMIUM : undefined },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
