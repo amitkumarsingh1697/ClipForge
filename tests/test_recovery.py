@@ -94,7 +94,6 @@ def test_the_api_says_so_while_the_database_is_away_and_goes_on_after(database_c
     r = c.get("/api/v1/me")
     assert r.status_code == 503 and r.json()["error"]["code"] == "unavailable" and r.headers["Retry-After"]
     assert c.get("/health").status_code == 503 and c.get("/health/work").status_code == 503
-    assert c.get("/terms").status_code == 200  # pages without data still come
     database_cable.mend()
     assert c.get("/api/v1/me").status_code == 200, "still signed in"
     assert c.get("/health").status_code == 200

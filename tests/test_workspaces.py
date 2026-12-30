@@ -157,7 +157,7 @@ def permission_checks(dependant):
 
 def test_every_route_checks_the_session_and_the_workspace(api):
     """A new route without a check fails here."""
-    public = {"/health", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/login",
+    public = {"/health", "/health/work", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/login",
               "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset", "/{path:path}",
               # These need the secret of a link instead (tests/test_portal.py)
               "/api/v1/portal", "/api/v1/portal/code", "/api/v1/portal/confirm",

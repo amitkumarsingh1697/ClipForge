@@ -12,7 +12,8 @@ function wanted(): boolean {
     !connection?.saveData &&
     !/2g|3g/.test(connection?.effectiveType ?? '') &&
     (deviceMemory ?? 8) >= 4 &&
-    (hardwareConcurrency || 8) >= 4
+    (hardwareConcurrency || 8) >= 4 &&
+    !!document.createElement('canvas').getContext('webgl2')
   )
 }
 

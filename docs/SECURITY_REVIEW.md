@@ -80,3 +80,34 @@ Each fix has a test that fails on the old code, in `tests/test_security.py`. **D
 - **Before paid launch:** an outside penetration test, a restore from backup rehearsed on the real server, and a written incident procedure.
 
 YouTube policy, client authorisation and copyright are product and legal risks. They are covered as D-1 in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
+
+## 4. Final review, stage 8
+
+30 December 2026. Every module of the hosted edition was read again, next to the tests that cover it. **All findings S-01 to S-16 are closed in the hosted edition**, except that S-15's last part, no route from the workers to the host's metadata address, depends on the host.
+
+### Found and fixed
+
+| ID | Finding | Severity | Fixed by |
+|---|---|---|---|
+| S-17 | The process that opens strangers' videos got Razorpay's secrets in its environment, and could have read the worker's memory, where all keys are | Medium. It needs a hole in ffmpeg or OpenCV first | The secrets are left out, and a test fails for every new one that isn't. Processes that hold keys can't be read by others of the same user |
+| S-18 | No general limit on requests, so one script could slow everybody down | Medium | `app/core/traffic.py`: per browser and per address |
+| S-19 | Accounts that were never confirmed, ended sessions and old links stayed in the database for good | Low, a matter of privacy | Deleted hourly by the courier |
+| S-20 | A killed worker left parts of a customer's video on its disk, outside of the cache's limit | Low | Downloads go to the job's own folder, which is always removed |
+| S-21 | The privacy page left out the approval page's cookie and the technical log | Low | `web/src/site/Privacy.tsx` |
+
+### Looked for and not found
+
+- **Between agencies:** every table with `org_id` has forced row-level security, checked in the database's catalogue. Every function that goes around it has a fixed search path, can't be run by everybody, and gives back ids or counts, never content. A sweep asks every route with another agency's ids and gets 404.
+- **Between clients of one agency:** the same sweep as an account manager, an approver of a client and a viewer who belong to another client. That part is new.
+- **Signing in at platforms and Drive:** the answer can only be used once, by the person who started it, in the workspace where it began. Tokens never reach a page, except Google's short-lived one for its own file window.
+- **Links without an account** (approval, reports): 256 random bits, stored as a hash, with an end, can be withdrawn, and only for one report or one round of approval.
+- **Files:** names are made by the server, sizes are signed, and a job gets signed links instead of the storage key.
+- **Payments:** a forged, repeated or old message from the provider changes nothing.
+- **Spreadsheets:** text that a spreadsheet would run as a formula is defused in the CSV of a report.
+
+### Accepted for now
+
+- Normal accounts have no second factor. Passwords are checked against known leaks, and attempts are limited.
+- The limits against floods count in each API process. A large attack has to be stopped in front of the server.
+- `script-src` for the page `/drive` allows Google's address, because Google's file window needs it. No other page does.
+- One key list (`CREDENTIAL_KEYS`) protects all stored credentials. A key service at the host would be better once there is a host.

@@ -1,9 +1,9 @@
 # Development status
 
-**Read this first when picking up work.** Last updated 30 December 2026, at the end of stage 7.
+**Read this first when picking up work.** Last updated 30 December 2026, at the end of stage 8.
 
-**Now:** stage 7 (Commercialization) is built, and tested with a stand-in for Razorpay. Next is stage 8 (validation).
-**Waiting:** F-11 (staging) waits for the choice of host. The demo with real accounts waits for F-11 and D-3.
+**Now:** all eight stages are built and tested here, with stand-ins for every outside company. It is **not ready to sell**: what is missing, and in which order, is in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+**Waiting:** F-11 (staging) waits for the choice of host (D-2). Real platforms and payments wait for a business and a domain (D-3).
 
 ## How to pick up a piece
 
@@ -111,9 +111,17 @@ Written code alone is never "Tested".
 | C-4 | Terms, privacy, export and deletion | F-9 | Tested. The texts are **drafts for a lawyer** | `app/modules/leaving/`, `web/src/site/`, `tests/test_leaving.py`, `web/e2e/leaving.spec.ts`. An owner downloads everything as one ZIP and deletes the workspace. It can come back for 30 days; then permissions are withdrawn at Google and TikTok, files and rows erased, and only invoices kept. People delete their own accounts. The terms and the privacy page say what ClipForge does today, and are marked as drafts until `TERMS_VERSION` is set. Which version a person accepted is stored. Not built: asking people again after the terms change |
 | C-5 | Landing page, production setup | C-1 | Tested here, never on a rented server | `web/src/site/Landing.tsx`, `web/e2e/site.spec.ts`: strangers see it at `/`, everybody at `/home`. Prices, trial and platforms come from the server, so it never offers what is not set up. `deploy/` runs everything on one server, `scripts/check_deploy.sh` starts it in CI and brings a backup back |
 
-## Stages 7 and 8
+## Stage 8: Validation
 
-All Planned. They are broken down in the roadmap.
+Results: [TEST_REPORT.md](TEST_REPORT.md).
+
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| V-1 | Load test | all | Tested | `scripts/load_test.py`: with two API processes, 150 people clicking at once get half of their answers in 125 ms. A one-hour video takes 9 minutes with four clips, without speech recognition. On the real server it has to be measured again |
+| V-2 | Security test | all | Our own review is done: [SECURITY_REVIEW.md](SECURITY_REVIEW.md#4-final-review-stage-8). **The outside test is Blocked** | It needs the online site (F-11), money and somebody from outside |
+| V-3 | Recovery drill | C-5 | Tested here. **On a rented server: Blocked** by F-11 | `tests/test_recovery.py`, `tests/test_jobs.py`, `scripts/check_deploy.sh` |
+| V-4 | Accessibility audit | all | Tested by rules, by keyboard and in large letters. **A person with a screen reader: open** | `web/e2e/access.spec.ts`. Safari's and Firefox's engine: CI job `browsers` |
+| V-5 | Production readiness review | all | Tested | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) |
 
 ## The existing app
 

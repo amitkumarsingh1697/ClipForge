@@ -136,6 +136,7 @@ test('forgotten password, and an ended session comes back to the same page', asy
   await page.getByLabel('New password').fill(`${PASSWORD} two`)
   await page.getByRole('button', { name: 'Save password' }).click()
   await page.getByRole('link', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 
   await page.goto(`/sign-in?next=${encodeURIComponent(`${home}/team`)}`)
   await page.getByLabel('Email').fill(email)
@@ -183,8 +184,10 @@ test('works on a phone, and with the keyboard alone', async ({ page }) => {
 test('the moving picture on sign-in plays, and stays away where it would bother', async ({ page, newPerson }) => {
   await page.goto('/sign-in')
   const scene = page.getByTestId('scene')
-  await expect(scene.locator('canvas')).toBeVisible()
-  await expect(scene).toHaveAttribute('data-scene', 'still', { timeout: 30_000 }) // it ends, and draws no more
+  if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
+    await expect(scene.locator('canvas')).toBeVisible()
+    await expect(scene).toHaveAttribute('data-scene', 'still', { timeout: 30_000 }) // it ends, and draws no more
+  } else await expect(scene).toBeAttached() // Firefox on a computer without a graphics card: the still picture stays
   await accessible(page, 'sign-in with the scene')
   await shot(page, 'scene')
 

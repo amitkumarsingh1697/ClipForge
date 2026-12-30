@@ -10,7 +10,8 @@ function watch(page: Page, problems: string[]) {
   page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`))
   page.on('console', (m) => {
     // The browser itself reports every refused request; those the tests cause on purpose are checked on the page
-    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`${page.url()}: ${m.text()}`)
+    // Firefox also reports what it stopped loading because the test went on to the next page (NS_BINDING_ABORTED)
+    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') && !m.text().includes('status=2152398850')) problems.push(`${page.url()}: ${m.text()}`)
   })
 }
 
@@ -32,8 +33,9 @@ export const test = base.extend<{ newPerson: () => Promise<Page> }>({
       watch(page, problems)
       return page
     })
+    const found = [...problems] // closing takes a picture, and Playwright's own style for it is refused in WebKit
     for (const c of opened) await c.close()
-    expect(problems).toEqual([])
+    expect(found).toEqual([])
   },
 })
 export { expect }

@@ -225,3 +225,29 @@
     transform: none;
   }
 }
+
+/* Windows' high contrast paints every background the same. What is chosen gets a frame, and bars keep a colour */
+@media (forced-colors: active) {
+  [aria-pressed='true'],
+  [aria-selected='true'],
+  a[aria-current] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
+  .bg-chart {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+  [role='meter'] > *,
+  [role='progressbar'] > * {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+  [role='meter'],
+  [role='progressbar'] {
+    border: 1px solid CanvasText;
+  }
+}
