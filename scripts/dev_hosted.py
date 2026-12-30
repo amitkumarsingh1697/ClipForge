@@ -100,6 +100,11 @@ def main() -> int:
         **platform_double.SETTINGS, **platform_double.RAZORPAY, **platform_double.SELLER,
         "PLATFORMS_TEST_URL": f"http://localhost:{a.port + 2}",
         "WORK_DIR": f"{folder.name}/work", "DATA_DIR": f"{folder.name}/data", "PYTHONPATH": str(ROOT)}
+    owner = make_url(url).set(database=name).render_as_string(hide_password=False)
+    outbox.mkdir(parents=True, exist_ok=True)
+    (outbox / "admin.env").write_text(f"export MIGRATION_DATABASE_URL='{owner}' CREDENTIAL_KEYS='{os.environ['CREDENTIAL_KEYS']}'\n")
+    print(f"To open {os.environ['PUBLIC_URL']}/admin, register and run:  . {outbox / 'admin.env'}; "
+          "python scripts/make_admin.py <your email>", flush=True)
     try:
         boto3.client("s3", endpoint_url=os.environ["STORAGE_ENDPOINT"], region_name="us-east-1",
                      aws_access_key_id="dev", aws_secret_access_key="devdevdev").create_bucket(Bucket="clipforge-dev")

@@ -74,14 +74,17 @@ def own_workspaces_session(user_id: uuid.UUID) -> Iterator[Session]:
         yield s
 
 
-def workspaces_from(function: str, *args) -> list[uuid.UUID]:
+def workspaces_from(function: str, *args, commit: bool = False) -> list[uuid.UUID]:
     """For work that crosses workspaces: calls a database function that returns workspace ids and nothing else.
     The caller then opens a tenant_session for each of them."""
     if not re.fullmatch(r"system_orgs_[a-z_]+", function):
         raise ValueError(function)
     params = {f"p{i}": a for i, a in enumerate(args)}
     with Session(get_engine()) as s:
-        return list(s.scalars(text(f"SELECT {function}({', '.join(f':{p}' for p in params)})"), params))
+        found = list(s.scalars(text(f"SELECT {function}({', '.join(f':{p}' for p in params)})"), params))
+        if commit:
+            s.commit()
+        return found
 
 
 def claim_from(function: str, *args) -> tuple | None:

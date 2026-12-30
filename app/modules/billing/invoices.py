@@ -81,15 +81,19 @@ def add(s: TenantSession, sub: Subscription, plan: Plan, paid: Paid) -> Invoice 
 
 def pdf(ctx: Context, invoice_id: uuid.UUID) -> tuple[str, bytes]:
     """(its number, the file)"""
-    from app.modules.billing.subscriptions import rupees
-
     with ctx.session() as s:
         row = s.get(Invoice, invoice_id)
     if row is None:
         raise ApiError(404, "not_found", "This invoice was not found.")
+    return row.number, draw(row)
+
+
+def draw(row: Invoice) -> bytes:
+    from app.modules.billing.subscriptions import rupees
+
     d, state = row.paid_at.astimezone(INDIA), STATES.get(row.buyer.get("state", ""), "")
     data = {"title": "Tax invoice" if row.taxes else "Invoice", "number": row.number, "date": f"{d.day} {d:%B %Y}", "seller": row.seller,
             "buyer": row.buyer | {"state": state}, "description": row.description, "net": rupees(row.net),
             "taxes": [[name, rupees(n)] for name, n in row.taxes], "total": rupees(row.total), "payment": row.payment_id}
-    return row.number, typst.compile(HERE / "invoice.typ", root=HERE, font_paths=[HERE.parent / "reports" / "fonts"], format="pdf",
-                                     sys_inputs={"data": json.dumps(data)})
+    return typst.compile(HERE / "invoice.typ", root=HERE, font_paths=[HERE.parent / "reports" / "fonts"], format="pdf",
+                         sys_inputs={"data": json.dumps(data)})

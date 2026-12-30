@@ -4,6 +4,7 @@ from __future__ import annotations
 from urllib.parse import urlencode
 
 from app.config import get_settings
+from app.modules.social.platforms import base
 from app.modules.social.platforms.base import Found, Health, NeedsReconnect, Refused, Tokens, Unavailable, address, ask, log, until
 
 NAME, PLATFORMS = "TikTok", ("tiktok",)
@@ -71,6 +72,11 @@ def refresh(tokens: Tokens) -> tuple[Tokens, str | None]:
     """The refresh token can change. Then only the new one works."""
     d = _token(grant_type="refresh_token", refresh_token=tokens.refresh)
     return _tokens({"refresh_token": tokens.refresh, **d}), until(d.get("refresh_expires_in"))
+
+
+def revoke(tokens: Tokens) -> None:
+    s = get_settings()
+    base.withdraw(f"{API}/oauth/revoke/", NAME, client_key=s.tiktok_client_key, client_secret=s.tiktok_client_secret, token=tokens.access)
 
 
 def check(platform: str, external_id: str, tokens: Tokens) -> Health:

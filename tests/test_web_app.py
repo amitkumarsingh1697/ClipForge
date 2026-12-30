@@ -40,6 +40,15 @@ def test_every_address_that_is_not_a_file_is_the_app(pages):
         assert r.headers["cache-control"] == "no-cache"  # so that people get a new version at once
 
 
+def test_a_stranger_sees_the_public_page_first(pages, dist):
+    (dist / "site.html").write_text("<p>public</p>")
+    for path in ("/", "/home", "/terms", "/privacy"):
+        assert "public" in pages.get(path).text
+    r = pages.get("/", headers={"Cookie": "__Host-clipforge=x"})
+    assert "id=root" in r.text and r.headers["vary"] == "Cookie"
+    assert "id=root" in pages.get("/sign-in").text
+
+
 def test_files_and_what_is_not_there(pages):
     r = pages.get("/assets/a-123.js")
     assert r.text == "1" and "immutable" in r.headers["cache-control"]

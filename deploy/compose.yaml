@@ -1,0 +1,99 @@
+# The hosted edition on one server. Setup, updates, backups and the way back: docs/DEPLOYMENT_GUIDE.md
+#
+#   .env      the address and the passwords of the database. Only this file and the database's containers know the owner's
+#   app.env   the settings of the app
+#
+# Staging is the same with other files:  APP_ENV=staging-app.env docker compose -p clipforge-staging --env-file staging.env up -d
+name: clipforge
+
+x-app: &app
+  image: ${IMAGE:-clipforge-hosted}
+  env_file: ${APP_ENV:-app.env}
+  environment: &settings
+    DATABASE_URL: postgresql+psycopg://clipforge_api:${DB_APP_PASSWORD:?set it in .env}@db/clipforge
+    PUBLIC_URL: https://${DOMAIN:?set it in .env}
+    FORWARDED_ALLOW_IPS: "*"  # nothing but the proxy can reach the API
+  restart: unless-stopped
+  read_only: true  # videos come from strangers
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    db: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+  logging: &logging { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443", "${HTTPS_PORT:-443}:443/udp"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+    networks: [front]
+    depends_on: { api: { condition: service_healthy } }
+    logging: *logging
+
+  api:
+    <<: *app
+    volumes: ["api-work:/work"]
+    networks: [front, database, internet]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 40s
+
+  worker:
+    <<: *app
+    command: python -m app.modules.production.worker
+    volumes: ["worker-work:/work"]
+    networks: [database, internet]
+    stop_grace_period: 20s
+    mem_limit: ${WORKER_MEMORY:-4g}
+    deploy: { replicas: "${WORKERS:-1}" }  # one for each 4 CPUs
+
+  courier:
+    <<: *app
+    command: python -m app.courier
+    networks: [database, internet]
+    volumes: ["courier-work:/work"]
+    stop_grace_period: 20s
+
+  # Runs once at every start: the tables, and the login of the app
+  migrate:
+    image: ${IMAGE:-clipforge-hosted}
+    command: sh -c "alembic upgrade head && python scripts/app_login.py"
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${DB_OWNER_PASSWORD:?set it in .env}@db/clipforge
+      DATABASE_URL: postgresql+psycopg://clipforge_api:${DB_APP_PASSWORD}@db/clipforge
+    networks: [database]
+    depends_on: { db: { condition: service_healthy } }
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_DB: clipforge, POSTGRES_PASSWORD: "${DB_OWNER_PASSWORD}" }
+    volumes: ["database:/var/lib/postgresql/data"]
+    networks: [database]
+    shm_size: 256m
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "clipforge"], interval: 5s, timeout: 3s, retries: 20 }
+    logging: *logging
+
+  # A copy of the database every night, in ./backups. Has to be brought to another place by something else
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command: sh /backup.sh forever
+    environment: { PGHOST: db, PGUSER: postgres, PGDATABASE: clipforge, PGPASSWORD: "${DB_OWNER_PASSWORD}", KEEP_DAYS: "${BACKUP_DAYS:-14}" }
+    volumes: ["./backup.sh:/backup.sh:ro", "${BACKUPS:-./backups}:/backups"]
+    networks: [database]
+    depends_on: { db: { condition: service_healthy } }
+    logging: *logging
+
+networks:
+  front: { internal: false }
+  database: { internal: true }  # no way in or out
+  internet: {}
+
+volumes: { database: {}, certificates: {}, api-work: {}, worker-work: {}, courier-work: {} }

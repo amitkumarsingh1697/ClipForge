@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     target: 'es2023',
-    rolldownOptions: { input: ['index.html', 'portal.html', 'drive.html', 'report.html'] }, // the client portal, a report's link and Google Drive have pages of their own
+    rolldownOptions: { input: ['index.html', 'portal.html', 'drive.html', 'report.html', 'site.html'] }, // the client portal, a report's link, Google Drive and what anybody can read have pages of their own
     manifest: true, // scripts/budget.mjs reads it
     assetsInlineLimit: 0, // the page's security policy allows no data: fonts or styles
   },

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -149,6 +150,25 @@ def read(key: str, start: int = 0, length: int | None = None) -> bytes:
     """A piece of a file, or all of a small one."""
     span = {"Range": f"bytes={start}-{start + length - 1}"} if length else {}
     return _s3().get_object(Bucket=_bucket(), Key=key, **span)["Body"].read()
+
+
+def pieces(key: str, size: int = MB) -> Iterator[bytes]:
+    yield from _s3().get_object(Bucket=_bucket(), Key=key)["Body"].iter_chunks(size)
+
+
+def send_part(key: str, storage_id: str, number: int, data: bytes) -> None:
+    _s3().upload_part(Bucket=_bucket(), Key=key, UploadId=storage_id, PartNumber=number, Body=data)
+
+
+def erase_workspace(org_id: uuid.UUID) -> None:
+    """Every file, also those that no row knows about."""
+    s3, where = _s3(), {"Bucket": _bucket(), "Prefix": f"org/{org_id}/"}
+    for page in s3.get_paginator("list_multipart_uploads").paginate(**where):
+        for u in page.get("Uploads", []):
+            drop_parts(u["Key"], u["UploadId"])
+    for page in s3.get_paginator("list_objects_v2").paginate(**where):
+        for f in page.get("Contents", []):  # one by one: not every service has the bulk request
+            s3.delete_object(Bucket=where["Bucket"], Key=f["Key"])
 
 
 def delete(key: str) -> None:

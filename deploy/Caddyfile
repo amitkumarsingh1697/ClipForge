@@ -1,0 +1,20 @@
+# HTTPS, with a certificate that Caddy gets and renews by itself
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8080
+	log {
+		output stdout
+		format filter {
+			wrap json
+			# Never keep what could let somebody in
+			fields {
+				request>headers delete
+				request>uri query {
+					delete token
+					delete code
+					delete state
+				}
+			}
+		}
+	}
+}

@@ -3,6 +3,7 @@ import { PORT } from '../playwright.config'
 
 test('a new agency is set up without help, and an invited editor joins it', async ({ page, newPerson }) => {
   await page.goto('/')
+  await page.getByRole('link', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/sign-in$/)
   await accessible(page, 'sign-in')
   await shot(page, 'sign-in')

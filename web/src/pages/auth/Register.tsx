@@ -4,7 +4,7 @@ import { MailCheck } from 'lucide-react'
 import { api, get } from '@/api/client'
 import { useTitle } from '@/lib/title'
 import { Button } from '@/ui/Button'
-import { fieldError, FormError, TextField, values } from '@/ui/Field'
+import { Checkbox, fieldError, FormError, TextField, values } from '@/ui/Field'
 
 export function MailSent({ to, children }: { to: string; children: string }) {
   return (
@@ -19,11 +19,17 @@ export function MailSent({ to, children }: { to: string; children: string }) {
   )
 }
 
+const Page = ({ to, children }: { to: string; children: string }) => (
+  <a href={to} target="_blank" rel="noopener noreferrer" className="text-accent-text underline underline-offset-2">
+    {children}
+  </a>
+)
+
 export function Register() {
   useTitle('Create an account')
   const register = useMutation({
     mutationFn: (v: Record<string, string>) =>
-      get(api.POST('/api/v1/auth/register', { body: { name: v.name!, email: v.email!, password: v.password! } })),
+      get(api.POST('/api/v1/auth/register', { body: { name: v.name!, email: v.email!, password: v.password!, accept_terms: true } })),
   })
   const { error } = register
   if (register.isSuccess) {
@@ -56,6 +62,15 @@ export function Register() {
         required
         hint="At least 12 characters. A few random words work well."
         error={fieldError(error, 'password')}
+      />
+      <Checkbox
+        name="accept"
+        required
+        label={
+          <>
+            I accept the <Page to="/terms">terms</Page> and have read the <Page to="/privacy">privacy page</Page>
+          </>
+        }
       />
       <FormError error={error} shown={['name', 'email', 'password']} />
       <Button type="submit" look="primary" busy={register.isPending} className="h-10">

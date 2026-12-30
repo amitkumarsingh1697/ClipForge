@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     seller_email: str = ""
     seller_gstin: str = ""            # with it, prices get 18% GST on top. Without it, no tax is charged
     seller_sac: str = ""              # the service code on GST invoices. The accountant knows it
+    terms_version: str = ""           # the date of the terms and the privacy page, 2027-03-01. Empty: both say that they are drafts
     # S3-compatible storage. Leave the endpoint empty for AWS
     storage_endpoint: str = ""
     storage_region: str = "auto"

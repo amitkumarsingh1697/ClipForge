@@ -110,6 +110,44 @@ const account = createRoute({
   path: '/account',
   component: lazyRouteComponent(() => import('./pages/Account'), 'Account'),
 })
+const found = (s: Record<string, unknown>): { q?: string } => ({ q: s.q === undefined || s.q === '' ? undefined : String(s.q).slice(0, 100) })
+const admin = createRoute({
+  getParentRoute: () => inside,
+  path: '/admin',
+  component: lazyRouteComponent(() => import('./pages/admin/Admin'), 'AdminLayout'),
+})
+const adminOverview = createRoute({
+  getParentRoute: () => admin,
+  path: '/',
+  component: lazyRouteComponent(() => import('./pages/admin/Overview'), 'Overview'),
+})
+const adminWorkspaces = createRoute({
+  getParentRoute: () => admin,
+  path: '/workspaces',
+  validateSearch: found,
+  component: lazyRouteComponent(() => import('./pages/admin/Lists'), 'Workspaces'),
+})
+const adminPeople = createRoute({
+  getParentRoute: () => admin,
+  path: '/people',
+  validateSearch: found,
+  component: lazyRouteComponent(() => import('./pages/admin/Lists'), 'People'),
+})
+const adminPayments = createRoute({
+  getParentRoute: () => admin,
+  path: '/payments',
+  component: lazyRouteComponent(() => import('./pages/admin/Lists'), 'Payments'),
+})
+const adminJobs = createRoute({
+  getParentRoute: () => admin,
+  path: '/jobs',
+  component: lazyRouteComponent(() => import('./pages/admin/Lists'), 'Jobs'),
+})
+const adminLog = createRoute({
+  getParentRoute: () => admin,
+  path: '/log',
+  component: lazyRouteComponent(() => import('./pages/admin/Lists'), 'Log'),
+})
 const connect = createRoute({
   getParentRoute: () => inside,
   path: '/connect',
@@ -340,6 +378,11 @@ const billing = createRoute({
   path: '/billing',
   component: lazyRouteComponent(() => import('./pages/settings/Billing'), 'BillingPage'),
 })
+const data = createRoute({
+  getParentRoute: () => settings,
+  path: '/data',
+  component: lazyRouteComponent(() => import('./pages/settings/Data'), 'Data'),
+})
 const activity = createRoute({
   getParentRoute: () => settings,
   path: '/activity',
@@ -354,6 +397,7 @@ export const router = createRouter({
       welcome,
       account,
       connect,
+      admin.addChildren([adminOverview, adminWorkspaces, adminPeople, adminPayments, adminJobs, adminLog]),
       workspace.addChildren([
         home,
         clients,
@@ -376,7 +420,7 @@ export const router = createRouter({
         clientReview,
         notices,
         team.addChildren([members, roles]),
-        settings.addChildren([general, ai, usage, billing, activity]),
+        settings.addChildren([general, ai, usage, billing, data, activity]),
       ]),
     ]),
   ]),

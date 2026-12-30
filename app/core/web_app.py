@@ -4,10 +4,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse
 
+# The session's cookie. __Host-: the browser accepts it only over HTTPS (or localhost), for this exact host
+COOKIE = "__Host-clipforge"
 DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 log = logging.getLogger(__name__)
 
@@ -17,11 +19,13 @@ def add_pages(app: FastAPI, dist: Path = DIST) -> None:
     dist = dist.resolve()
     index = dist / "index.html"
     others = {name: dist / f"{name}.html" for name in ("portal", "report", "drive")}  # pages of their own
+    site = dist / "site.html"  # what anybody can read
+    others |= dict.fromkeys(("terms", "privacy", "home"), site)
     if not index.is_file():
         log.warning("the web app is not built, so only the API is served. Run: cd web && npm ci && npm run build")
         return
 
-    def page(path: str) -> FileResponse:
+    def page(path: str, request: Request) -> FileResponse:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(404, "This address doesn't exist.")
         file = (dist / path).resolve()
@@ -32,6 +36,8 @@ def add_pages(app: FastAPI, dist: Path = DIST) -> None:
                 "Cache-Control": "public, max-age=31536000, immutable" if forever else "no-cache"})
         if path.startswith("assets/"):  # a file of an older version. The page then reloads itself
             raise HTTPException(404, "This file doesn't exist any more.")
-        return FileResponse(others.get(path, index), headers={"Cache-Control": "no-cache"})
+        if not path and COOKIE not in request.cookies and site.is_file():  # a stranger
+            return FileResponse(site, headers={"Cache-Control": "no-cache", "Vary": "Cookie"})
+        return FileResponse(others.get(path, index), headers={"Cache-Control": "no-cache", **({} if path else {"Vary": "Cookie"})})
 
     app.add_api_route("/{path:path}", page, methods=["GET", "HEAD"], include_in_schema=False)

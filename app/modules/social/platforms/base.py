@@ -80,6 +80,13 @@ def client(timeout: float = 20) -> httpx.Client:
     return httpx.Client(timeout=timeout, follow_redirects=False)
 
 
+def withdraw(url: str, name: str, **form: str) -> None:
+    """Give a permission back. A platform that doesn't know it any more is fine."""
+    status, d = ask("POST", url, name, data=form)
+    if status >= 400:
+        log.info("%s did not withdraw a permission: %s %s", name, status, d.get("error"))
+
+
 def ask(method: str, url: str, name: str, **kw: Any) -> tuple[int, dict]:
     """(status, JSON). Only for requests that may safely be repeated."""
     try:

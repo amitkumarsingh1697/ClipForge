@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, false, text
+from sqlalchemy import CheckConstraint, FetchedValue, ForeignKey, Index, false, text
 from sqlalchemy.dialects.postgresql import BYTEA, CITEXT, INET
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,10 +19,11 @@ class User(HasId, Base):
     password_hash: Mapped[str | None]
     email_verified_at: Mapped[datetime | None]
     google_sub: Mapped[str | None] = mapped_column(unique=True)
-    totp_secret_enc: Mapped[bytes | None] = mapped_column(BYTEA)
     is_platform_admin: Mapped[bool] = mapped_column(server_default=false())
-    disabled_at: Mapped[datetime | None]
+    disabled_at: Mapped[datetime | None] = mapped_column(server_default=FetchedValue())  # the same
     trial_used_at: Mapped[datetime | None]
+    terms_version: Mapped[str | None]
+    terms_accepted_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = now_column()
     updated_at: Mapped[datetime] = now_column()
 
@@ -40,6 +41,8 @@ class UserSession(HasId, Base):
     last_seen_at: Mapped[datetime] = now_column()
     expires_at: Mapped[datetime]
     revoked_at: Mapped[datetime | None]
+    # The admin area is open. The app can't write this, and FetchedValue keeps it out of INSERTs
+    admin_until: Mapped[datetime | None] = mapped_column(server_default=FetchedValue())
 
 
 class UserToken(HasId, Base):

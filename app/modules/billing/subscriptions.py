@@ -259,6 +259,20 @@ def stop(ctx: Context) -> None:
         sync(ctx.org_id, i)
 
 
+def end_all(s: TenantSession) -> None:
+    """The workspace is deleted. The courier tells the provider, and tries until it is confirmed."""
+    rows = list(s.scalars(select(Subscription).where(Subscription.status.in_((*LIVE, "created")), Subscription.cancel.is_(None))))
+    current = _current(rows, _now())
+    for r in rows:
+        _cancel(r, "end" if r is current else "now")
+
+
+def all_ended(s: TenantSession) -> bool:
+    """No more money can be taken."""
+    return not s.scalar(select(func.count()).select_from(Subscription).where(
+        Subscription.status.not_in(FINAL), Subscription.cancelled_at.is_(None)))
+
+
 def _cancel(row: Subscription, when: str) -> None:
     """'end' keeps what is paid."""
     if when == "end" and row.status == "authenticated" and row.prepaid:

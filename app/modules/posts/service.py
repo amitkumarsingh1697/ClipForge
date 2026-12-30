@@ -16,6 +16,7 @@ from sqlalchemy import Select, func, select
 from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
+from app.core.running import switched_on
 from app.core.tenancy import TenantSession, tenant_session, workspaces_from
 from app.modules.audit.service import record
 from app.modules.billing import service as billing
@@ -218,6 +219,13 @@ def cancel(ctx: Context, post_id: uuid.UUID) -> None:
         record(s, ctx, "post.cancelled", "post", row.id, client_id=row.client_id, title=row.title)
 
 
+def stop_all(s: TenantSession) -> None:
+    """The workspace is deleted. One that is being sent this very moment still goes out."""
+    for row in s.scalars(select(Post).where(Post.status == "scheduled").with_for_update()):
+        row.status = "cancelled"
+        _follow(s, row)
+
+
 def retry(ctx: Context, post_id: uuid.UUID, at: datetime | None) -> None:
     """A failed one is surely not posted, so it starts from nothing, with the version that is approved now."""
     when = _time(ctx, at)
@@ -259,6 +267,8 @@ def resolve(ctx: Context, post_id: uuid.UUID, posted: bool, link: str | None) ->
 def publish_due(stopping: threading.Event | None = None) -> int:
     """One round. Several threads and processes can do this at the same time."""
     done = 0
+    if not switched_on("publishing"):
+        return done
     for org_id in workspaces_from("system_orgs_with_due_posts"):
         with tenant_session(org_id) as s:
             due = list(s.scalars(select(Post.id).where(_due()).order_by(Post.publish_at).limit(50)))

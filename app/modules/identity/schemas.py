@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
@@ -19,6 +19,7 @@ class Register(Input):
     email: EmailStr
     name: Name
     password: Password
+    accept_terms: Literal[True]
 
 
 class Login(Input):

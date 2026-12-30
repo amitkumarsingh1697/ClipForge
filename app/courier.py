@@ -6,16 +6,21 @@ those is busy with a single video for minutes, and this has to be on time. One i
 from __future__ import annotations
 
 import logging
+import os
 import signal
+import socket
 import threading
 import time
 from collections.abc import Callable
 
 from app.config import get_settings
+from app.core.running import report_running
 from app.core.tenancy import workspaces_from
 from app.modules import all_models  # noqa: F401  SQLAlchemy needs every table that another one refers to
 from app.modules.analytics import collect, learn
 from app.modules.billing import subscriptions
+from app.modules.leaving import export
+from app.modules.leaving import service as leaving
 from app.modules.notifications import service as notifications
 from app.modules.posts import service as posts
 from app.modules.reports import schedules
@@ -57,8 +62,10 @@ def run(stopping: threading.Event) -> None:
     others.append(threading.Thread(target=repeat, args=(stopping, learn.learn_due, LEARNING_S), name="learning"))
     others.append(threading.Thread(target=repeat, args=(stopping, subscriptions.sync_due), name="payments"))
     others.append(threading.Thread(target=repeat, args=(stopping, subscriptions.follow_the_clock, CLOCK_S), name="plans"))
+    others.append(threading.Thread(target=repeat, args=(stopping, lambda: export.make_due(stopping)), name="exports"))
     for t in others:
         t.start()
+    others.append(report_running(f"{socket.gethostname()}-{os.getpid()}", "courier", stopping))
     log.info("the courier is ready")
     while not stopping.is_set():
         try:
@@ -70,6 +77,7 @@ def run(stopping: threading.Event) -> None:
                 notifications.forget_old()
                 social.forget_old()
                 collect.forget_unconfirmed()
+                leaving.erase_due()
         except Exception:  # the database is away
             log.exception("courier problem; trying again")
             stopping.wait(5)

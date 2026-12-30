@@ -30,13 +30,16 @@ from app.modules.campaigns.routes import router as campaigns
 from app.modules.clients.routes import router as clients
 from app.modules.content.routes import router as content
 from app.modules.identity.routes import router as identity
+from app.modules.leaving.routes import router as leaving
 from app.modules.notifications.routes import router as notifications
+from app.modules.platform.routes import router as platform
 from app.modules.posts.routes import router as posts
 from app.modules.production.routes import router as jobs
 from app.modules.reports.routes import router as reports
 from app.modules.review.portal_routes import router as portal
 from app.modules.review.routes import router as review
 from app.modules.drive.routes import router as drive
+from app.modules.site.routes import router as site
 from app.modules.social.routes import router as social
 from app.modules.templates.routes import router as templates
 from app.modules.texts.routes import router as texts
@@ -74,7 +77,7 @@ def health() -> dict[str, str]:
 def add_api(app: FastAPI) -> None:
     api = APIRouter(prefix="/api/v1")
     for router in (identity, workspaces, clients, brands, campaigns, templates, uploads, content, texts, review, portal, social, drive, posts, reports, analytics,
-                   notifications, jobs, ai, usage, audit):
+                   notifications, jobs, ai, usage, audit, leaving, site, platform):
         api.include_router(router)
     app.include_router(api)
 

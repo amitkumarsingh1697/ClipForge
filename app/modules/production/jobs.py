@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
+from app.core.running import switched_on
 from app.core.tenancy import TenantSession, claim_from, tenant_session, workspaces_from
 from app.modules.audit.service import record
 from app.modules.billing import service as billing
@@ -121,6 +122,8 @@ def _mark_subject(s: TenantSession, job: Job, status: str, error: str | None) ->
 
 # ---------------------------------------------------------------- for workers
 def claim(worker: str) -> Lease | None:
+    if not switched_on("processing"):
+        return None
     row = claim_from("system_claim_job", worker, LEASE_S)
     return Lease(*row) if row else None
 
@@ -248,6 +251,15 @@ def cancel(ctx: Context, job_id: uuid.UUID) -> Job:
             raise ApiError(409, "wrong_state", "This job is already finished.")
         record(s, ctx, "job.cancelled", "job", job.id, client_id=job.client_id, kind=job.kind)
         return job
+
+
+def stop_all(s: TenantSession) -> None:
+    """The workspace is deleted."""
+    for job in s.scalars(select(Job).where(Job.status.in_(("queued", "running"))).with_for_update()):
+        if job.status == "queued":
+            _end(s, job, "cancelled", "cancelled", "Cancelled.")
+        else:
+            job.cancel_requested = True
 
 
 def retry(ctx: Context, job_id: uuid.UUID) -> Job:

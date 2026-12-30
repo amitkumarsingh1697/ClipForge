@@ -8,10 +8,8 @@ from fastapi import Depends, Request, Response
 
 from app.core.errors import ApiError
 from app.core.http_security import SAFE_METHODS
+from app.core.web_app import COOKIE
 from app.modules.identity import service
-
-# __Host-: the browser accepts it only over HTTPS (or localhost), for this exact host
-COOKIE = "__Host-clipforge"
 
 
 def set_cookie(response: Response, token: str) -> None:

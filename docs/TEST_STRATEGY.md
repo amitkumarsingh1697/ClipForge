@@ -10,6 +10,8 @@
 | Workers | `test_jobs.py` starts real worker processes and kills them | PostgreSQL, ffmpeg |
 | Web app in a real browser | `web/e2e/`: the whole hosted edition, with accessibility rules on every page. Any script error, or anything the security policy refuses, fails the test | PostgreSQL, ffmpeg, Node 22 |
 | Docker images | `scripts/check_image.sh`: builds the hosted image, migrates a database, starts the API and a worker | Docker |
+| Setup for a server | `scripts/check_deploy.sh`: starts `deploy/` with HTTPS, makes a backup, destroys the data and brings it back | Docker |
+| Payments, leaving, admin area | `test_billing`, `test_leaving`, `test_platform` | PostgreSQL |
 | Database rules | `test_tenancy.py`: isolation, and that models and migrations agree | PostgreSQL |
 
 ```bash

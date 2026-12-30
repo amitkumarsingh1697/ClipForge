@@ -155,6 +155,21 @@ def disconnect(ctx: Context, account_id: uuid.UUID) -> None:
                name=row.display_name)
 
 
+def give_back(org_id: uuid.UUID) -> None:
+    """The workspace is about to be erased: withdraws every permission at its platform, and deletes our copy. Raises
+    base.Unavailable when a platform can't be asked now."""
+    with tenant_session(org_id) as s:
+        rows = [(a.id, a.platform, json.loads(credentials.reveal(s.get(Credential, a.credential_id))))
+                for a in s.scalars(select(SocialAccount).where(SocialAccount.credential_id.is_not(None)))]
+    for account_id, platform, saved in rows:
+        platforms.of(platform).revoke(base.Tokens(**saved))
+        with tenant_session(org_id) as s:
+            row = s.get(SocialAccount, account_id)
+            gone, row.credential_id, row.status = row.credential_id, None, "disconnected"
+            s.flush()
+            s.execute(delete(Credential).where(Credential.id == gone))
+
+
 # ---------------------------------------------------------------- staying connected
 def tokens(org_id: uuid.UUID, account_id: uuid.UUID) -> tuple[SocialAccount, base.Tokens]:
     """The account with tokens that work for some minutes. Raises base.PlatformError.
