@@ -1,4 +1,5 @@
 """C-3: the area of the people who run ClipForge."""
+import base64
 import importlib.util
 import json
 import threading
@@ -50,7 +51,7 @@ def get(c, path):
 
 
 def test_codes_are_what_authenticator_apps_show():
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # RFC 6238, appendix B
+    secret = base64.b32encode(b"12345678901234567890").decode()  # the published example, RFC 6238, appendix B
     assert [service.code(secret, t // 30) for t in (59, 1111111109, 2000000000)] == ["287082", "081804", "279037"]
 
 
@@ -178,8 +179,6 @@ def test_a_payment_after_the_end_is_shown(boss, admin, db):  # noqa: F811
 
 
 def test_a_new_master_key_reaches_the_administrators(admin, monkeypatch):
-    import base64
-
     from app.config import get_settings
     old = get_settings().credential_keys
     new = f"k2:{base64.b64encode(b'2' * 32).decode()}"
