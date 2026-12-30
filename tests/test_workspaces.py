@@ -184,7 +184,8 @@ OF_A_CLIENT = {"client_id", "brand_id", "campaign_id", "project_id", "source_id"
                "post_id", "request_id", "link_id", "comment_id", "report_id", "report_link_id", "report_schedule_id", "text_id"}
 
 
-def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db):
+def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db, monkeypatch):
+    monkeypatch.setattr("app.core.traffic.Traffic._take", lambda *_: 0)  # it asks faster than one browser may
     a, b = agency("nova"), agency("rival")
     c = client(a, "Acme")
     ed = hire(a, "ed", "editor", [c])

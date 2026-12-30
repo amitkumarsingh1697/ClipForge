@@ -92,7 +92,17 @@ export async function newAgency(page: Page, name = 'Bright Reels'): Promise<stri
 /** Automated accessibility rules (WCAG 2.2 AA). They find about a third of all problems, so they are a floor. */
 export async function accessible(page: Page, name: string) {
   await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
+  // Colours still change right after a page appears, and in WebKit that begins a moment later. So wait until nothing moves
+  await page.evaluate(async () => {
+    const still = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const moving = () => document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity && a.playState === 'running')
+    await document.fonts.ready
+    await still()
+    for (let i = 0; i < 20 && moving().length; i++) {
+      await Promise.all(moving().map((a) => a.finished.catch(() => {})))
+      await still()
+    }
+  })
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
   expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).join(', ')}`)).toEqual([])
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
