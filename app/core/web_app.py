@@ -8,10 +8,22 @@ from fastapi import FastAPI, Request
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse
 
-# The session's cookie. __Host-: the browser accepts it only over HTTPS (or localhost), for this exact host
+from app.config import get_settings
+
+# The session's cookie. __Host-: the browser accepts it only over HTTPS, for this exact host
 COOKIE = "__Host-clipforge"
 DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 log = logging.getLogger(__name__)
+
+
+def https() -> bool:
+    """False only on http://localhost. Chrome and Firefox keep secure cookies there too, but Safari throws them away,
+    so nobody could sign in with it."""
+    return get_settings().public_url.lower().startswith("https://")
+
+
+def session_cookie() -> str:
+    return COOKIE if https() else "clipforge"
 
 
 def add_pages(app: FastAPI, dist: Path = DIST) -> None:
@@ -36,7 +48,7 @@ def add_pages(app: FastAPI, dist: Path = DIST) -> None:
                 "Cache-Control": "public, max-age=31536000, immutable" if forever else "no-cache"})
         if path.startswith("assets/"):  # a file of an older version. The page then reloads itself
             raise HTTPException(404, "This file doesn't exist any more.")
-        if not path and COOKIE not in request.cookies and site.is_file():  # a stranger
+        if not path and session_cookie() not in request.cookies and site.is_file():  # a stranger
             return FileResponse(site, headers={"Cache-Control": "no-cache", "Vary": "Cookie"})
         return FileResponse(others.get(path, index), headers={"Cache-Control": "no-cache", **({} if path else {"Vary": "Cookie"})})
 
