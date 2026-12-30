@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test as base, type Browser, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { OUTBOX } from '../playwright.config'
+import { OUTBOX, PORT } from '../playwright.config'
 
 export const PASSWORD = 'correct horse battery'
 
@@ -10,6 +10,8 @@ function watch(page: Page, problems: string[]) {
   page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`))
   page.on('console', (m) => {
     // The browser itself reports every refused request; those the tests cause on purpose are checked on the page
+    // WebKit's words for a request to our own address that it stopped because the page was left. Our own can't be refused for access
+    if (m.text().includes(`/localhost:${PORT}/`) && m.text().endsWith('due to access control checks.')) return
     // Firefox also reports what it stopped loading because the test went on to the next page (NS_BINDING_ABORTED)
     if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') && !m.text().includes('status=2152398850')) problems.push(`${page.url()}: ${m.text()}`)
   })

@@ -141,6 +141,9 @@ jobs:
       - run: npm run build
       - name: Browser tests
         run: npm run e2e -- --trace off accounts five-clients editor review portal
+      - name: What the pages looked like when something failed
+        if: failure()
+        run: grep -rhA60 "Page snapshot" test-results --include=error-context.md | head -300
 
   images:
     runs-on: ubuntu-latest
