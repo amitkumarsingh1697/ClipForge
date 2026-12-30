@@ -9,11 +9,14 @@ an administrator can do this.
 """
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+os.environ.setdefault("DATA_DIR", str(Path(tempfile.gettempdir()) / "clipforge"))  # reading the settings makes folders there
 
 from app.core import crypto  # noqa: E402
 from app.modules.platform.service import context, new_secret  # noqa: E402

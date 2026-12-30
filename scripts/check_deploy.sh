@@ -26,6 +26,8 @@ for _ in $(seq 40); do [ "$(sql "SELECT count(DISTINCT kind) FROM heartbeats")" 
 docker compose exec -T worker sh -c 'env; ! env | grep -q MIGRATION' > /dev/null  # the owner's login stays away from the videos
 sql "INSERT INTO users (email, name) VALUES ('kept@example.com', 'Kept')
      ; INSERT INTO organizations (id, name, slug, deleted_at) VALUES ('00000000-0000-0000-0000-000000000001', 'Gone', 'gone', now() - interval '20 days')"
+sql "UPDATE users SET email_verified_at = now()"
+docker compose run --rm -T -e CREDENTIAL_KEYS="$(sed -n 's/^CREDENTIAL_KEYS=//p' app.env)" migrate python scripts/make_admin.py kept@example.com | grep -q "otpauth://"
 docker compose run --rm --no-deps -T backup sh /backup.sh
 copy=$(ls backups/*.dump | tail -1)
 sql "DELETE FROM users; DELETE FROM organizations; INSERT INTO erased_workspaces VALUES ('00000000-0000-0000-0000-000000000001', now(), now())"
