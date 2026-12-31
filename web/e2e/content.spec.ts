@@ -98,6 +98,19 @@ test('a video goes up, its progress is shown, and it becomes a clip', async ({ p
   await accessible(page, 'empty project')
   await shot(page, 'project-empty')
 
+  // A link goes to the worker. One that leads into our own network is refused there
+  await page.getByRole('button', { name: 'From a link' }).click()
+  await accessible(page, 'video from a link')
+  await shot(page, 'add-link')
+  await page.getByLabel('Link', { exact: true }).fill(`http://localhost:${PORT}/inside.mp4`)
+  await page.getByRole('button', { name: 'Add video' }).click()
+  await expect(page.getByText('Added. The video is downloaded next.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 60_000 })
+  await page.getByRole('button', { name: /^Actions for Video from a link/ }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('Video from a link')).toHaveCount(0)
+
   const text = join(files, 'notes.txt')
   writeFileSync(text, 'not a video')
   await page.getByLabel('Video files').setInputFiles(text)
@@ -220,8 +233,10 @@ test('a video goes up, its progress is shown, and it becomes a clip', async ({ p
   await shot(page, 'notifications')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: 'Help' }).click()
+  await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible() // it is loaded only now
   await accessible(page, 'help')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await main(page).getByRole('link', { name: 'Video Library' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'Ready' })).toBeVisible()

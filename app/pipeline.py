@@ -174,7 +174,7 @@ def ingest_source(job_id: str) -> list[str]:
     try:
         raw = Path(job["raw_path"]) if job["raw_path"] else None
         title = job["title"]
-        if job["source_type"] == "url":
+        if job["source_type"] == "url" and not (job.get("meta") or {}).get("fetched"):
             store.update(job_id, status="downloading")
             P("download", detail="Connecting to the site…")
             done = _most_replayed(job_id, job, P)
@@ -189,6 +189,7 @@ def ingest_source(job_id: str) -> list[str]:
                     return []
                 raise
             title = title or meta.get("title")
+            meta.pop("heatmap", None)
             risk = rights.assess(meta.pop("rights_info", None), "url")
             store.update(job_id, raw_path=str(raw), title=title, meta={"source": meta, "rights": risk})
             if risk["risk"] == "high":
@@ -199,6 +200,8 @@ def ingest_source(job_id: str) -> list[str]:
                 store.update(job_id, meta={"rights": rights.assess({"title": title}, "upload")})
             if job["source_type"] == "drive":
                 P("download", "done", detail="Copied from Google Drive")
+            elif job["source_type"] == "url":
+                P("download", "done", detail="Downloaded from the link")
             else:
                 P("download", "skipped", detail="Uploaded file, nothing to download")
         if raw is None or not raw.exists():
@@ -207,6 +210,13 @@ def ingest_source(job_id: str) -> list[str]:
         opts = job_options(job)
         rs = {**runtime_settings.load(), "spoken_language": opts.get("spoken_language")}
         use_rank = llm.enabled(rs) and rs["llm_rank"]
+        if peaks := (job.get("meta") or {}).get("most_replayed"):  # what many viewers did says more than a guess
+            P("analyze", "done", detail=f"{len(peaks)} moments from the Most replayed graph")
+            P("rank", "skipped", detail="YouTube viewers already picked these (Most replayed)")
+            hls = [highlight_ai.Highlight(a, b, v * 3, verdict={"by": "viewers"}) for a, b, v in peaks]
+            if rs.get("keep_words"):
+                hls = [_whole_sentences(raw, h, rs) for h in hls]
+            return _queue_clips(job_id, job, raw, hls, title, opts, P)
         if use_rank and scoring.STRATEGIES[opts["ranking"]].reads:
             hls = speech_pick(raw, opts, title, rs, job_id, P)
             if hls:

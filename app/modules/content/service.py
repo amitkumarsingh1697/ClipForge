@@ -224,6 +224,24 @@ def add_from_drive(s: TenantSession, ctx: Context, project_id: uuid.UUID, file_i
                 object_key=storage.new_key(ctx.org_id, project.client_id, "source", ext))
 
 
+def add_from_link(ctx: Context, project_id: uuid.UUID, url: str, title: str | None, options: dict) -> SourceVideo:
+    """The worker downloads it. Its length and size are known only then, and checked for the plan there."""
+    if not get_settings().video_links:
+        raise ApiError(503, "not_configured", "Videos from links are not switched on for this server.")
+    with ctx.session() as s:
+        project = takes_videos(s, ctx, project_id)
+        billing.need(s, "storage_gb", 0)
+        # Locked, so that the same link can't be added twice at once
+        s.scalar(select(ContentProject.id).where(ContentProject.id == project_id).with_for_update())
+        if s.scalar(select(SourceVideo.id).where(SourceVideo.project_id == project_id, SourceVideo.origin == "url",
+                                                 SourceVideo.origin_name == url)):
+            raise ApiError(409, "wrong_state", "This link is in this project already.")
+        row = _add(s, ctx, project, url, title or "Video from a link", options, origin="url",
+                   object_key=storage.new_key(ctx.org_id, project.client_id, "source", ".mp4"))
+        row.engine_meta = {**row.engine_meta, "named": title is not None}
+        return row
+
+
 def delete_source(ctx: Context, source_id: uuid.UUID) -> None:
     """With its clips. Their files follow within a minute: the database notes them in unused_files."""
     with ctx.session() as s:

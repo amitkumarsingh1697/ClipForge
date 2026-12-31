@@ -130,7 +130,7 @@ Amit decided on 31 December 2026 that everything the original app can do comes i
 | ID | Piece | Needs | Status | Notes |
 |---|---|---|---|---|
 | O-1 | Local AI | P-1 | Tested | `LOCAL_AI`, `app/modules/ai_gateway/`, `tests/test_ai_gateway.py`. The operator names the address, never a customer. Long questions get a larger context in Ollama, which would otherwise drop the instructions without saying so. Tried with a real Ollama and `llama3.1:8b` |
-| O-2 | Links to videos | F-10 | In progress | On when the operator says so. Off online until D-1 changes |
+| O-2 | Links to videos | F-10 | Tested | `VIDEO_LINKS`, `app/core/filter_proxy.py`, `tests/test_links.py`. Off unless the operator switches it on, and to stay off online until D-1 changes. YouTube's Most replayed graph chooses the moments when there is one. The whole video is downloaded, not only its peaks as in the original app, because the editor needs it. Tried with one real YouTube video |
 | O-3 | Live clipping | O-2 | Planned | Same condition as O-2 |
 | O-4 | Real accounts on one's own computer | W-6 | Planned | |
 | O-5 | Copyright check, own cover, compilations | O-2 | Planned | |

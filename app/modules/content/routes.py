@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Response
 
+from app.config import get_settings
 from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
@@ -14,7 +15,7 @@ from app.core.paging import after, marker
 from app.modules.clients import service as clients
 from app.modules.content import service
 from app.modules.content.schemas import (Assignment, CheckList, ClipOut, ClipPage, Dashboard, DayCount, Editing,
-                                         Effects, Media, NewProject, NewSource, NewVersion,
+                                         Effects, LinksAllowed, Media, NewLink, NewProject, NewSource, NewVersion,
                                          Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
                                          StageCount, Task, VersionList, VersionOut, WorkList)
 from app.modules.workspaces.deps import require
@@ -132,6 +133,19 @@ def list_sources(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.
 @router.post("/sources", status_code=201)
 def add_source(body: NewSource, ctx: Make) -> SourceOut:
     made = service.add_source(ctx, body.project_id, body.upload_id, body.title, body.options.model_dump(exclude_none=True))
+    return _sources(ctx, [made])[0]
+
+
+@router.get("/links")
+def get_links(ctx: See) -> LinksAllowed:
+    """Can videos be added with a link here?"""
+    return LinksAllowed(allowed=get_settings().video_links)
+
+
+@router.post("/links", status_code=201)
+def add_link(body: NewLink, ctx: Make) -> SourceOut:
+    """A video on YouTube, Twitch and many other sites. A worker downloads it."""
+    made = service.add_from_link(ctx, body.project_id, body.url, body.title, body.options.model_dump(exclude_none=True))
     return _sources(ctx, [made])[0]
 
 

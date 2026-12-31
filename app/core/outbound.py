@@ -3,7 +3,7 @@
 The check happens where the connection is made: the name is resolved, every address must be public, and the connection
 goes to exactly that address. So it also covers redirects, and a name that answers differently the second time.
 
-Programs that open connections themselves (yt-dlp, ffmpeg) can't use this. They need the filtering proxy of F-11.
+Programs that open connections themselves (yt-dlp, ffmpeg) go through app/core/filter_proxy.py, which asks here too.
 """
 from __future__ import annotations
 
@@ -35,19 +35,25 @@ def is_public(address: str) -> bool:
     return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
+def public_addresses(host: str, port: int) -> list[str]:
+    """Where this name leads, IPv4 first. Raises NotPublic unless every address is public."""
+    if port not in PORTS:
+        raise NotPublic("only the normal web ports are allowed")
+    try:
+        found = {info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+    except (OSError, UnicodeError) as e:
+        raise httpcore.ConnectError(str(e)) from e
+    if not found or not all(is_public(a) for a in found):
+        raise NotPublic("this address is not on the public internet")
+    return sorted(found, key=lambda a: ":" in a)
+
+
 class _PublicOnly(httpcore.SyncBackend):
     def connect_tcp(self, host: str, port: int, timeout: float | None = None, local_address: str | None = None,
                     socket_options: Iterable | None = None) -> httpcore.NetworkStream:
-        if port not in PORTS:
-            raise NotPublic("only the normal web ports are allowed")
-        try:
-            found = {info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
-        except (OSError, UnicodeError) as e:
-            raise httpcore.ConnectError(str(e)) from e
-        if not found or not all(is_public(a) for a in found):
-            raise NotPublic("this address is not on the public internet")
+        found = public_addresses(host, port)
         # TLS still checks the certificate against the name, because httpcore passes that separately
-        return super().connect_tcp(sorted(found, key=lambda a: ":" in a)[0], port, timeout, local_address,
+        return super().connect_tcp(found[0], port, timeout, local_address,
                                    socket_options)
 
 

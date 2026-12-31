@@ -101,6 +101,17 @@ class NewSource(Input):
     options: Options = Options()
 
 
+class LinksAllowed(BaseModel):
+    allowed: bool  # false: whoever runs this server has not switched on videos from links
+
+
+class NewLink(Input):
+    project_id: uuid.UUID
+    url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^https?://[^\s/@\\]+(/[^\s\x00-\x1f]*)?$")]
+    title: Title | None = None
+    options: Options = Options()
+
+
 class Step(BaseModel):
     """One step of the work, as the engine reports it."""
     key: str
