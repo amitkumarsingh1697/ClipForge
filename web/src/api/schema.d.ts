@@ -5487,6 +5487,8 @@ export interface components {
             key_url: string;
             /** Label */
             label: string;
+            /** Local */
+            local: boolean;
         };
         /** PublicPlan */
         PublicPlan: {

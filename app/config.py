@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     meta_login_config_id: str = ""    # Facebook Login for Business: the configuration with the permissions
     tiktok_client_key: str = ""
     tiktok_client_secret: str = ""
+    # AI servers that belong to whoever runs this server, for example on their own Mac: name=address, separated by commas.
+    # Names: ollama, lmstudio, openai (any other with that interface). Every workspace can choose them, without a key.
+    local_ai: str = ""                # ollama=http://localhost:11434,lmstudio=http://localhost:1234/v1
     youtube_insights: bool = False    # learn from YouTube's numbers too: only after YouTube has allowed derived metrics
     platforms_test_url: str = ""      # stand-ins for all platforms, on this computer only (scripts/platform_double.py)
     # Payments. Without all three keys nothing is sold, new workspaces get the Preview plan, and nobody has a trial
@@ -191,6 +194,20 @@ class Settings(BaseSettings):
         if v and not valid_gstin(v):
             raise ValueError("SELLER_GSTIN is not a valid GSTIN")
         return v
+
+    @field_validator("local_ai")
+    @classmethod
+    def _local_ai(cls, v: str) -> str:
+        for part in filter(None, map(str.strip, v.split(","))):
+            name, _, url = part.partition("=")
+            if name not in ("ollama", "lmstudio", "openai") or not re.fullmatch(r"https?://[^\s@/]+(/\S*)?", url):
+                raise ValueError("LOCAL_AI looks like ollama=http://localhost:11434,lmstudio=http://localhost:1234/v1")
+        return v
+
+    @property
+    def local_ai_urls(self) -> dict[str, str]:
+        parts = (p.strip().partition("=") for p in self.local_ai.split(",") if p.strip())
+        return {name: url.rstrip("/") for name, _, url in parts}
 
     @field_validator("graph_api_version")
     @classmethod

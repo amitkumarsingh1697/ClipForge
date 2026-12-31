@@ -119,7 +119,7 @@ function ChooseModel({ providers, saved }: { providers: Provider[]; saved: Schem
   const [draft, setDraft] = useState<typeof start | null>(null)
   const { main, backup, limit } = draft ?? start
   const change = (part: Partial<typeof start>) => setDraft({ main, backup, limit, ...part })
-  const ready = providers.filter((p) => p.key)
+  const ready = providers.filter((p) => p.key || p.local)
   const save = useMutation({
     mutationFn: () =>
       get(
@@ -279,6 +279,7 @@ export function Ai() {
                 <li key={p.id} className="flex items-center gap-4 px-5 py-3">
                   <div className="min-w-0 grow">
                     <p className="font-medium">{p.label}</p>
+                    {p.local && <p className="text-sm text-text-3">Runs on ClipForge's own computer and costs nothing per use. What is said in your videos isn't sent to an AI company.</p>}
                     {p.key && (
                       <p className="text-sm text-text-3">
                         Key ending in {p.key.hint}, added {date(p.key.created_at, org.timezone)}
@@ -286,9 +287,9 @@ export function Ai() {
                     )}
                   </div>
                   {p.key && <Status tone="good" className="max-sm:hidden">Key saved</Status>}
-                  <Button look="ghost" aria-label={p.key ? `Replace the ${p.label} key` : `Add key for ${p.label}`} onClick={() => setAdding(p)}>
+                  {p.local ? <Status tone="good" className="max-sm:hidden">No key needed</Status> : <Button look="ghost" aria-label={p.key ? `Replace the ${p.label} key` : `Add key for ${p.label}`} onClick={() => setAdding(p)}>
                     {p.key ? 'Replace' : 'Add key'}
-                  </Button>
+                  </Button>}
                   {p.key && (
                     <Button look="ghost" aria-label={`Remove the ${p.label} key`} onClick={() => setRemoving(p)}>
                       Remove

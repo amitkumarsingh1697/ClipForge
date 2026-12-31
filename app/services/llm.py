@@ -154,12 +154,20 @@ class _Answer:
     cost_micros: int | None = None
 
 
+def _context_size(asked: str) -> int | None:
+    """Ollama cuts the beginning off a question that is longer than its context, without saying so. The beginning is the
+    instructions. None: short enough for Ollama's own choice, which is 4,096 tokens or more."""
+    tokens = len(asked) // 3 + 2048  # three letters a token is on the safe side, and the answer needs room too
+    return None if tokens <= 4096 else min(-(-tokens // 4096) * 4096, 32_768)
+
+
 def _request(system: str, user: str, cfg: dict, key: str) -> tuple[str, dict, dict]:
     k, model = kind(cfg["llm_provider"]), cfg["llm_model"]
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     if k == "ollama":
+        room = _context_size(system + user)
         return "/api/chat", {}, {"model": model, "messages": msgs, "stream": False, "format": "json",
-                                 "options": {"temperature": 0.7}}
+                                 "options": {"temperature": 0.7, **({"num_ctx": room} if room else {})}}
     if k == "anthropic":
         if not key:
             raise LLMError("Claude needs an API key (console.anthropic.com)")
@@ -286,7 +294,8 @@ def _models(cfg: dict) -> list[dict]:
     backup = cfg.get("llm_fallback")
     if not backup or (backup["provider"], backup["model"]) == (cfg["llm_provider"], cfg["llm_model"]):
         return [cfg]
-    return [cfg, {**cfg, "llm_provider": backup["provider"], "llm_model": backup["model"], "llm_base_url": ""}]
+    return [cfg, {**cfg, "llm_provider": backup["provider"], "llm_model": backup["model"],
+                  "llm_base_url": backup.get("url", "")}]
 
 
 def chat_json(system: str, user: str, cfg: dict | None = None, client: httpx.Client | None = None,

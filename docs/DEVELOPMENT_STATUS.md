@@ -123,6 +123,19 @@ Results: [TEST_REPORT.md](TEST_REPORT.md).
 | V-4 | Accessibility audit | all | Tested by rules, by keyboard and in large letters. **A person with a screen reader: open** | `web/e2e/access.spec.ts`. Safari's and Firefox's engine: CI job `browsers` |
 | V-5 | Production readiness review | all | Tested | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) |
 
+## Stage 9: The original app's features
+
+Amit decided on 31 December 2026 that everything the original app can do comes into the new one too.
+
+| ID | Piece | Needs | Status | Notes |
+|---|---|---|---|---|
+| O-1 | Local AI | P-1 | Tested | `LOCAL_AI`, `app/modules/ai_gateway/`, `tests/test_ai_gateway.py`. The operator names the address, never a customer. Long questions get a larger context in Ollama, which would otherwise drop the instructions without saying so. Tried with a real Ollama and `llama3.1:8b` |
+| O-2 | Links to videos | F-10 | In progress | On when the operator says so. Off online until D-1 changes |
+| O-3 | Live clipping | O-2 | Planned | Same condition as O-2 |
+| O-4 | Real accounts on one's own computer | W-6 | Planned | |
+| O-5 | Copyright check, own cover, compilations | O-2 | Planned | |
+| O-6 | Telegram, "Make public on YouTube", Earn | O-4 | Planned | |
+
 ## The existing app
 
 Works today for one owner and stays supported as the local edition. Its known open bugs are B-03, B-08 and B-11 in [PRODUCT_AUDIT.md](PRODUCT_AUDIT.md). It is meant for one computer or a private network: do not expose it to the internet.
