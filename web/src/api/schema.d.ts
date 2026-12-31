@@ -538,6 +538,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/analytics/campaigns/{campaign_id}/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Campaign Earnings
+         * @description For the agency's own people.
+         */
+        get: operations["get_campaign_earnings_api_v1_orgs__org_id__analytics_campaigns__campaign_id__earnings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/analytics/clients/{client_id}": {
         parameters: {
             query?: never;
@@ -1951,6 +1971,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/posts/{post_id}/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Post Public
+         * @description A YouTube video that only some people can see so far.
+         */
+        post: operations["make_post_public_api_v1_orgs__org_id__posts__post_id__public_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/posts/{post_id}/resolve": {
         parameters: {
             query?: never;
@@ -3347,6 +3387,7 @@ export interface components {
             /** Name */
             name: string;
             owner: components["schemas"]["Person"] | null;
+            pay: components["schemas"]["Pay"] | null;
             /** Platforms */
             platforms: ("youtube" | "instagram" | "facebook" | "tiktok")[];
             /** Projects */
@@ -3393,6 +3434,7 @@ export interface components {
             name?: string | null;
             /** Owner Id */
             owner_id?: string | null;
+            pay?: components["schemas"]["Pay"] | null;
             /**
              * Platforms
              * @default []
@@ -3447,7 +3489,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "rights" | "sensitive" | "texts" | "hook" | "context" | "captions" | "sound" | "brand" | "duplicate";
+            kind: "rights" | "campaign" | "sensitive" | "texts" | "hook" | "context" | "captions" | "sound" | "brand" | "duplicate";
             /** Text */
             text: string;
         };
@@ -3951,6 +3993,22 @@ export interface components {
             script: string;
             /** Token */
             token: string;
+        };
+        /**
+         * Earnings
+         * @description An estimate. What is really paid is decided where the links are handed in.
+         */
+        Earnings: {
+            /** Currency */
+            currency: string;
+            /** Estimate Minor */
+            estimate_minor: number | null;
+            /** Estimated */
+            estimated: number;
+            /** Posts */
+            posts: components["schemas"]["PaidPost"][];
+            /** Posts Total */
+            posts_total: number;
         };
         /** EditSource */
         EditSource: {
@@ -4743,6 +4801,7 @@ export interface components {
             name: string;
             /** Owner Id */
             owner_id?: string | null;
+            pay?: components["schemas"]["Pay"] | null;
             /**
              * Platforms
              * @default []
@@ -5252,6 +5311,36 @@ export interface components {
             /** Waiting */
             waiting: number;
         };
+        /** PaidPost */
+        PaidPost: {
+            /** Account */
+            account: string;
+            /** Estimate Minor */
+            estimate_minor: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Link */
+            link: string | null;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "youtube" | "instagram" | "facebook" | "tiktok";
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Title */
+            title: string;
+            /** Views */
+            views: number | null;
+            /** Visibility */
+            visibility: string | null;
+        };
         /** Part */
         Part: {
             /** End S */
@@ -5275,6 +5364,39 @@ export interface components {
         PartNumbers: {
             /** Numbers */
             numbers: number[];
+        };
+        /**
+         * Pay
+         * @description Somebody pays for the views of these clips. The words go into the texts of clips that are made from now on.
+         */
+        Pay: {
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /**
+             * Hashtags
+             * @default []
+             */
+            hashtags: string[];
+            /**
+             * Marketplace
+             * @default other
+             * @enum {string}
+             */
+            marketplace: "whop" | "contentrewards" | "vyro" | "clipaffiliates" | "promote" | "clipster" | "clippingnet" | "kick" | "direct" | "other";
+            /**
+             * Mentions
+             * @default []
+             */
+            mentions: string[];
+            /** Page */
+            page?: string | null;
+            /** Rate Minor */
+            rate_minor?: number | null;
+            /** Videos */
+            videos?: string | null;
         };
         /** People */
         People: {
@@ -8216,6 +8338,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiUsage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_campaign_earnings_api_v1_orgs__org_id__analytics_campaigns__campaign_id__earnings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Earnings"];
                 };
             };
             /** @description Validation Error */
@@ -11491,6 +11645,36 @@ export interface operations {
         };
     };
     cancel_post_api_v1_orgs__org_id__posts__post_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_post_public_api_v1_orgs__org_id__posts__post_id__public_post: {
         parameters: {
             query?: never;
             header?: never;

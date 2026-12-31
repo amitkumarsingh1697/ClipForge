@@ -22,6 +22,7 @@ from app.modules.audit.service import record
 from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
+from app.modules.campaigns import service as campaigns
 from app.modules.campaigns.models import Campaign
 from app.modules.clients import service as clients
 from app.modules.content import captions
@@ -390,6 +391,7 @@ def check(ctx: Context, clip_id: uuid.UUID) -> tuple[int, list[dict]]:
         brand = s.scalar(select(Brand).join(ContentProject, ContentProject.brand_id == Brand.id)
                          .where(ContentProject.id == row.project_id))
         source = s.get(SourceVideo, row.source_id)
+        required = campaigns.required_words(s, row.project_id)
         others = select(Clip).where(Clip.id != row.id, Clip.client_id == row.client_id, Clip.format == row.format,
                                     Clip.review_status != "rejected", ~Clip.engine_meta.has_key("compilation_of"))
         shared = func.least(Clip.end_s, row.end_s) - func.greatest(Clip.start_s, row.start_s)
@@ -398,7 +400,7 @@ def check(ctx: Context, clip_id: uuid.UUID) -> tuple[int, list[dict]]:
         same_title = s.scalar(select(others.where(func.lower(Clip.title) == (row.title or "").lower()).exists()))
     return current.version, checks.find(
         row.engine_meta, start=row.start_s, end=row.end_s, title=row.title or "", copy=current.copy, voice=brand.voice,
-        rights=source.engine_meta.get("rights"),
+        rights=source.engine_meta.get("rights"), required=required,
         older_look=current.brand_kit_version is not None and current.brand_kit_version < brand.kit_version,
         same_moment=(twin.title or "another clip") if twin else None, same_title=same_title and twin is None)
 
@@ -646,7 +648,7 @@ def _new_texts(s: TenantSession, ctx: Context, row: Clip, current: ClipVersion) 
     brand = s.scalar(select(Brand).join(ContentProject, ContentProject.brand_id == Brand.id)
                      .where(ContentProject.id == row.project_id))
     with use(EngineContext(get_settings(), None, brands.preferences(brand), None)):
-        copy = pipeline.post_package(row.title or "", row.engine_meta)
+        copy = pipeline.post_package(row.title or "", row.engine_meta, campaigns.required_words(s, row.project_id))
     spec = current.edit_spec | {"title": row.title, "caption_custom": row.engine_meta.get("caption_custom")}
     _add_version(s, ctx, row, current, current.version + 1, spec, copy)
 

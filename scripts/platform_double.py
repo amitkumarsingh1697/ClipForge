@@ -41,6 +41,7 @@ class World:
         self.meta_ends: dict[str, int] = {}          # login: when data access ends
         self.sessions: dict[str, dict] = {}          # uploads that are under way
         self.posts: list[dict] = []
+        self.changed: list[dict] = []  # what was sent to change a YouTube video
         self.calls: Counter[str] = Counter()
         self.lose_answer: set[str] = set()           # steps that work, but whose answer never arrives
         self.refuse: dict[str, tuple[int, dict]] = {}  # steps that answer this instead
@@ -170,10 +171,22 @@ async def google(request: Request, path: str) -> Response:
         return JSONResponse({"columnHeaders": [{"name": n} for n in names], "rows": [
             [p["id"], *(w.numbers[p["id"]].get(n, 0) for n in names[1:])]
             for p in w.posts if p["login"] == login and p["id"] in ids and "views" in w.numbers.get(p["id"], {})]})
+    if path == "youtube/v3/videos" and request.method == "PUT":
+        if "youtube.force-ssl" not in w.scopes.get(login, "youtube.force-ssl"):
+            return _google_error(403, "insufficientPermissions")
+        body = await request.json()
+        post = next((p for p in w.posts if p["platform"] == "youtube" and p["login"] == login and p["id"] == body["id"]), None)
+        if post is None:
+            return _google_error(404, "videoNotFound")
+        if post.get("locked"):
+            return _google_error(403, "forbiddenPrivacySetting")
+        w.changed.append(body)
+        post["visibility"] = body["status"]["privacyStatus"]
+        return JSONResponse({"id": body["id"], "status": body["status"]})
     if path == "youtube/v3/videos":
         ids = request.query_params["id"].split(",")
         return JSONResponse({"items": [{
-            "id": p["id"], "status": {"privacyStatus": p["visibility"], "uploadStatus": "processed"}, "snippet": {"title": p["title"]},
+            "id": p["id"], "status": {"privacyStatus": p["visibility"], "uploadStatus": "processed", "license": "youtube", "embeddable": False}, "snippet": {"title": p["title"]},
             "statistics": w.numbers.get(p["id"], {"viewCount": "0", "likeCount": "0", "commentCount": "0"})}
             for p in w.posts if p["platform"] == "youtube" and p["id"] in ids]})
     return _google_error(404, "notFound")

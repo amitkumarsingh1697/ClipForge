@@ -31,7 +31,7 @@ from app.modules.review import state
 from app.modules.social import platforms
 from app.modules.social import service as social
 from app.modules.social.models import SocialAccount
-from app.modules.social.platforms import base
+from app.modules.social.platforms import base, google
 
 log = logging.getLogger(__name__)
 LEASE = timedelta(minutes=5)            # longer than any single request may take
@@ -261,6 +261,39 @@ def resolve(ctx: Context, post_id: uuid.UUID, posted: bool, link: str | None) ->
         notifications.over(s, _event(row))
         _follow(s, row)
         record(s, ctx, "post.checked", "post", row.id, client_id=row.client_id, title=row.title, posted=posted)
+
+
+def make_public(ctx: Context, post_id: uuid.UUID) -> None:
+    """For a video that went to YouTube as private or unlisted. The world sees it now, so the same rules apply as for a new post."""
+    if not switched_on("publishing"):
+        raise ApiError(503, "unavailable", "Posting is switched off for a moment. Try again later.")
+    with ctx.session() as s:
+        billing.need_open(s)
+        row = _load(s, ctx, post_id)
+        _expect(row, "published")
+        account = _check_account(s, row.client_id, row.social_account_id)
+        if account.platform != "youtube" or not row.external_id:
+            raise ApiError(409, "wrong_state", "Only videos that ClipForge posted to YouTube can be made public here.")
+        if s.scalar(select(Client.status).where(Client.id == row.client_id)) != "active":
+            raise ApiError(409, "wrong_state", "The client is paused or archived.")
+        current = _approved(s, s.get(Clip, row.clip_id) if row.clip_id else None)
+        if current is None or current.id != row.version_id:
+            raise ApiError(409, "not_approved", "The clip was changed or its approval was taken back since this was posted.")
+        video_id = row.external_id
+    try:
+        seen = google.make_public(social.tokens(ctx.org_id, account.id)[1], video_id)
+    except base.NeedsReconnect as e:
+        social.lost(ctx.org_id, account.id, str(e))
+        raise ApiError(409, "wrong_state", str(e)) from None
+    except base.PlatformError as e:
+        raise ApiError(502, "platform_refused", str(e)) from None
+    with ctx.session() as s:
+        row = _load(s, ctx, post_id)
+        row.visibility = seen
+        if seen == "public":
+            record(s, ctx, "post.made_public", "post", row.id, client_id=row.client_id, title=row.title)
+    if seen != "public":
+        raise ApiError(502, "platform_refused", "YouTube kept the video as it was. YouTube Studio says why.")
 
 
 # ---------------------------------------------------------------- publishing, in the courier

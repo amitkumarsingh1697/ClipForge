@@ -177,6 +177,27 @@ class Insights(BaseModel):
     items: list[ClientFinding]
 
 
+class PaidPost(BaseModel):
+    id: uuid.UUID
+    title: str
+    platform: Platform
+    account: str
+    published_at: datetime
+    link: str | None  # to hand in where the campaign is
+    visibility: str | None
+    views: int | None
+    estimate_minor: int | None  # empty: no rate, no views yet, or YouTube, whose rules forbid it
+
+
+class Earnings(BaseModel):
+    """An estimate. What is really paid is decided where the links are handed in."""
+    currency: str
+    posts: list[PaidPost]  # the newest 500
+    posts_total: int
+    estimated: int         # so many of them have an estimate
+    estimate_minor: int | None
+
+
 NUMBERS = ("captured_at", "missing", "views", "likes", "comments", "shares", "saves", "avg_watch_s", "avg_view_pct")
 
 
@@ -189,6 +210,18 @@ def _post(x: service.Line) -> dict:
 @router.get("/overview")
 def get_overview(ctx: See, days: Days = 30) -> Overview:
     return Overview(**service.overview(ctx, days))
+
+
+@router.get("/campaigns/{campaign_id}/earnings")
+def get_campaign_earnings(campaign_id: uuid.UUID, ctx: See) -> Earnings:
+    """For the agency's own people."""
+    campaign, found = service.earnings(ctx, campaign_id)
+    known = [worth for _, worth in found if worth is not None]
+    return Earnings(
+        currency=(campaign.pay or {}).get("currency") or "USD", posts_total=len(found), estimated=len(known), estimate_minor=sum(known) if known else None,
+        posts=[PaidPost(id=x.post.id, title=x.post.title or "Clip", platform=x.platform, account=x.account, published_at=x.post.published_at,
+                        link=x.post.permalink, visibility=x.post.visibility, views=x.numbers and x.numbers.views, estimate_minor=worth)
+               for x, worth in found[:service.MOST_POSTS]])
 
 
 @router.get("/clients/{client_id}")

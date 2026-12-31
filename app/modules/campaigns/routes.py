@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AnyHttpUrl, BaseModel, Field, StringConstraints
 
 from app.core.context import Context
 from app.core.paging import after, marker
@@ -33,6 +33,22 @@ class Brief(Input):
     target_views: Annotated[int, Field(ge=1, le=10_000_000_000)] | None = None
 
 
+Tag = Annotated[str, StringConstraints(pattern=r"^\w{1,60}$")]
+Login = Annotated[str, StringConstraints(pattern=r"^[\w.-]{1,60}$")]
+Marketplace = Literal["whop", "contentrewards", "vyro", "clipaffiliates", "promote", "clipster", "clippingnet", "kick", "direct", "other"]
+
+
+class Pay(Input):
+    """Somebody pays for the views of these clips. The words go into the texts of clips that are made from now on."""
+    marketplace: Marketplace = "other"
+    page: AnyHttpUrl | None = None    # where the links are handed in
+    videos: AnyHttpUrl | None = None  # what the clips are cut from
+    rate_minor: Annotated[int, Field(ge=1, le=10**9)] | None = None  # for 1,000 views, in paise or cents
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] = "USD"
+    hashtags: Annotated[list[Tag], Field(max_length=10)] = []  # without #
+    mentions: Annotated[list[Login], Field(max_length=10)] = []  # without @
+
+
 class Fields(Input):
     platforms: Annotated[set[Platform], Field(max_length=4)] = set()
     starts_on: date | None = None
@@ -41,6 +57,7 @@ class Fields(Input):
     currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] | None = None
     owner_id: uuid.UUID | None = None  # a member
     brief: Brief = Brief()
+    pay: Pay | None = None
 
 
 class NewCampaign(Fields):
@@ -69,6 +86,7 @@ class CampaignOut(BaseModel):
     currency: str | None
     owner: Person | None
     brief: Brief
+    pay: Pay | None
     version: int
     projects: int
     projects_done: int
@@ -92,6 +110,8 @@ def _values(body: Fields) -> dict:
         values["platforms"] = sorted(values["platforms"])
     if "brief" in values:
         values["brief"] = body.brief.model_dump(exclude_none=True)
+    if values.get("pay"):
+        values["pay"] = body.pay.model_dump(mode="json")
     return values
 
 
@@ -101,6 +121,7 @@ def _out(ctx: Context, found: list) -> list[CampaignOut]:
     same = ("id", "client_id", "brand_id", "name", "status", "platforms", "starts_on", "ends_on", "budget_minor",
             "currency", "version", "created_at")
     return [CampaignOut(**{k: getattr(c, k) for k in same}, brief=Brief(**c.brief),
+                        pay=Pay(**c.pay) if c.pay else None,
                         owner=people.get(c.owner_membership_id), projects=counts[c.id][0],
                         projects_done=counts[c.id][1], clips_ready=counts[c.id][2]) for c in found]
 

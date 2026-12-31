@@ -10,6 +10,7 @@ from app.modules.social.platforms.base import Found, Health, NeedsReconnect, Ref
 NAME, PLATFORMS = "YouTube", ("youtube",)
 UPLOAD, READ = "https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"
 STATISTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"  # shares and watch time. Posting works without it
+CHANGE = "https://www.googleapis.com/auth/youtube.force-ssl"  # to make a video public later. Posting works without it
 API, ANALYTICS = "https://www.googleapis.com/youtube/v3", "https://youtubeanalytics.googleapis.com/v2"
 
 
@@ -22,7 +23,7 @@ def sign_in_url(state: str, challenge: str, redirect: str) -> str:
     # "consent" makes Google send a refresh token each time; "select_account" lets people switch to the client's login
     return address("https://accounts.google.com/o/oauth2/v2/auth") + "?" + urlencode({
         "client_id": get_settings().google_client_id, "redirect_uri": redirect, "response_type": "code",
-        "scope": f"{UPLOAD} {READ} {STATISTICS}", "access_type": "offline", "prompt": "consent select_account", "state": state,
+        "scope": f"{UPLOAD} {READ} {STATISTICS} {CHANGE}", "access_type": "offline", "prompt": "consent select_account", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
 
 
@@ -84,3 +85,31 @@ def check(platform: str, external_id: str, tokens: Tokens) -> Health:
     if found is None:
         raise NeedsReconnect("This login doesn't have the channel any more.")
     return Health(found["snippet"]["title"])
+
+
+# What YouTube sets back to its default when a change leaves it out: developers.google.com/youtube/v3/docs/videos/update
+KEPT = "embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia"
+
+
+def make_public(tokens: Tokens, video_id: str) -> str:
+    """Returns who can see the video afterwards, as YouTube says."""
+    headers = {"Authorization": f"Bearer {tokens.access}"}
+
+    def look() -> dict:
+        status, d = ask("GET", f"{API}/videos", NAME, params={"part": "status", "id": video_id}, headers=headers)
+        check_answer(status, d)
+        if not d.get("items"):
+            raise Refused("YouTube does not have this video any more.")
+        return d["items"][0]["status"]
+    now = look()
+    if now.get("privacyStatus") == "public":
+        return "public"
+    status, d = ask("PUT", f"{API}/videos", NAME, params={"part": "status"}, headers=headers, json={
+        "id": video_id, "status": {k: now[k] for k in KEPT if k in now} | {"privacyStatus": "public"}})
+    reasons = {e.get("reason") for e in (d.get("error") or {}).get("errors") or []} if status >= 400 else set()
+    if "insufficientPermissions" in reasons:  # the account still posts, so it is not lost
+        raise Refused("This account was connected without the permission to change videos. Connect it again, and tick every box that Google shows.")
+    if "forbiddenPrivacySetting" in reasons:
+        raise Refused("YouTube does not allow this video to be public. YouTube Studio says why.")
+    check_answer(status, d)
+    return look().get("privacyStatus") or "public"

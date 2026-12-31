@@ -375,7 +375,7 @@ class NewVersion(Effects):
 
 
 class Check(BaseModel):
-    kind: Literal["rights", "sensitive", "texts", "hook", "context", "captions", "sound", "brand", "duplicate"]
+    kind: Literal["rights", "campaign", "sensitive", "texts", "hook", "context", "captions", "sound", "brand", "duplicate"]
     text: str
 
 

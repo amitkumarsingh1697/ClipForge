@@ -15,6 +15,7 @@ import { Meter } from '@/ui/Meter'
 import { Empty, Loaded, Page, Panel, Trail } from '@/ui/Page'
 import { Status } from '@/ui/Status'
 import { CampaignForm } from './CampaignForm'
+import { Earn } from './Earn'
 
 function Brief({ campaign: c }: { campaign: Campaign }) {
   const rows: [string, ReactNode][] = [
@@ -99,6 +100,7 @@ export function CampaignPage() {
             <Projects campaign={c} />
             <Brief campaign={c} />
           </div>
+          {c.pay && can('analytics.view') && <Earn campaign={c} pay={c.pay} />}
           {can('analytics.view') && (
             <section aria-label="Results" className="mt-8">
               <h2 className="mb-3 text-xl">Results</h2>

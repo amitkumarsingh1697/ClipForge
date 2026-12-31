@@ -120,12 +120,14 @@ def delete(cid: str) -> bool:
 def caption_extras(cid: str | None) -> str:
     """Required hashtags / @mentions of the campaign, appended to the post caption."""
     c = get(cid)
-    if not c:
-        return ""
+    return required_words(c.get("hashtags"), c.get("mention")) if c else ""
+
+
+def required_words(hashtags: str | None, mentions: str | None) -> str:
     parts = []
-    for t in str(c.get("hashtags") or "").replace(",", " ").split():
+    for t in str(hashtags or "").replace(",", " ").split():
         parts.append(t if t.startswith("#") else f"#{t}")
-    for m in str(c.get("mention") or "").replace(",", " ").split():
+    for m in str(mentions or "").replace(",", " ").split():
         parts.append(m if m.startswith("@") else f"@{m}")
     return " ".join(parts)
 

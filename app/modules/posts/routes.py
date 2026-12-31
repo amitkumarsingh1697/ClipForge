@@ -142,6 +142,12 @@ def resolve_post(post_id: uuid.UUID, body: Looked, ctx: Publish) -> None:
     service.resolve(ctx, post_id, body.posted, str(body.link) if body.link else None)
 
 
+@router.post("/posts/{post_id}/public", status_code=204)
+def make_post_public(post_id: uuid.UUID, ctx: Publish) -> None:
+    """A YouTube video that only some people can see so far."""
+    service.make_public(ctx, post_id)
+
+
 @router.get("/social-accounts/{account_id}/posting")
 def posting_choices(account_id: uuid.UUID, ctx: Plan) -> PostingChoices:
     d = service.choices(ctx, account_id)

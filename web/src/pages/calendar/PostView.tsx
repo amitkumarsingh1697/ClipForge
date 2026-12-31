@@ -84,13 +84,14 @@ export function PostDetails({ post, onDone }: { post: Post; onDone: () => void }
   const zone = useZone(post.client_id)
   const [again, setAgain] = useState(false)
   const act = useMutation({
-    mutationFn: async (what: 'cancel' | 'retry') => {
+    mutationFn: async (what: 'cancel' | 'retry' | 'public') => {
       const params = { path: { org_id: id, post_id: post.id } }
       if (what === 'cancel') await get(api.POST('/api/v1/orgs/{org_id}/posts/{post_id}/cancel', { params }))
+      else if (what === 'public') await get(api.POST('/api/v1/orgs/{org_id}/posts/{post_id}/public', { params }))
       else await get(api.POST('/api/v1/orgs/{org_id}/posts/{post_id}/retry', { params, body: { publish_at: null } }))
     },
     onSuccess: (_, what) => {
-      toast.ok(what === 'cancel' ? 'Cancelled. The clip can be scheduled again.' : 'It is being posted.')
+      toast.ok({ cancel: 'Cancelled. The clip can be scheduled again.', retry: 'It is being posted.', public: 'Everyone can see the video on YouTube now.' }[what])
       onDone()
     },
     onSettled: () => contentChanged(id),
@@ -120,6 +121,9 @@ export function PostDetails({ post, onDone }: { post: Post; onDone: () => void }
       {post.status === 'needs_check' && <Look post={post} onDone={onDone} />}
       {post.status === 'scheduled' && may && <Move key={post.at} post={post} zone={zone} onDone={onDone} />}
       <FormError error={act.error} />
+      {post.status === 'published' && post.platform === 'youtube' && (post.visibility === 'private' || post.visibility === 'unlisted') && can('posts.publish') && (
+        <Button className="justify-self-start" busy={act.isPending} onClick={() => act.mutate('public')}>Make public on YouTube</Button>
+      )}
       {may && (post.status === 'scheduled' || post.status === 'failed') && (
         <div className="flex flex-wrap gap-2">
           {post.status === 'failed' && can('posts.publish') && <Button look="primary" busy={act.isPending && act.variables === 'retry'} onClick={() => act.mutate('retry')}>Try again now</Button>}

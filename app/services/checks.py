@@ -67,14 +67,19 @@ def brand(text: str, voice: dict) -> Iterable[tuple[str, str]]:
 
 def find(meta: dict, *, start: float, end: float, title: str, copy: dict | None = None, voice: dict | None = None,
          older_look: bool = False, same_moment: str | None = None, same_title: bool = False,
-         rights: dict | None = None) -> list[dict]:
+         rights: dict | None = None, required: str = "") -> list[dict]:
     """[{"kind", "text"}], the most important first. `meta` as the engine keeps it for a finished clip. `copy`: the texts
-    for the platforms. `same_moment`: the title of another clip that shows much of this one."""
+    for the platforms. `required`: hashtags and mentions that the campaign pays for. `same_moment`: the title of another clip that shows much of this one."""
     out: list[tuple[str, str]] = []
     why, voice = meta.get("why") or {}, voice or {}
     parts = why.get("parts") or {}
     if (rights or {}).get("risk") in ("medium", "high"):
         out.append(("rights", f"The copyright risk of the original looks {rights['risk']}. {rights['reasons'][0]}"))
+    platforms = {"YouTube": "youtube_description", "Instagram": "instagram", "TikTok": "tiktok", "Facebook": "facebook"}
+    if missing := {name: gone for name, k in platforms.items() if copy and
+                   (gone := [w for w in required.split() if not _has(copy.get(k) or "", w)])}:
+        out.append(("campaign", f"The campaign only pays with {_list(w for gone in missing.values() for w in gone)} in the text. "
+                                f"Missing for {', '.join(missing)}. Save the texts again to add it."))
     if why.get("flags"):
         out.append(("sensitive", f"It may need the client's consent: {', '.join(why['flags'])}."))
     if meta.get("caption_note"):

@@ -101,3 +101,10 @@ def change(ctx: Context, campaign_id: uuid.UUID, base_version: int, values: dict
         record(s, ctx, "campaign.changed", "campaign", row.id, client_id=row.client_id, name=row.name,
                fields=sorted(values))
         return row
+
+
+def required_words(s: TenantSession, project_id: uuid.UUID) -> str:
+    """The hashtags and mentions without which nobody pays for a clip of this project."""
+    pay = s.scalar(select(Campaign.pay).join(ContentProject, ContentProject.campaign_id == Campaign.id)
+                   .where(ContentProject.id == project_id)) or {}
+    return " ".join([*(f"#{t}" for t in pay.get("hashtags", [])), *(f"@{m}" for m in pay.get("mentions", []))])

@@ -33,6 +33,7 @@ class Campaign(HasId, TenantOwned, Base):
     ends_on: Mapped[date | None]
     budget_minor: Mapped[int | None] = mapped_column(BigInteger)
     currency: Mapped[str | None]
+    pay: Mapped[dict | None]  # what routes.Pay describes. Empty: nobody pays per view
     status: Mapped[str] = mapped_column(server_default=text("'draft'"))
     owner_membership_id: Mapped[uuid.UUID | None]
     version: Mapped[int] = mapped_column(server_default=text("1"))

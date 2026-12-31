@@ -34,6 +34,7 @@ from app.modules.analytics import learn
 from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
+from app.modules.campaigns import service as campaigns
 from app.modules.content import service as content
 from app.modules.content.models import Clip, ClipPicture, ClipVersion, ContentProject, SourceVideo
 from app.modules.drive import service as drive
@@ -323,11 +324,16 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
         out = pipeline.render_clip(clip_id.hex)
         _stop_if_failed(ctx.jobs, clip_id)
         row = ctx.jobs.get(clip_id.hex)
-        copy = pipeline.post_package(row["title"] or "", row["meta"])
+        copy = pipeline.post_package(row["title"] or "", row["meta"], _required(lease, clip))
     if out is None:
         raise RuntimeError("the engine did not start the render")
     cover = Path(row["meta"]["cover_path"]) if row["meta"].get("cover_path") else None
     _finish(lease, clip, began, folder, out, cover, row["meta"], copy, brand.kit_version, _work_copy(clip, source, raw, folder))
+
+
+def _required(lease: jobs.Lease, clip: Clip) -> str:
+    with tenant_session(lease.org_id) as s:
+        return campaigns.required_words(s, clip.project_id)
 
 
 def _own_cover(lease: jobs.Lease, clip: Clip, folder: Path) -> str | None:
@@ -409,7 +415,7 @@ def join(lease: jobs.Lease, clip: Clip, folder: Path) -> None:
         ctx.jobs.update(clip.id.hex, status="awaiting_approval", start_s=0.0, end_s=at, error=None,
                         meta={"cues": cues, "hook_text": parts[0].edit_spec.get("hook_text"), "words": {"from": 0.0, "to": at, "items": words}})
         row = ctx.jobs.get(clip.id.hex)
-        copy = pipeline.post_package(row["title"] or "", row["meta"])
+        copy = pipeline.post_package(row["title"] or "", row["meta"], _required(lease, clip))
     cover = folder / "cover.jpg" if parts[0].cover_key else None
     if cover:
         storage.fetch(parts[0].cover_key, cover)

@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import Date, cast, func, select
 
+from app.config import get_settings
 from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession
@@ -183,6 +184,22 @@ def results(ctx: Context, client_id: uuid.UUID, days: int, campaign_id: uuid.UUI
             None if platform == "youtube" else _engagement(some),
             _curve([curves[x.post.id] for x in some if x.post.id in curves], today), _groups(some)))
     return out
+
+
+def earnings(ctx: Context, campaign_id: uuid.UUID) -> tuple[Campaign, list[tuple[Line, int | None]]]:
+    """The posts of a campaign that is paid per view, each with what its views so far would bring. YouTube allows no
+    sums of money out of its numbers without asking, so its posts have none until the operator says that it does."""
+    if ctx.is_external:
+        raise ApiError(403, "forbidden", "Your role doesn't allow this.")
+    allowed = get_settings().youtube_insights
+    with ctx.session() as s:
+        row = campaigns.load(s, ctx, campaign_id)
+        rate = (row.pay or {}).get("rate_minor")
+
+        def worth(x: Line) -> int | None:
+            views = x.numbers and x.numbers.views
+            return None if rate is None or views is None or (x.platform == "youtube" and not allowed) else round(views * rate / 1000)
+        return row, [(x, worth(x)) for x in _lines(s, Campaign.id == campaign_id)]
 
 
 def one(ctx: Context, post_id: uuid.UUID) -> tuple[Line, list[Snapshot]]:

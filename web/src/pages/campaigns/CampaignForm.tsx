@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { api, get, type Schemas } from '@/api/client'
-import { CAMPAIGN_STATUS, campaignQuery, PLATFORMS, type Campaign, type Platform } from '@/lib/campaigns'
+import { CAMPAIGN_STATUS, campaignQuery, MARKETPLACES, PLATFORMS, words, type Campaign, type Platform } from '@/lib/campaigns'
 import { brandsQuery, contentChanged } from '@/lib/content'
 import { clientsQuery, peopleQuery } from '@/lib/data'
 import { queryClient } from '@/lib/query'
@@ -23,6 +23,7 @@ export function CampaignForm({ campaign, clientId, onClose }: { campaign?: Campa
   const client = chosen || clients[0]?.id || ''
   const brands = useQuery({ ...brandsQuery(id, client), enabled: !!client && !campaign })
   const people = useQuery({ ...peopleQuery(id, client), enabled: !!client }).data
+  const [paid, setPaid] = useState(!!campaign?.pay)
   const save = useMutation({
     mutationFn: (form: FormData) => {
       const text = (name: string) => String(form.get(name) ?? '').trim()
@@ -42,6 +43,11 @@ export function CampaignForm({ campaign, clientId, onClose }: { campaign?: Campa
           pillars: text('pillars').split(',').map((p) => p.trim()).filter(Boolean),
           target_clips: whole('target_clips'), target_views: whole('target_views'),
         },
+        pay: paid ? {
+          marketplace: text('marketplace') as keyof typeof MARKETPLACES, page: text('page') || null, videos: text('videos') || null,
+          rate_minor: text('rate') ? Math.round(Number(text('rate')) * 100) : null, currency: text('pay_currency'),
+          hashtags: words(text('hashtags').replace(/[.-]/g, '')), mentions: words(text('mentions')),
+        } : null,
       } satisfies Partial<Schemas['CampaignPatch']>
       if (campaign)
         return get(api.PATCH('/api/v1/orgs/{org_id}/campaigns/{campaign_id}', {
@@ -58,6 +64,7 @@ export function CampaignForm({ campaign, clientId, onClose }: { campaign?: Campa
     },
   })
   const brief = campaign?.brief
+  const pay = campaign?.pay
   const noBrand = !campaign && !!client && brands.data?.length === 0
   return (
     <Dialog wide title={campaign ? 'Edit campaign' : 'New campaign'} onClose={onClose}>
@@ -127,8 +134,28 @@ export function CampaignForm({ campaign, clientId, onClose }: { campaign?: Campa
             ))}
           </Select>
         </div>
+        <Checkbox label="Somebody pays for the views of these clips" hint="For example a campaign on Whop or Vyro, or a deal with a creator" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+        {paid && (
+          <fieldset className="grid gap-5 rounded-panel border border-line p-4">
+            <legend className="px-1.5 font-medium">Paid per view</legend>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Select label="Where" name="marketplace" defaultValue={pay?.marketplace ?? 'whop'}>
+                {Object.entries(MARKETPLACES).map(([value, { name }]) => <option key={value} value={value}>{name}</option>)}
+              </Select>
+              <TextField label="Page of the campaign" name="page" type="url" placeholder="https://" defaultValue={pay?.page ?? ''} error={fieldError(save.error, 'pay.page')} optional />
+              <TextField label="Pay for 1,000 views" name="rate" type="number" min={0.01} step="0.01" defaultValue={pay?.rate_minor != null ? pay.rate_minor / 100 : ''} optional />
+              <Select label="Currency of the pay" name="pay_currency" defaultValue={pay?.currency ?? 'USD'}>
+                {[...new Set([...CURRENCIES, ...(pay ? [pay.currency] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+              <TextField label="Hashtags it asks for" name="hashtags" defaultValue={pay?.hashtags?.map((t) => `#${t}`).join(' ')} placeholder="#ad" optional />
+              <TextField label="Accounts to mention" name="mentions" defaultValue={pay?.mentions?.map((m) => `@${m}`).join(' ')} placeholder="@creator" optional />
+            </div>
+            <TextField label="Videos to cut from" name="videos" type="url" placeholder="https://" defaultValue={pay?.videos ?? ''} error={fieldError(save.error, 'pay.videos')} optional />
+            <p className="text-sm text-text-3">The hashtags and mentions go into the texts of every clip that is made from now on. Older clips get a note when they are missing.</p>
+          </fieldset>
+        )}
         <TextArea label="Notes" name="notes" defaultValue={brief?.notes ?? ''} maxLength={2000} optional />
-        <FormError error={save.error} shown={['name', 'ends_on']} />
+        <FormError error={save.error} shown={['name', 'ends_on', 'pay.page', 'pay.videos']} />
         <Button type="submit" look="primary" busy={save.isPending} disabled={!campaign && !brands.data?.length}>
           {campaign ? 'Save campaign' : 'Create campaign'}
         </Button>

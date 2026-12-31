@@ -408,7 +408,7 @@ def youtube_description(*, title: str, hook: str | None, caption: str | None, su
         parts.append("🎥 Original: " + " · ".join(x for x in (uploader, source_url) if x)
                      + "\nAll rights belong to the original creator.")
     body = "\n\n".join(p for p in parts if p)
-    tag_line = " ".join(tags[:3])
+    tag_line = " ".join(tags)
     extra = f"\n{campaign_extra.strip()}" if campaign_extra.strip() else ""
     return f"{body}\n\n{tag_line}{extra}".strip()[:4900]
 

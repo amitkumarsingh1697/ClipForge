@@ -17,6 +17,7 @@ export const ACTIONS: Record<string, string> = {
   'drive.disconnected': 'disconnected their Google Drive',
   'post.cancelled': 'cancelled a post',
   'post.checked': 'checked whether a clip was posted',
+  'post.made_public': 'made a YouTube video public',
   'post.moved': 'moved a post',
   'post.retried': 'tried a post again',
   'post.scheduled': 'scheduled a post',

@@ -16,7 +16,7 @@ The settings below go to the API **and** the courier, and those of Google also t
 ## YouTube
 
 1. In [Google Cloud](https://console.cloud.google.com/), make a project and turn on **YouTube Data API v3**.
-2. Make the consent screen. Ask for the permissions `youtube.upload`, `youtube.readonly` and `yt-analytics.readonly`, and switch on the YouTube Analytics API next to the YouTube Data API. They are sensitive, so Google verifies the app before strangers can use it without a warning.
+2. Make the consent screen. Ask for the permissions `youtube.upload`, `youtube.readonly`, `yt-analytics.readonly` and `youtube.force-ssl` (only for "Make public on YouTube"; posting works without it), and switch on the YouTube Analytics API next to the YouTube Data API. They are sensitive, so Google verifies the app before strangers can use it without a warning.
 3. Make an OAuth client of the type **Web application** with the redirect address from above.
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 

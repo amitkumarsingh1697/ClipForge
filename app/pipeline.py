@@ -530,7 +530,7 @@ def _make_clips(parent_id: str, job: dict, raw: Path, hls, title: str | None, op
 
 
 # ---------------------------------------------------------------- render
-def post_package(title: str, meta: dict | None = None) -> dict:
+def post_package(title: str, meta: dict | None = None, required: str | None = None) -> dict:
     """Everything each platform gets: YouTube title/description/tags, Instagram/TikTok/Facebook captions."""
     meta = meta or {}
     md = meta.get("llm") or {}
@@ -543,7 +543,7 @@ def post_package(title: str, meta: dict | None = None) -> dict:
     rs = runtime_settings.load()
     cta = rs.get("cta") or ""
     default = rs.get("default_hashtags") or get_settings().default_hashtags
-    extra = campaigns.caption_extras(meta.get("campaign"))
+    extra = campaigns.caption_extras(meta.get("campaign")) if required is None else required
     camp_tags = " ".join(t for t in extra.split() if t.startswith("#"))
     mentions = " ".join(t for t in extra.split() if not t.startswith("#"))
     phrases = md.get("search_phrases") or [k.lower() for k in seo.keywords(src_title, transcript, 10)]
@@ -554,6 +554,9 @@ def post_package(title: str, meta: dict | None = None) -> dict:
     def tags(limit: int, platform: str = "youtube") -> list[str]:
         return seo.hashtags(llm_tags=md.get("hashtags"), source_title=src_title, transcript=transcript,
                             default_tags=default, campaign_tags=camp_tags, limit=limit, platform=platform)
+
+    def most(n: int) -> int:  # what the campaign asks for is never cut
+        return max(n, len(camp_tags.split()))
     yt_tags = tags(3)  # YouTube shows the first 3 above the title; more than that reads as spam
     caption = md.get("caption")
     short = dict(title=title, hook=hook, caption=caption, search_phrases=phrases, campaign_extra=mentions,
@@ -569,9 +572,9 @@ def post_package(title: str, meta: dict | None = None) -> dict:
             tags=yt_tags, source_title=src_title, uploader=src.get("uploader"), source_url=src.get("url"),
             campaign_extra=mentions, custom=custom, cta=cta),
         "youtube_tags": seo.youtube_tags(title, src_title, phrases, yt_tags, src.get("uploader")),
-        "instagram": seo.short_caption(**short, tags=tags(5), max_tags=5),
-        "tiktok": seo.short_caption(**short, tags=tags(5, "tiktok"), max_tags=5),
-        "facebook": seo.short_caption(**short, tags=tags(3), max_tags=3),
+        "instagram": seo.short_caption(**short, tags=tags(5), max_tags=most(5)),
+        "tiktok": seo.short_caption(**short, tags=tags(5, "tiktok"), max_tags=most(5)),
+        "facebook": seo.short_caption(**short, tags=tags(3), max_tags=most(3)),
     }
 
 
