@@ -1,5 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test as base, type Browser, type Page } from '@playwright/test'
+import { errors, expect, test as base, type Browser, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { OUTBOX, PORT } from '../playwright.config'
 
@@ -7,10 +7,20 @@ export const PASSWORD = 'correct horse battery'
 
 /** Every page in every test must be free of script errors and of anything the security policy refuses. */
 function watch(page: Page, problems: string[]) {
-  // Firefox now and then never reports the "load" of a page that is there and works. What a test needs, it waits for anyway
+  // Firefox now and then never reports that the first page of a new window has arrived, while the server goes on answering
+  // everybody else. Why is not known. So it is asked once more, and what was there is written down. Twice is a failure
   if (process.env.BROWSER === 'firefox') {
     const goto = page.goto.bind(page)
-    page.goto = (url, options) => goto(url, { waitUntil: 'domcontentloaded', ...options })
+    page.goto = async (url, options) => {
+      const wanted = { waitUntil: 'domcontentloaded', ...options } as const
+      try {
+        return await goto(url, { timeout: 20_000, ...wanted })
+      } catch (e) {
+        if (!(e instanceof errors.TimeoutError)) throw e
+        process.stderr.write(`Firefox did not report ${url} within 20 seconds. The window shows ${page.url()}. Opening it once more\n`)
+        return goto(url, wanted)
+      }
+    }
   }
   // WebKit's words for a request to our own address that it stopped because the page was left. Our own can't be refused for access
   const left = (text: string) => text.includes(`/localhost:${PORT}/`) && text.endsWith('due to access control checks.')
