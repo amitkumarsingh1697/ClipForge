@@ -112,6 +112,16 @@ How to get these values is in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md). The 
 
 People can never type an address themselves, because the server would then open it for them.
 
+### Videos from links
+
+| Setting | Meaning |
+|---|---|
+| `VIDEO_LINKS` | `1` lets people add videos with a link to YouTube, Twitch and other sites. 0 by default |
+
+**Leave it off on a server for customers** until YouTube has approved it or Amit decides otherwise (D-1): YouTube's rules forbid storing its videos, and breaking them puts the permission to upload at risk. It is meant for ClipForge on one's own computer. The API and the workers need the setting.
+
+The worker downloads through a small proxy of its own (`app/core/filter_proxy.py`), which reaches only the web's ports on the public internet. YouTube changes often: when links stop working, update `yt-dlp`.
+
 ### Payments
 
 The API and the courier need them. Without all three Razorpay values nothing is sold: new workspaces get the Preview plan, and nobody is on trial or paused. Setting them up later leaves existing workspaces on Preview.

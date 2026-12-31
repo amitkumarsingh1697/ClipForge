@@ -93,7 +93,7 @@ def main() -> int:
         "DATABASE_URL": database(url, name, secrets.token_hex(16)),
         "PUBLIC_URL": f"http://localhost:{a.public_port or a.port}",
         "MAIL_URL": f"file://{outbox}", "MAIL_FROM": "ClipForge <no-reply@localhost>", "PASSWORD_BREACH_CHECK": "0",
-        "NOTICE_DELAY_S": "2",
+        "NOTICE_DELAY_S": "2", "VIDEO_LINKS": "1",
         "CREDENTIAL_KEYS": f"dev:{base64.b64encode(secrets.token_bytes(32)).decode()}",
         "STORAGE_ENDPOINT": f"http://localhost:{storage_port}", "STORAGE_REGION": "us-east-1",
         "STORAGE_BUCKET": "clipforge-dev", "STORAGE_ACCESS_KEY": "dev", "STORAGE_SECRET_KEY": "devdevdev",

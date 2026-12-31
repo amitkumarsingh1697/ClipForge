@@ -7,6 +7,11 @@ export const PASSWORD = 'correct horse battery'
 
 /** Every page in every test must be free of script errors and of anything the security policy refuses. */
 function watch(page: Page, problems: string[]) {
+  // Firefox now and then never reports the "load" of a page that is there and works. What a test needs, it waits for anyway
+  if (process.env.BROWSER === 'firefox') {
+    const goto = page.goto.bind(page)
+    page.goto = (url, options) => goto(url, { waitUntil: 'domcontentloaded', ...options })
+  }
   // WebKit's words for a request to our own address that it stopped because the page was left. Our own can't be refused for access
   const left = (text: string) => text.includes(`/localhost:${PORT}/`) && text.endsWith('due to access control checks.')
   page.on('pageerror', (e) => left(e.message) || problems.push(`${page.url()}: ${e.message}`))

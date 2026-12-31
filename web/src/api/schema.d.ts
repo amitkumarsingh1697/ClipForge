@@ -1621,6 +1621,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Links
+         * @description Can videos be added with a link here?
+         */
+        get: operations["get_links_api_v1_orgs__org_id__links_get"];
+        put?: never;
+        /**
+         * Add Link
+         * @description A video on YouTube, Twitch and many other sites. A worker downloads it.
+         */
+        post: operations["add_link_api_v1_orgs__org_id__links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/logo": {
         parameters: {
             query?: never;
@@ -4267,6 +4291,11 @@ export interface components {
             /** Reviewer */
             reviewer: string;
         };
+        /** LinksAllowed */
+        LinksAllowed: {
+            /** Allowed */
+            allowed: boolean;
+        };
         /** Login */
         Login: {
             /**
@@ -4505,25 +4534,6 @@ export interface components {
              * Format: password
              */
             key: string;
-        };
-        /** NewLink */
-        NewLink: {
-            /** Clips */
-            clips: components["schemas"]["ClipVersionId"][];
-            /**
-             * Days
-             * @default 7
-             */
-            days: number;
-            /** Note */
-            note?: string | null;
-            /**
-             * Reviewer Email
-             * Format: email
-             */
-            reviewer_email: string;
-            /** Reviewer Name */
-            reviewer_name: string;
         };
         /** NewPortalComment */
         NewPortalComment: {
@@ -6705,6 +6715,20 @@ export interface components {
             /** Timezone */
             timezone?: string | null;
         };
+        /** NewLink */
+        app__modules__content__schemas__NewLink: {
+            /** @default {} */
+            options: components["schemas"]["Options"];
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Title */
+            title?: string | null;
+            /** Url */
+            url: string;
+        };
         /** Choice */
         app__modules__notifications__routes__Choice: {
             /** App */
@@ -6726,6 +6750,25 @@ export interface components {
         app__modules__review__portal_routes__Code: {
             /** Code */
             code: string;
+        };
+        /** NewLink */
+        app__modules__review__portal_routes__NewLink: {
+            /** Clips */
+            clips: components["schemas"]["ClipVersionId"][];
+            /**
+             * Days
+             * @default 7
+             */
+            days: number;
+            /** Note */
+            note?: string | null;
+            /**
+             * Reviewer Email
+             * Format: email
+             */
+            reviewer_email: string;
+            /** Reviewer Name */
+            reviewer_name: string;
         };
         /** Choice */
         app__modules__social__routes__Choice: {
@@ -9003,7 +9046,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewLink"];
+                "application/json": components["schemas"]["app__modules__review__portal_routes__NewLink"];
             };
         };
         responses: {
@@ -10354,6 +10397,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_links_api_v1_orgs__org_id__links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinksAllowed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_link_api_v1_orgs__org_id__links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__modules__content__schemas__NewLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
                 };
             };
             /** @description Validation Error */

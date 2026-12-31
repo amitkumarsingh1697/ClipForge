@@ -15,13 +15,14 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from sqlalchemy import delete, func, select, update
 
 from app import pipeline
 from app.config import get_settings
-from app.core import storage
+from app.core import filter_proxy, storage
 from app.core.running import hide_memory
 from app.core.errors import ApiError
 from app.core.tenancy import tenant_session
@@ -42,7 +43,8 @@ from app.modules.social.platforms.base import NeedsReconnect
 from app.modules.social.platforms.base import Refused as DriveRefused
 from app.modules.texts import service as texts
 from app.modules.texts.models import WrittenText
-from app.services import cards, llm, video_editor, writing
+from app.services import cards, llm, moments, rights, video_editor, writing
+from app.services import ingest as downloads
 from app.utils import progress, runtime_settings
 from app.utils.errors import public_error
 from app.utils.logs import setup_logging
@@ -148,11 +150,71 @@ def _bring(ctx: context.EngineContext, source: SourceVideo) -> Callable[[str, Pa
     return copy
 
 
+def _download(lease: jobs.Lease, ctx: context.EngineContext, source: SourceVideo) -> Path:
+    """The video behind a link. Afterwards it is in our storage like an uploaded one."""
+    limits, job_id = get_settings(), source.id.hex
+    if not limits.video_links:
+        raise Refused("not_configured", "Videos from links are not switched on for this server.")
+
+    def check(info: dict) -> None:
+        length = info.get("duration") or 0
+        if length > limits.hosted_max_video_hours * 3600:
+            raise Refused("bad_length", f"Videos can be up to {limits.hosted_max_video_hours} hours long.")
+        with tenant_session(lease.org_id) as s:
+            billing.need(s, "processing_minutes", max(length / 60, 0.01))
+    with filter_proxy.running() as proxy, context.use(replace(ctx, settings=ctx.settings.model_copy(
+            update={"fetch_proxy": proxy}))):
+        ctx.jobs.update(job_id, status="downloading")
+        progress.start(job_id, progress.SOURCE_STAGES)
+        tell = progress.Stepper(job_id)
+        tell("download", detail="Connecting to the site…")
+        try:
+            path, meta = downloads.download_url(source.origin_name, ctx.settings.raw_dir, on_progress=tell, check=check)
+        except ConnectionError:
+            raise  # worth another try
+        except (Refused, ApiError) as e:
+            progress.fail_active(job_id, e.message)
+            raise Refused(e.code, e.message) from None
+        except Exception as e:
+            why = public_error(e).message
+            if isinstance(e, ValueError) and "live stream" in str(e):
+                why = "This is live right now. Add it again when the stream is over."
+            log.warning("could not download the link of %s: %s", source.id, e)
+            progress.fail_active(job_id, why)
+            raise Refused("source_unavailable", why) from None
+    size = path.stat().st_size
+    if size > limits.hosted_max_upload_gb * 1024 ** 3:
+        raise Refused("too_large", f"Files can be up to {limits.hosted_max_upload_gb} GB.")
+    storage.put(source.object_key, path, "video/mp4")
+    options = pipeline.job_options({"meta": source.engine_meta})
+    duration, clip_s = float(meta.get("duration") or 0), float(options["clip_seconds"])
+    heatmap = meta.pop("heatmap", None)
+    long_enough = duration >= max(180.0, clip_s * 4)
+    peaks = moments.heatmap_peaks(heatmap, duration, clip_s, int(options["clips"])) if long_enough else []
+    risk = rights.assess(meta.pop("rights_info", None), "url")
+    title = source.title if source.engine_meta.get("named") else (meta.get("title") or source.title)[:100]
+    try:
+        with tenant_session(lease.org_id) as s:
+            lease.check(s)
+            billing.need(s, "storage_gb", size / billing.GB)
+            s.execute(update(SourceVideo).where(SourceVideo.id == source.id).values(bytes=size))
+    except ApiError as e:
+        storage.delete(source.object_key)
+        raise Refused(e.code, e.message) from None
+    ctx.jobs.update(job_id, title=title, meta={"source": meta, "rights": risk, "fetched": True, "most_replayed": peaks})
+    source.bytes = size
+    return path
+
+
 def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
     source, _, brand = _load(lease, SourceVideo, source_id)
     next_steps: list[tuple[str, str]] = []
     ctx = _context(lease, source, brand, folder, next_steps)
-    raw = files.source(source.object_key, source.bytes, folder, _bring(ctx, source))
+    if source.origin == "url" and (source.bytes is None or storage.size(source.object_key) != source.bytes):
+        fetched = _download(lease, ctx, source)
+        raw = files.source(source.object_key, source.bytes, folder, lambda key, part: fetched.replace(part))
+    else:
+        raw = files.source(source.object_key, source.bytes, folder, _bring(ctx, source))
     limit = get_settings().hosted_max_video_hours
     try:
         files.check_video(raw)

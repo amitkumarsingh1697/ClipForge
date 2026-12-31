@@ -72,6 +72,14 @@ export const projectsQuery = (id: string, query: Pick<Filters, 'client_id' | 'q'
     queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/projects', { params: { path: { org_id: id }, query } })),
   })
 
+/** Can videos be added with a link on this server? */
+export const linksQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['org', id, 'links'],
+    queryFn: () => get(api.GET('/api/v1/orgs/{org_id}/links', { params: { path: { org_id: id } } })),
+    staleTime: Infinity,
+  })
+
 export const projectQuery = (id: string, project_id: string) =>
   queryOptions({
     queryKey: ['org', id, 'project', project_id],

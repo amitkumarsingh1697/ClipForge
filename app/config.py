@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     # AI servers that belong to whoever runs this server, for example on their own Mac: name=address, separated by commas.
     # Names: ollama, lmstudio, openai (any other with that interface). Every workspace can choose them, without a key.
     local_ai: str = ""                # ollama=http://localhost:11434,lmstudio=http://localhost:1234/v1
+    video_links: bool = False         # videos from links (YouTube, Twitch, ...). See docs/ENVIRONMENT_CONFIGURATION.md first
+    fetch_proxy: str = ""             # set by the worker: the way out for downloads, see app/core/filter_proxy.py
     youtube_insights: bool = False    # learn from YouTube's numbers too: only after YouTube has allowed derived metrics
     platforms_test_url: str = ""      # stand-ins for all platforms, on this computer only (scripts/platform_double.py)
     # Payments. Without all three keys nothing is sold, new workspaces get the Preview plan, and nobody has a trial

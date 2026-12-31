@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from typing import Callable, Iterator
 
+from app.config import get_settings
+
 log = logging.getLogger(__name__)
 
 URL_RE = re.compile(r"https?://\S+", re.I)
@@ -46,12 +48,23 @@ def is_network_error(msg: str) -> bool:
     return any(h in m for h in NETWORK_HINTS)
 
 
+def _way_out() -> dict:
+    proxy = get_settings().fetch_proxy
+    return {"proxy": proxy} if proxy else {}
+
+
+def _formats(size: str) -> str:
+    # Behind a proxy only what goes through it. Others, such as rtmp, would open their own connection
+    only = "[protocol~='^(https?|m3u8|http_dash)']" if get_settings().fetch_proxy else ""
+    return f"bv*{size}{only}+ba{only}/b{size}{only}/bv*{only}+ba{only}/b{only}"
+
+
 def _ydl_opts(dest_dir: Path, max_height: int, force_ipv4: bool) -> dict:
     long = round(max_height * 16 / 9)
     opts = {
         "outtmpl": str(dest_dir / "%(id)s.%(ext)s"),
         # cap the long side, so vertical 1080x1920 videos still come in 1080p
-        "format": f"bv*[height<={long}][width<={long}]+ba/b[height<={long}][width<={long}]/bv*+ba/b",
+        "format": _formats(f"[height<={long}][width<={long}]"),
         "merge_output_format": "mp4",
         "noplaylist": True,
         "quiet": True,
@@ -62,6 +75,8 @@ def _ydl_opts(dest_dir: Path, max_height: int, force_ipv4: bool) -> dict:
         "extractor_retries": 5,
         "socket_timeout": 30,
         "concurrent_fragment_downloads": 4,
+        "playlistend": 2,  # a channel's address must not read the whole channel
+        **_way_out(),
     }
     if force_ipv4:
         # Broken IPv6 routes and some VPNs/ISPs cut TLS to Google mid-handshake ("SSL: UNEXPECTED_EOF").
@@ -96,8 +111,9 @@ def _progress_hook(on_progress):
     return hook
 
 
-def download_url(url: str, dest_dir: Path, max_height: int = 1080, on_progress=None) -> tuple[Path, dict]:
-    """Download a video link. Returns (path, metadata).
+def download_url(url: str, dest_dir: Path, max_height: int = 1080, on_progress=None,
+                 check: Callable[[dict], None] | None = None) -> tuple[Path, dict]:
+    """Download a video link. Returns (path, metadata). `check` sees the metadata first and may refuse by raising.
 
     Network failures (TLS dropped, timeouts) are retried once over IPv4, then
     reported as a plain-language error instead of yt-dlp's raw traceback text.
@@ -114,8 +130,15 @@ def download_url(url: str, dest_dir: Path, max_height: int = 1080, on_progress=N
             with yt_dlp.YoutubeDL(opts) as ydl:
                 # Check first: downloading a live URL would never finish.
                 info = ydl.extract_info(url, download=False)
+                if info.get("_type") == "playlist":  # some sites wrap a single video in one
+                    found = list(info.get("entries") or [])
+                    info = found[0] if len(found) == 1 and found[0] else info
+                if info.get("_type") == "playlist":
+                    raise ValueError("This link leads to a channel or a playlist. Use the link of one video.")
                 if info.get("is_live"):
                     raise ValueError("URL is a live stream; submit it to /ingest/live instead")
+                if check is not None:
+                    check(info)
                 info = ydl.process_ie_result(info, download=True)
                 path = Path(ydl.prepare_filename(info))
             break
@@ -135,7 +158,7 @@ def download_url(url: str, dest_dir: Path, max_height: int = 1080, on_progress=N
         if not candidates:
             raise FileNotFoundError(f"yt-dlp finished but no file for {url}")
         path = candidates[-1]
-    meta = {k: info.get(k) for k in ("id", "title", "uploader", "duration", "webpage_url", "extractor")}
+    meta = {k: info.get(k) for k in ("id", "title", "uploader", "duration", "webpage_url", "extractor", "heatmap")}
     from app.services.rights import RIGHTS_FIELDS
 
     meta["rights_info"] = {k: info.get(k) for k in RIGHTS_FIELDS}
@@ -149,7 +172,8 @@ def probe_url(url: str) -> dict:
 
     last: Exception | None = None
     for force_ipv4 in (False, True):
-        opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True, "socket_timeout": 20}
+        opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True, "socket_timeout": 20,
+                **_way_out()}
         if force_ipv4:
             opts["source_address"] = "0.0.0.0"
         try:
