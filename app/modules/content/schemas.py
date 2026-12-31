@@ -112,6 +112,13 @@ class NewLink(Input):
     options: Options = Options()
 
 
+class NewStream(NewLink):
+    pick_first: bool = True  # moments wait for a person instead of becoming clips at once
+    live_transcript: bool = False  # write down what is said
+    listen_for: Annotated[list[Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, min_length=1, max_length=40)]],
+                          Field(max_length=20)] = []  # words that mark a moment; needs the transcript
+
+
 class Step(BaseModel):
     """One step of the work, as the engine reports it."""
     key: str
@@ -129,6 +136,14 @@ class Work(Output):
     cancel_requested: bool
 
 
+class Rights(BaseModel):
+    """How likely a claim is, guessed from what the site shows about the video. Not legal advice."""
+    risk: Literal["low", "medium", "high", "unknown"]
+    monetised: Literal["likely", "unlikely", "unknown"]  # whether the original earns money from ads
+    reasons: list[str]
+    advice: list[str]
+
+
 class SourceOut(Output):
     id: uuid.UUID
     client_id: uuid.UUID
@@ -143,12 +158,103 @@ class SourceOut(Output):
     height: int | None
     progress: list[Step]
     job: Work | None
+    live: bool  # a stream that is or was watched: see /live/{id}
+    rights: Rights | None  # only for videos from links, and only when the site was asked
     created_at: datetime
 
 
 class SourcePage(BaseModel):
     items: list[SourceOut]
     next_cursor: str | None
+
+
+# ---------------------------------------------------------------- live streams
+class Buffer(BaseModel):
+    held_s: float
+    keep_s: float
+    last_piece_s: float  # since the newest piece arrived
+
+
+class Chat(BaseModel):
+    name: str
+    error: str | None
+    messages: int
+    per_min: int
+    normal_per_min: int
+
+
+class Gap(BaseModel):
+    at: float  # seconds since watching began, here and below
+    s: float
+
+
+class LiveEvent(BaseModel):
+    at: float
+    kind: Literal["start", "moment", "mark", "lost", "back", "problem", "end"]
+    text: str
+
+
+class LiveLine(BaseModel):
+    at: float
+    text: str
+
+
+class Transcript(BaseModel):
+    left_out: int
+    error: str | None
+
+
+class LiveState(BaseModel):
+    """What is known of a stream, written every few seconds while it is watched."""
+    state: Literal["watching", "reconnecting", "ended", "failed"]
+    watched_s: float
+    missed_s: float
+    buffer: Buffer
+    chat: Chat | None
+    gaps: list[Gap]
+    levels: list[list[float]]  # pairs: a second, and how loud it was
+    events: list[LiveEvent]
+    lines: list[LiveLine]
+    transcript: Transcript | None
+
+
+class MomentClip(Output):
+    id: uuid.UUID
+    title: str | None
+    format: Format
+    start_s: float
+    end_s: float
+    render_status: Literal["queued", "rendering", "ready", "failed"]
+
+
+class MomentOut(BaseModel):
+    id: uuid.UUID
+    title: str | None
+    state: Literal["waiting", "made"]
+    reason: str  # why it was saved
+    said: str
+    at_s: float  # where it is in the stream
+    length_s: float
+    start_s: float  # the part that is suggested
+    end_s: float
+    video_url: str | None  # none: the video was deleted to save space
+    clips: list[MomentClip]
+
+
+class LiveOut(BaseModel):
+    source: SourceOut
+    url: str
+    stopping: bool
+    pick_first: bool
+    live_transcript: bool
+    silent_s: float | None  # since the last news from the worker
+    state: LiveState | None  # none: not connected yet
+    moments: list[MomentOut]
+
+
+class Part(Input):
+    start_s: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+    end_s: Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
 
 # ---------------------------------------------------------------- clips
@@ -187,6 +293,7 @@ class ClipOut(Output):
     score: float | None
     note: str | None  # what did not work as asked in the newest version
     why: Why | None  # null on clips from before this was kept
+    joined: int  # how many other clips it was made of; 0: it was cut out of a video
     render_status: Literal["queued", "rendering", "ready", "failed"]
     review_status: ReviewStatus
     assignee: Person | None
@@ -247,6 +354,7 @@ class NewVersion(Effects):
     hook: Short | None = None  # empty: no hook
     cover_text: Short | None = None  # empty: chosen automatically
     cover_time: Annotated[float, Field(ge=0)] | None = None  # seconds into the clip; null: chosen automatically
+    cover_picture: uuid.UUID | None = None  # an own picture instead; null: a moment of the clip
     crop: Share | None = None  # 0 shows the left edge of the video, 1 the right one; null: chosen automatically
     crop_moves: Annotated[list[CropMove], Field(max_length=50)] | None = None  # all the places chosen for a part of the clip
     lines: Annotated[list[Line], Field(max_length=2000)] | None = None  # all the captions, corrected
@@ -262,12 +370,12 @@ class NewVersion(Effects):
 
     def changes(self) -> dict:
         found = self.model_dump(exclude={"base_version"}, exclude_unset=True)
-        return {k: v for k, v in found.items() if (v is not None or k in ("cover_time", "crop"))
+        return {k: v for k, v in found.items() if (v is not None or k in ("cover_time", "cover_picture", "crop"))
                 and not (k == "rewrite" and v is False)}
 
 
 class Check(BaseModel):
-    kind: Literal["sensitive", "texts", "hook", "context", "captions", "sound", "brand", "duplicate"]
+    kind: Literal["rights", "sensitive", "texts", "hook", "context", "captions", "sound", "brand", "duplicate"]
     text: str
 
 
@@ -289,8 +397,26 @@ class WorkCopy(BaseModel):
     end_s: float
 
 
+class Picture(BaseModel):
+    id: uuid.UUID
+    url: str  # works for ten minutes
+
+
+class Join(Input):
+    """Finished clips of one project, in the order in which they are shown."""
+    clip_ids: Annotated[list[uuid.UUID], Field(min_length=2, max_length=20)]
+    title: Title | None = None  # null: made from the first one's
+
+    @model_validator(mode="after")
+    def _different(self) -> Join:
+        if len(set(self.clip_ids)) < len(self.clip_ids):
+            raise ValueError("a clip can be in it once")
+        return self
+
+
 class EditSource(BaseModel):
     available: bool  # originals are deleted after a while; then only the title and the caption can change
+    joined: bool  # made of other clips: the same
     duration_s: float | None
     width: int | None
     height: int | None
@@ -304,6 +430,7 @@ class Editing(BaseModel):
     hook: str | None
     cover_text: str | None
     cover_time: float | None
+    cover_picture: Picture | None
     start_s: float
     end_s: float
     format: Format

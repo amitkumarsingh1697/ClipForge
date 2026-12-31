@@ -119,8 +119,8 @@ function Details({ clip, onClose }: { clip: Clip; onClose: () => void }) {
           <dd>{FORMATS[clip.format]}{shown && <span className="tabular text-text-3">, {shown.width}×{shown.height}</span>}</dd>
           <dt>Length</dt>
           <dd className="tabular">{duration(shown?.duration_s ?? clip.duration_s)}</dd>
-          <dt>From the video</dt>
-          <dd className="tabular">{duration(clip.start_s)} to {duration(clip.end_s)}</dd>
+          <dt>{clip.joined ? 'Made of' : 'From the video'}</dt>
+          <dd className="tabular">{clip.joined ? `${clip.joined} clips` : `${duration(clip.start_s)} to ${duration(clip.end_s)}`}</dd>
           {score !== null && (
             <>
               <dt>Score</dt>

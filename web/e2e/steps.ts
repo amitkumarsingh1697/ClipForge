@@ -14,9 +14,9 @@ export function video(name: string, picture = 'testsrc2=s=1280x720:r=30:d=60') {
     '-af', "volume='if(between(t,30,40),1,0.02)':eval=frame", '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', path])
   return path
 }
-export function logo(color = '20c070') {
-  const path = join(files, `logo-${color}.png`)
-  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=0x${color}:s=240x120`, '-frames:v', '1', path])
+export function logo(color = '20c070', size = '240x120') {
+  const path = join(files, `logo-${color}-${size}.png`)
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=0x${color}:s=${size}`, '-frames:v', '1', path])
   return path
 }
 

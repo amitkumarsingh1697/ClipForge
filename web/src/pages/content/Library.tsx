@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Film, LayoutGrid, List, Trash2, Video, X } from 'lucide-react'
+import { Combine, Film, LayoutGrid, List, Trash2, Video, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { clipsQuery, REVIEW, sourcesQuery } from '@/lib/content'
 import { clientsQuery } from '@/lib/data'
@@ -15,6 +15,7 @@ import { SearchBox } from '@/ui/Search'
 import { ClipCard, ClipGrid, ClipRow } from './Clips'
 import { ClipView } from './ClipView'
 import { useDeleteClips } from './jobs'
+import { JoinClips } from './JoinClips'
 import { Pages } from './Pages'
 import { SourceRow } from './Sources'
 
@@ -39,6 +40,7 @@ export function Library() {
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem(VIEW) === 'list' ? 'list' : 'grid'))
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [asking, setAsking] = useState(false)
+  const [joining, setJoining] = useState(false)
   const none = () => setPicked(new Set())
   const remove = useDeleteClips(() => {
     setAsking(false)
@@ -60,6 +62,9 @@ export function Library() {
     void navigate({ search: (s) => ({ ...s, after: cursor }) })
   }
   const onPick = can('clips.edit') ? pick : undefined
+  // In the order in which they were selected
+  const chosen = [...picked].flatMap((x) => clips.data?.items.find((c) => c.id === x) ?? [])
+  const joinable = chosen.length > 1 && chosen.every((c) => c.project_id === chosen[0]!.project_id && c.version > 0 && !c.joined)
   return (
     <Page wide title="Video Library" about="Every clip and every original video, of all clients you work on.">
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -174,9 +179,20 @@ export function Library() {
       {picked.size > 0 && (
         <div role="region" aria-label="Selected clips" className="animate-dialog sticky bottom-4 z-20 mx-auto mt-6 flex w-fit items-center gap-3 rounded-panel border border-line bg-surface-3 py-2 pr-2 pl-4 shadow-float max-md:bottom-18">
           <span className="font-medium">{plural(picked.size, 'clip')} selected</span>
+          {joinable && <Button icon={Combine} onClick={() => setJoining(true)}>Join</Button>}
           <Button look="danger" icon={Trash2} onClick={() => setAsking(true)}>Delete</Button>
           <Button look="ghost" onClick={none}>Clear</Button>
         </div>
+      )}
+      {joining && (
+        <JoinClips
+          clips={chosen}
+          onClose={() => setJoining(false)}
+          onDone={() => {
+            setJoining(false)
+            none()
+          }}
+        />
       )}
       {asking && (
         <Confirm title={`Delete ${plural(picked.size, 'clip')}?`} action="Delete" busy={remove.isPending} error={remove.error} onConfirm={() => remove.mutate([...picked])} onClose={() => setAsking(false)}>

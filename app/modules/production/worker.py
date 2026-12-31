@@ -2,6 +2,8 @@
 
 Start as many of these as the machine has room for. They need no other coordination, and no separate scheduler: each
 one also does the housekeeping now and then.
+
+With --live it watches live streams instead, one at a time. They are only needed where VIDEO_LINKS is on.
 """
 from __future__ import annotations
 
@@ -28,7 +30,8 @@ POLL_S, BEAT_S, HOUSEKEEPING_S = 1.0, 15.0, 30.0
 
 
 class Worker:
-    def __init__(self) -> None:
+    def __init__(self, live: bool = False) -> None:
+        self.live = live
         self.name = f"{socket.gethostname()}:{os.getpid()}"
         self.stopping = threading.Event()
         self._cleaned = 0.0
@@ -43,7 +46,8 @@ class Worker:
 
     def _watch(self, lease: jobs.Lease, p: subprocess.Popen) -> str:
         """'ended', or why the job was stopped: 'cancel', 'lost', 'timeout', 'shutdown'."""
-        deadline = time.monotonic() + get_settings().job_timeout_min * 60
+        limits = get_settings()
+        deadline = time.monotonic() + (limits.live_max_hours * 3600 + 3600 if self.live else limits.job_timeout_min * 60)
         beat = extended = time.monotonic()
         while True:
             try:
@@ -100,12 +104,12 @@ class Worker:
             jobs.remove_unused_files()
 
     def forever(self) -> None:
-        beat = report_running(self.name, "worker", self.stopping)
+        beat = report_running(self.name, "live" if self.live else "worker", self.stopping)
         log.info("worker %s is ready", self.name)
         while not self.stopping.is_set():
             try:
                 self.housekeeping()
-                lease = jobs.claim(self.name)
+                lease = jobs.claim(self.name, self.live)
                 if lease:
                     self.work(lease)
                     continue
@@ -121,7 +125,7 @@ def main() -> None:
     hide_memory()
     setup_logging(get_settings().log_format)
     jobs.recover()  # also stops the start when the database login is missing or unsafe
-    worker = Worker()
+    worker = Worker("--live" in sys.argv[1:])
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: worker.stopping.set())
     worker.forever()

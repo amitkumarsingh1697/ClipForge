@@ -20,6 +20,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, func, select, update
 
+from app import live as studio
 from app import pipeline
 from app.config import get_settings
 from app.core import filter_proxy, storage
@@ -34,9 +35,10 @@ from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
 from app.modules.content import service as content
-from app.modules.content.models import Clip, ContentProject, SourceVideo
+from app.modules.content.models import Clip, ClipPicture, ClipVersion, ContentProject, SourceVideo
 from app.modules.drive import service as drive
 from app.modules.production import files, jobs
+from app.modules.production.live_store import store_for
 from app.modules.production.models import Job
 from app.modules.production.store import HostedJobStore
 from app.modules.social.platforms.base import NeedsReconnect
@@ -248,6 +250,47 @@ def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
         jobs.succeed(s, lease)
 
 
+# ---------------------------------------------------------------- watch a live stream
+def live(lease: jobs.Lease, stream_id: uuid.UUID, folder: Path) -> None:
+    """For hours. A restart of the server, or the next attempt, goes on where this one stopped."""
+    if not get_settings().video_links:
+        raise Refused("not_configured", "Live streams are not switched on for this server.")
+    row, _, brand = _load(lease, SourceVideo, stream_id)
+    try:
+        with tenant_session(lease.org_id) as s:
+            billing.need(s, "processing_minutes", 0.01)
+    except ApiError as e:
+        raise Refused(e.code, e.message) from None
+
+    recording: list[str] = []  # the stream was over already: what it left is a video like any other
+
+    def dispatch(task: str, job_id: str) -> None:
+        if task == "ingest_source_task":
+            return recording.append(job_id)
+        with tenant_session(lease.org_id) as s:
+            lease.check(s)
+            jobs.enqueue(s, "render", row.client_id, uuid.UUID(job_id))
+    store = store_for(row, lease.org_id, lease)
+    ctx = _context(lease, row, brand, folder, [])
+    with filter_proxy.running() as proxy, context.use(replace(
+            ctx, jobs=store, dispatch=dispatch, settings=ctx.settings.model_copy(update={"fetch_proxy": proxy}))):
+        studio.watch(stream_id.hex)
+    meta = store.get(stream_id.hex)["meta"]
+    watched, counted = (meta.get("live") or {}).get("watched_s") or 0, meta.get("counted_s") or 0
+    with tenant_session(lease.org_id) as s:
+        lease.check(s)
+        if watched > counted:
+            billing.count(s, "processing_seconds", watched - counted, f"live:{lease.token}", row.client_id)
+    store.update(stream_id.hex, meta={"counted_s": watched})
+    _stop_if_failed(store, stream_id)
+    with tenant_session(lease.org_id) as s:
+        jobs.succeed(s, lease, tell=not recording)
+        if recording:
+            s.execute(update(SourceVideo).where(SourceVideo.id == stream_id).values(
+                object_key=storage.new_key(lease.org_id, row.client_id, "source", ".mp4")))
+            jobs.enqueue(s, "ingest", row.client_id, stream_id)
+
+
 # ---------------------------------------------------------------- render a clip
 AROUND_S, ENOUGH_S = 30, 10  # of the original before and after a clip, for the editor
 
@@ -270,9 +313,12 @@ def _work_copy(clip: Clip, source: SourceVideo, raw: Path, folder: Path) -> dict
 def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     began = time.monotonic()
     clip, source, brand = _load(lease, Clip, clip_id)
+    if content.joined_of(clip):
+        return join(lease, clip, folder)
     ctx = _context(lease, clip, brand, folder, [])
     raw = files.source(source.object_key, source.bytes, folder)
-    ctx.jobs.update(clip_id.hex, status="queued", raw_path=str(raw), output_path=None, meta={"cover_path": None})
+    ctx.jobs.update(clip_id.hex, status="queued", raw_path=str(raw), output_path=None,
+                    meta={"cover_path": None, "cover_image": _own_cover(lease, clip, folder)})
     with context.use(ctx):
         out = pipeline.render_clip(clip_id.hex)
         _stop_if_failed(ctx.jobs, clip_id)
@@ -281,8 +327,24 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     if out is None:
         raise RuntimeError("the engine did not start the render")
     cover = Path(row["meta"]["cover_path"]) if row["meta"].get("cover_path") else None
-    info = probe(out)
-    work = _work_copy(clip, source, raw, folder)
+    _finish(lease, clip, began, folder, out, cover, row["meta"], copy, brand.kit_version, _work_copy(clip, source, raw, folder))
+
+
+def _own_cover(lease: jobs.Lease, clip: Clip, folder: Path) -> str | None:
+    if not (picture_id := clip.engine_meta.get("cover_picture")):
+        return None
+    with tenant_session(lease.org_id) as s:
+        picture = s.get(ClipPicture, uuid.UUID(picture_id))
+        if picture is None or picture.clip_id != clip.id:
+            return None
+    storage.fetch(picture.object_key, folder / "own_cover.jpg")
+    return str(folder / "own_cover.jpg")
+
+
+def _finish(lease: jobs.Lease, clip: Clip, began: float, folder: Path, out: Path, cover: Path | None, meta: dict, copy: dict,
+            kit_version: int | None, work: dict | None = None) -> None:
+    """Puts the finished files into storage, and makes them the next version of the clip."""
+    clip_id, info = clip.id, probe(out)
     with out.open("rb") as f:
         sha256 = hashlib.file_digest(f, "sha256").digest()
 
@@ -302,7 +364,7 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
         jobs.succeed(s, lease)
         billing.count(s, "render_seconds", time.monotonic() - began, f"render:{lease.token}", clip.client_id)
         content.save_render(
-            s, clip_id, row["meta"], copy=copy, brand_kit_version=brand.kit_version, video_sha256=sha256,
+            s, clip_id, meta, copy=copy, brand_kit_version=kit_version, video_sha256=sha256,
             video_key=key(attempt, "clip.mp4"), cover_key=key(attempt, "cover.jpg") if cover else None,
             bytes=out.stat().st_size, duration_s=info.duration, width=info.width, height=info.height)
         if work:
@@ -310,6 +372,48 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     for n in range(1, attempt):  # files of attempts that stopped between uploading and finishing
         for name in ("clip.mp4", "cover.jpg", "work.mp4", "strip.jpg"):
             storage.delete(key(n, name))
+
+
+JOIN_STAGES = [("render", "Join the clips into one video"), ("finish", "Save the video")]
+
+
+def join(lease: jobs.Lease, clip: Clip, folder: Path) -> None:
+    """One video out of finished ones. Their texts and captions come along, moved to where they are now."""
+    began = time.monotonic()
+    ids = [uuid.UUID(p["version"]) for p in content.joined_of(clip)]
+    with tenant_session(lease.org_id) as s:
+        found = {v.id: v for v in s.scalars(select(ClipVersion).where(ClipVersion.id.in_(ids)))}
+    if len(found) < len(ids):
+        raise Refused("not_found", "One of these clips was deleted in the meantime.")
+    parts, ctx = [found[i] for i in ids], _context(lease, clip, _load(lease, Clip, clip.id)[2], folder, [])
+    ctx.jobs.update(clip.id.hex, status="rendering")
+    with context.use(ctx):
+        progress.start(clip.id.hex, JOIN_STAGES)
+        tell = progress.Stepper(clip.id.hex)
+        tell("render", detail=f"Joining {len(parts)} clips", pct=0)
+        paths = []
+        for n, part in enumerate(parts):
+            paths.append(folder / f"part{n}.mp4")
+            storage.fetch(part.video_key, paths[-1])
+        out = video_editor.concat_clips(paths, folder / "joined.mp4", *video_editor.format_size(clip.format),
+                                        on_progress=lambda p: tell("render", pct=p))
+        tell("render", "done")
+        tell("finish", "done")
+        cues, words, at = [], [], 0.0
+        for part, path in zip(parts, paths, strict=True):
+            spec, length = part.edit_spec, probe(path).duration
+            cues += [[c[0] + at, c[1] + at, *c[2:]] for c in spec.get("cues") or []]
+            words += [[w[0] - spec["start_s"] + at, w[1] - spec["start_s"] + at, *w[2:]]
+                      for w in (spec.get("words") or {}).get("items") or [] if spec["start_s"] <= w[0] < spec["end_s"]]
+            at += length
+        ctx.jobs.update(clip.id.hex, status="awaiting_approval", start_s=0.0, end_s=at, error=None,
+                        meta={"cues": cues, "hook_text": parts[0].edit_spec.get("hook_text"), "words": {"from": 0.0, "to": at, "items": words}})
+        row = ctx.jobs.get(clip.id.hex)
+        copy = pipeline.post_package(row["title"] or "", row["meta"])
+    cover = folder / "cover.jpg" if parts[0].cover_key else None
+    if cover:
+        storage.fetch(parts[0].cover_key, cover)
+    _finish(lease, clip, began, folder, out, cover, row["meta"], copy, None)  # the parts may have had different looks
 
 
 # ---------------------------------------------------------------- a picture of a brand kit
@@ -397,7 +501,7 @@ def main(org_id: str, job_id: str, token: str) -> int:
         with tenant_session(lease.org_id) as s:
             lease.check(s)
             job = s.get(Job, lease.job_id)
-        {"ingest": ingest, "render": render, "preview": preview, "write": write}[job.kind](lease, job.subject_id, folder)
+        {"ingest": ingest, "render": render, "preview": preview, "write": write, "live": live}[job.kind](lease, job.subject_id, folder)
         return FINISHED
     except Refused as e:
         jobs.fail(lease, e.code, e.message)

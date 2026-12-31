@@ -113,7 +113,7 @@ def _mark_subject(s: TenantSession, job: Job, status: str, error: str | None) ->
             status="failed" if status == "failed" else "writing", error=error))
         return
     values = {"engine_status": status, "error": error, "updated_at": func.clock_timestamp()}
-    if job.kind == "ingest":
+    if job.kind in ("ingest", "live"):
         model, values["status"] = SourceVideo, {"queued": "pending"}.get(status, status)
     else:
         model, values["render_status"] = Clip, status
@@ -121,10 +121,10 @@ def _mark_subject(s: TenantSession, job: Job, status: str, error: str | None) ->
 
 
 # ---------------------------------------------------------------- for workers
-def claim(worker: str) -> Lease | None:
+def claim(worker: str, live: bool = False) -> Lease | None:
     if not switched_on("processing"):
         return None
-    row = claim_from("system_claim_job", worker, LEASE_S)
+    row = claim_from("system_claim_live_job" if live else "system_claim_job", worker, LEASE_S)
     return Lease(*row) if row else None
 
 
@@ -136,12 +136,14 @@ def heartbeat(lease: Lease) -> str:
     return "lost" if cancel is None else "cancel" if cancel else "ok"
 
 
-def succeed(s: TenantSession, lease: Lease) -> Job:
+def succeed(s: TenantSession, lease: Lease, tell: bool = True) -> Job:
     """In the transaction that saves the result: either both are saved or neither."""
     job = lease.take(s)
     job.status, job.finished_at, job.lease_until = "succeeded", datetime.now(UTC), None
     if job.kind == "ingest":
         _tell(s, job, "video_ready", "The best moments of {video} were found", None)
+    elif job.kind == "live" and tell:
+        _tell(s, job, "video_ready", "Watching {video} has ended", None)
     return job
 
 
@@ -151,25 +153,29 @@ def fail(lease: Lease, code: str, message: str) -> None:
         _end(s, lease.take(s), "failed", code, message)
 
 
+FAILED = {"ingest": "{video} could not be processed", "live": "{video} is not watched any more"}
+
+
 def _end(s: TenantSession, job: Job, status: str, code: str, message: str) -> None:
     job.status, job.error_code, job.error = status, code, message
     job.finished_at, job.lease_until = datetime.now(UTC), None
     _mark_subject(s, job, "failed", message)
     if status == "failed":
-        _tell(s, job, "failed", "{video} could not be processed" if job.kind == "ingest" else "{video} could not be made", message)
+        _tell(s, job, "failed", FAILED.get(job.kind, "{video} could not be made"), message)
 
 
 def _tell(s: TenantSession, job: Job, kind: str, words: str, excerpt: str | None) -> None:
     """Whoever added the video, who edits the clip, and who leads the project."""
-    if job.kind not in ("ingest", "render"):
+    if job.kind not in ("ingest", "render", "live"):
         return
-    row = s.get(SourceVideo if job.kind == "ingest" else Clip, job.subject_id)
+    clip_job = job.kind == "render"
+    row = s.get(Clip if clip_job else SourceVideo, job.subject_id)
     if row is None:
         return
-    source = row if job.kind == "ingest" else s.get(SourceVideo, row.source_id)
+    source = s.get(SourceVideo, row.source_id) if clip_job else row
     owner = s.scalar(select(ContentProject.owner_membership_id).where(ContentProject.id == row.project_id))
-    editor, clip = (None, None) if job.kind == "ingest" else (row.editor_membership_id, row.id)
-    words = words.replace("{video}", f"“{row.title}”" if row.title else "A video" if job.kind == "ingest" else "A clip")
+    editor, clip = (row.editor_membership_id, row.id) if clip_job else (None, None)
+    words = words.replace("{video}", f"“{row.title}”" if row.title else "A clip" if clip_job else "A video")
     notifications.tell(s, None, f"{kind}:{job.id}:{job.lease_token}", job.client_id, words,
                        f"projects/{row.project_id}" + (f"?clip={clip}" if clip else ""),
                        (kind, {owner, editor, source.created_by}), clip_id=clip, excerpt=excerpt)
@@ -223,7 +229,7 @@ def _load(s: TenantSession, ctx: Context, job_id: uuid.UUID) -> Job:
 
 
 def listing(ctx: Context, limit: int, client_id: uuid.UUID | None, status: str | None) -> list[Job]:
-    q = select(Job).where(Job.kind.in_(("ingest", "render")), Job.client_id.in_(clients.visible_ids(ctx))).order_by(Job.created_at.desc(), Job.id)
+    q = select(Job).where(Job.kind.in_(("ingest", "render", "live")), Job.client_id.in_(clients.visible_ids(ctx))).order_by(Job.created_at.desc(), Job.id)
     if client_id:
         q = q.where(Job.client_id == client_id)
     if status:
@@ -245,6 +251,9 @@ def cancel(ctx: Context, job_id: uuid.UUID) -> Job:
         job = _load(s, ctx, job_id)
         if job.status == "queued":
             _end(s, job, "cancelled", "cancelled", "Cancelled.")
+        elif job.status == "running" and job.kind == "live":  # saves what it has, and ends by itself
+            s.execute(update(SourceVideo).where(SourceVideo.id == job.subject_id).values(
+                engine_meta=SourceVideo.engine_meta.op("||")(func.jsonb_build_object("stop_requested", True))))
         elif job.status == "running":
             job.cancel_requested = True
         else:
@@ -268,6 +277,9 @@ def retry(ctx: Context, job_id: uuid.UUID) -> Job:
         if job.status not in ("failed", "cancelled"):
             raise ApiError(409, "wrong_state", "Only a job that failed or was cancelled can be tried again.")
         billing.need_open(s)
+        if job.kind == "live":
+            s.execute(update(SourceVideo).where(SourceVideo.id == job.subject_id).values(
+                engine_meta=SourceVideo.engine_meta.op("-")("stop_requested")))
         job.status, job.attempt, job.cancel_requested = "queued", 0, False
         job.error = job.error_code = job.finished_at = None
         job.run_after = datetime.now(UTC)

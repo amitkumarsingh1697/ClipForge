@@ -24,7 +24,7 @@ from app.modules.billing import invoices
 from app.modules.billing.models import Invoice
 from app.modules.brands.models import Brand
 from app.modules.clients.models import Client
-from app.modules.content.models import Clip, ClipVersion
+from app.modules.content.models import Clip, ClipPicture, ClipVersion
 from app.modules.identity import service as identity
 from app.modules.leaving.models import Export
 from app.modules.notifications import service as notifications
@@ -43,6 +43,7 @@ README = """{name}: everything that ClipForge kept, {day}
 data/      One file for each kind of thing, in JSON. The ids connect them: a clip's project_id is the id of its project.
 clips/     The newest finished version of every clip, with its cover and its captions.
 logos/     The logos of the agency and of the brands.
+covers/    The pictures that were uploaded for covers.
 invoices/  What was paid for ClipForge.
 
 Not in here: your original videos, because you gave them to us and they are deleted after some time, older versions of
@@ -134,6 +135,8 @@ def _files(s: TenantSession) -> list[tuple[str, str | None, bytes | None]]:
             found.append((base + ".jpg", v.cover_key, None))
         if cues := v.edit_spec.get("cues"):
             found.append((base + ".srt", None, subtitles.srt(cues).encode()))
+    for picture, clip in s.execute(select(ClipPicture, Clip).join(Clip, Clip.id == ClipPicture.clip_id).order_by(ClipPicture.created_at)):
+        found.append((f"covers/{names[clip.client_id]}/{_name(clip.title, 'clip')} {str(picture.id)[:8]}.jpg", picture.object_key, None))
     for i in s.scalars(select(Invoice).order_by(Invoice.number)):
         found.append((f"invoices/{i.number.replace('/', '-')}.pdf", None, invoices.draw(i)))
     return found

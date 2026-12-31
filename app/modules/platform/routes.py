@@ -56,7 +56,7 @@ class JobCount(BaseModel):
 
 class Process(BaseModel):
     name: str
-    kind: Literal["worker", "courier"]
+    kind: Literal["worker", "courier", "live"]
     started_at: datetime
     seen_at: datetime
     alive: bool

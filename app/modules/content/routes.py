@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal, get_args
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Body, Depends, Query, Response
 
 from app.config import get_settings
 from app.core import storage
@@ -13,10 +14,10 @@ from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.paging import after, marker
 from app.modules.clients import service as clients
-from app.modules.content import service
-from app.modules.content.schemas import (Assignment, CheckList, ClipOut, ClipPage, Dashboard, DayCount, Editing,
-                                         Effects, LinksAllowed, Media, NewLink, NewProject, NewSource, NewVersion,
-                                         Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
+from app.modules.content import live, service
+from app.modules.content.schemas import (Assignment, CheckList, ClipOut, ClipPage, Dashboard, Join, Picture, DayCount, Editing,
+                                         Effects, LinksAllowed, LiveOut, LiveState, Media, MomentClip, MomentOut, NewLink, NewProject, NewSource,
+                                         NewStream, NewVersion, Options, Part, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
                                          StageCount, Task, VersionList, VersionOut, WorkList)
 from app.modules.workspaces.deps import require
 from app.services import subtitles
@@ -118,6 +119,8 @@ def _sources(ctx: Context, found: list) -> list[SourceOut]:
     jobs = service.latest_jobs(ctx, [v.id for v in found])
     for v in found:
         v.progress, v.job = _progress(v.engine_meta), jobs.get(v.id)
+        v.live = v.origin == "live" and v.live_id is None
+        v.rights = v.engine_meta.get("rights") if v.origin in ("url", "live") else None
     return [SourceOut.model_validate(v) for v in found]
 
 
@@ -149,6 +152,49 @@ def add_link(body: NewLink, ctx: Make) -> SourceOut:
     return _sources(ctx, [made])[0]
 
 
+# ---------------------------------------------------------------- live streams
+@router.post("/live", status_code=201)
+def watch_stream(body: NewStream, ctx: Make) -> SourceOut:
+    """A stream on YouTube, Twitch and other sites. Its best moments are saved while it runs."""
+    more = {"pick_first": body.pick_first, "live_transcript": body.live_transcript}
+    if body.live_transcript:
+        more["listen_for"] = body.listen_for
+    return _sources(ctx, [live.add(ctx, body.project_id, body.url, body.title, body.options.model_dump(exclude_none=True) | more)])[0]
+
+
+@router.get("/live/{source_id}")
+def get_stream(source_id: uuid.UUID, ctx: See) -> LiveOut:
+    row, moments = live.state(ctx, source_id)
+    meta = row.engine_meta
+    now, options = meta.get("live"), meta.get("options") or {}
+    return LiveOut(
+        source=_sources(ctx, [row])[0], url=row.origin_name, stopping=bool(meta.get("stop_requested")),
+        pick_first=bool(options.get("pick_first")), live_transcript=bool(options.get("live_transcript")),
+        silent_s=max(0.0, time.time() - now["seen_at"]) if now else None, state=LiveState.model_validate(now) if now else None,
+        moments=[MomentOut(id=m.id, title=m.title, state=m.engine_status, video_url=url,
+                           clips=[MomentClip.model_validate(c) for c in clips],
+                           **{k: m.engine_meta[k] for k in ("reason", "said", "at_s", "length_s", "start_s", "end_s")})
+                 for m, clips, url in moments])
+
+
+@router.post("/live/{source_id}/mark", status_code=202)
+def mark_moment(source_id: uuid.UUID, ctx: Make) -> None:
+    """Save what just happened as a moment. It is there a few seconds later."""
+    live.mark(ctx, source_id)
+
+
+@router.post("/moments/{moment_id}/clips", status_code=202)
+def clip_moment(moment_id: uuid.UUID, body: Part, ctx: Make) -> None:
+    """Make clips of this part of a moment, one for each shape."""
+    live.choose(ctx, moment_id, body.start_s, body.end_s)
+
+
+@router.delete("/moments/{moment_id}", status_code=204)
+def drop_moment(moment_id: uuid.UUID, ctx: Make) -> None:
+    """Only one that no clip was made of."""
+    live.drop(ctx, moment_id)
+
+
 @router.get("/sources/{source_id}")
 def get_source(source_id: uuid.UUID, ctx: See) -> SourceOut:
     return _sources(ctx, [service.source(ctx, source_id)])[0]
@@ -168,7 +214,7 @@ def clips_out(ctx: Context, found: list[tuple]) -> list[ClipOut]:
         clip.assignee = people.get(clip.editor_membership_id)
         clip.version, clip.progress, clip.job = v.version if v else 0, _progress(clip.engine_meta), jobs.get(clip.id)
         clip.note = clip.engine_meta.get("caption_note")
-        clip.why = clip.engine_meta.get("why")
+        clip.why, clip.joined = clip.engine_meta.get("why"), len(service.joined_of(clip))
         clip.duration_s = v.duration_s if v else clip.end_s - clip.start_s
         clip.cover_url = storage.cover_link(v.cover_key) if v and v.cover_key else None
     return [ClipOut.model_validate(clip) for clip, _ in found]
@@ -187,6 +233,12 @@ def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UU
                              source_id=source_id, render_status=render_status, review_status=review_status, mine=mine,
                              find=q, made_on=made_on, unplanned=unplanned)
     return ClipPage(items=clips_out(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
+
+
+@router.post("/clips/join", status_code=201)
+def join_clips(body: Join, ctx: Edit) -> ClipOut:
+    """Makes one longer video of finished clips. It is a new clip, and the others stay as they are."""
+    return clips_out(ctx, [service.clip(ctx, service.join(ctx, body.clip_ids, body.title))])[0]
 
 
 @router.get("/clips/{clip_id}")
@@ -232,12 +284,21 @@ def get_checks(clip_id: uuid.UUID, ctx: See) -> CheckList:
 @router.get("/clips/{clip_id}/editing")
 def get_editing(clip_id: uuid.UUID, ctx: Edit) -> Editing:
     found = service.editing(ctx, clip_id)
-    copy = found["work_copy"]
+    copy, picture = found["work_copy"], found["cover_picture"]
+    if picture:
+        picture["url"] = storage.link(picture.pop("key"), "image/jpeg")
     if copy:
         copy["video_url"] = storage.link(copy.pop("video"), "video/mp4")
         copy["strip_url"] = storage.link(copy.pop("strip"), "image/jpeg")
     found["effects"] = Effects(**{k: v for k, v in found["effects"].items() if k in Effects.model_fields})
     return Editing(**found)
+
+
+@router.post("/clips/{clip_id}/pictures", status_code=201)
+def add_picture(clip_id: uuid.UUID, picture: Annotated[bytes, Body(media_type="image/jpeg")], ctx: Edit) -> Picture:
+    """An own picture for the cover. A new version with `cover_picture` uses it."""
+    new = service.add_picture(ctx, clip_id, picture)
+    return Picture(id=new.id, url=storage.link(new.object_key, "image/jpeg"))
 
 
 @router.post("/clips/{clip_id}/versions/{number}/restore")

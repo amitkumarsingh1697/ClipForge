@@ -1174,6 +1174,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clips/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join Clips
+         * @description Makes one longer video of finished clips. It is a new clip, and the others stay as they are.
+         */
+        post: operations["join_clips_api_v1_orgs__org_id__clips_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clips/{clip_id}": {
         parameters: {
             query?: never;
@@ -1313,6 +1333,26 @@ export interface paths {
         get: operations["get_media_api_v1_orgs__org_id__clips__clip_id__media_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Picture
+         * @description An own picture for the cover. A new version with `cover_picture` uses it.
+         */
+        post: operations["add_picture_api_v1_orgs__org_id__clips__clip_id__pictures_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1645,6 +1685,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Watch Stream
+         * @description A stream on YouTube, Twitch and other sites. Its best moments are saved while it runs.
+         */
+        post: operations["watch_stream_api_v1_orgs__org_id__live_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/live/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Stream */
+        get: operations["get_stream_api_v1_orgs__org_id__live__source_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/live/{source_id}/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Moment
+         * @description Save what just happened as a moment. It is there a few seconds later.
+         */
+        post: operations["mark_moment_api_v1_orgs__org_id__live__source_id__mark_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/logo": {
         parameters: {
             query?: never;
@@ -1696,6 +1793,46 @@ export interface paths {
         head?: never;
         /** Change Member */
         patch: operations["change_member_api_v1_orgs__org_id__members__member_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/moments/{moment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Drop Moment
+         * @description Only one that no clip was made of.
+         */
+        delete: operations["drop_moment_api_v1_orgs__org_id__moments__moment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/moments/{moment_id}/clips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clip Moment
+         * @description Make clips of this part of a moment, one for each shape.
+         */
+        post: operations["clip_moment_api_v1_orgs__org_id__moments__moment_id__clips_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/notification-choices": {
@@ -3151,6 +3288,15 @@ export interface components {
             /** Target Views */
             target_views?: number | null;
         };
+        /** Buffer */
+        Buffer: {
+            /** Held S */
+            held_s: number;
+            /** Keep S */
+            keep_s: number;
+            /** Last Piece S */
+            last_piece_s: number;
+        };
         /** Buyer */
         Buyer: {
             /** Address */
@@ -3282,13 +3428,26 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** Chat */
+        Chat: {
+            /** Error */
+            error: string | null;
+            /** Messages */
+            messages: number;
+            /** Name */
+            name: string;
+            /** Normal Per Min */
+            normal_per_min: number;
+            /** Per Min */
+            per_min: number;
+        };
         /** Check */
         Check: {
             /**
              * Kind
              * @enum {string}
              */
-            kind: "sensitive" | "texts" | "hook" | "context" | "captions" | "sound" | "brand" | "duplicate";
+            kind: "rights" | "sensitive" | "texts" | "hook" | "context" | "captions" | "sound" | "brand" | "duplicate";
             /** Text */
             text: string;
         };
@@ -3483,6 +3642,8 @@ export interface components {
              */
             id: string;
             job: components["schemas"]["Work"] | null;
+            /** Joined */
+            joined: number;
             /** Note */
             note: string | null;
             /** Progress */
@@ -3799,6 +3960,8 @@ export interface components {
             duration_s: number | null;
             /** Height */
             height: number | null;
+            /** Joined */
+            joined: boolean;
             /** Width */
             width: number | null;
         };
@@ -3809,6 +3972,7 @@ export interface components {
         Editing: {
             /** Caption */
             caption: string | null;
+            cover_picture: components["schemas"]["Picture"] | null;
             /** Cover Text */
             cover_text: string | null;
             /** Cover Time */
@@ -3979,6 +4143,13 @@ export interface components {
              */
             email: string;
         };
+        /** Gap */
+        Gap: {
+            /** At */
+            at: number;
+            /** S */
+            s: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -4120,7 +4291,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "ingest" | "render";
+            kind: "ingest" | "render" | "live";
             /** Progress */
             progress: components["schemas"]["Step"][];
             /** Project Id */
@@ -4139,6 +4310,16 @@ export interface components {
             subject_id: string;
             /** Title */
             title: string | null;
+        };
+        /**
+         * Join
+         * @description Finished clips of one project, in the order in which they are shown.
+         */
+        Join: {
+            /** Clip Ids */
+            clip_ids: string[];
+            /** Title */
+            title?: string | null;
         };
         /**
          * Judged
@@ -4296,6 +4477,68 @@ export interface components {
             /** Allowed */
             allowed: boolean;
         };
+        /** LiveEvent */
+        LiveEvent: {
+            /** At */
+            at: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "start" | "moment" | "mark" | "lost" | "back" | "problem" | "end";
+            /** Text */
+            text: string;
+        };
+        /** LiveLine */
+        LiveLine: {
+            /** At */
+            at: number;
+            /** Text */
+            text: string;
+        };
+        /** LiveOut */
+        LiveOut: {
+            /** Live Transcript */
+            live_transcript: boolean;
+            /** Moments */
+            moments: components["schemas"]["MomentOut"][];
+            /** Pick First */
+            pick_first: boolean;
+            /** Silent S */
+            silent_s: number | null;
+            source: components["schemas"]["SourceOut"];
+            state: components["schemas"]["LiveState"] | null;
+            /** Stopping */
+            stopping: boolean;
+            /** Url */
+            url: string;
+        };
+        /**
+         * LiveState
+         * @description What is known of a stream, written every few seconds while it is watched.
+         */
+        LiveState: {
+            buffer: components["schemas"]["Buffer"];
+            chat: components["schemas"]["Chat"] | null;
+            /** Events */
+            events: components["schemas"]["LiveEvent"][];
+            /** Gaps */
+            gaps: components["schemas"]["Gap"][];
+            /** Levels */
+            levels: number[][];
+            /** Lines */
+            lines: components["schemas"]["LiveLine"][];
+            /** Missed S */
+            missed_s: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "watching" | "reconnecting" | "ended" | "failed";
+            transcript: components["schemas"]["Transcript"] | null;
+            /** Watched S */
+            watched_s: number;
+        };
         /** Login */
         Login: {
             /**
@@ -4393,6 +4636,61 @@ export interface components {
         ModelList: {
             /** Items */
             items: string[];
+        };
+        /** MomentClip */
+        MomentClip: {
+            /** End S */
+            end_s: number;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "vertical" | "portrait" | "square" | "landscape";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Render Status
+             * @enum {string}
+             */
+            render_status: "queued" | "rendering" | "ready" | "failed";
+            /** Start S */
+            start_s: number;
+            /** Title */
+            title: string | null;
+        };
+        /** MomentOut */
+        MomentOut: {
+            /** At S */
+            at_s: number;
+            /** Clips */
+            clips: components["schemas"]["MomentClip"][];
+            /** End S */
+            end_s: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Length S */
+            length_s: number;
+            /** Reason */
+            reason: string;
+            /** Said */
+            said: string;
+            /** Start S */
+            start_s: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "made";
+            /** Title */
+            title: string | null;
+            /** Video Url */
+            video_url: string | null;
         };
         /** NewBrand */
         NewBrand: {
@@ -4686,6 +4984,35 @@ export interface components {
              */
             upload_id: string;
         };
+        /** NewStream */
+        NewStream: {
+            /**
+             * Listen For
+             * @default []
+             */
+            listen_for: string[];
+            /**
+             * Live Transcript
+             * @default false
+             */
+            live_transcript: boolean;
+            /** @default {} */
+            options: components["schemas"]["Options"];
+            /**
+             * Pick First
+             * @default true
+             */
+            pick_first: boolean;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Title */
+            title?: string | null;
+            /** Url */
+            url: string;
+        };
         /** NewTemplate */
         NewTemplate: {
             /**
@@ -4757,6 +5084,8 @@ export interface components {
             captions_language?: ("en" | "hi" | "bn" | "mr" | "ta" | "te" | "gu" | "kn" | "ml" | "pa" | "ur" | "ar" | "cs" | "da" | "de" | "el" | "es" | "fi" | "fr" | "he" | "hu" | "id" | "it" | "ms" | "nl" | "no" | "pl" | "pt" | "ro" | "ru" | "sv" | "sw" | "tr" | "uk" | "vi") | "spoken" | null;
             /** Cover Intro */
             cover_intro?: boolean | null;
+            /** Cover Picture */
+            cover_picture?: string | null;
             /** Cover Text */
             cover_text?: string | null;
             /** Cover Time */
@@ -4923,6 +5252,13 @@ export interface components {
             /** Waiting */
             waiting: number;
         };
+        /** Part */
+        Part: {
+            /** End S */
+            end_s: number;
+            /** Start S */
+            start_s: number;
+        };
         /** PartLink */
         PartLink: {
             /** Number */
@@ -4964,6 +5300,16 @@ export interface components {
              * @enum {string}
              */
             platform: "youtube" | "instagram" | "facebook" | "tiktok";
+        };
+        /** Picture */
+        Picture: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
         };
         /**
          * PlanChange
@@ -5406,7 +5752,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "worker" | "courier";
+            kind: "worker" | "courier" | "live";
             /** Name */
             name: string;
             /**
@@ -5880,6 +6226,26 @@ export interface components {
             /** State */
             state: string;
         };
+        /**
+         * Rights
+         * @description How likely a claim is, guessed from what the site shows about the video. Not legal advice.
+         */
+        Rights: {
+            /** Advice */
+            advice: string[];
+            /**
+             * Monetised
+             * @enum {string}
+             */
+            monetised: "likely" | "unlikely" | "unknown";
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high" | "unknown";
+        };
         /** RoleList */
         RoleList: {
             /** Items */
@@ -6122,6 +6488,8 @@ export interface components {
              */
             id: string;
             job: components["schemas"]["Work"] | null;
+            /** Live */
+            live: boolean;
             /** Progress */
             progress: components["schemas"]["Step"][];
             /**
@@ -6129,6 +6497,7 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            rights: components["schemas"]["Rights"] | null;
             /**
              * Status
              * @enum {string}
@@ -6346,6 +6715,13 @@ export interface components {
             saves: components["schemas"]["Total"];
             shares: components["schemas"]["Total"];
             views: components["schemas"]["Total"];
+        };
+        /** Transcript */
+        Transcript: {
+            /** Error */
+            error: string | null;
+            /** Left Out */
+            left_out: number;
         };
         /** Turn */
         Turn: {
@@ -9317,6 +9693,41 @@ export interface operations {
             };
         };
     };
+    join_clips_api_v1_orgs__org_id__clips_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Join"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_clip_api_v1_orgs__org_id__clips__clip_id__get: {
         parameters: {
             query?: never;
@@ -9673,6 +10084,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Media"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_picture_api_v1_orgs__org_id__clips__clip_id__pictures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Picture"];
                 };
             };
             /** @description Validation Error */
@@ -10476,6 +10923,105 @@ export interface operations {
             };
         };
     };
+    watch_stream_api_v1_orgs__org_id__live_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewStream"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stream_api_v1_orgs__org_id__live__source_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_moment_api_v1_orgs__org_id__live__source_id__mark_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_workspace_logo_api_v1_orgs__org_id__logo_put: {
         parameters: {
             query?: never;
@@ -10625,6 +11171,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    drop_moment_api_v1_orgs__org_id__moments__moment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moment_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clip_moment_api_v1_orgs__org_id__moments__moment_id__clips_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moment_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Part"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

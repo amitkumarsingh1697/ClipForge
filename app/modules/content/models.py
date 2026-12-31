@@ -54,6 +54,10 @@ class SourceVideo(HasId, TenantOwned, Base):
         ForeignKeyConstraint(["org_id", "client_id", "project_id"],
                              ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
                              ondelete="CASCADE"),
+        ForeignKeyConstraint(["org_id", "project_id", "live_id"],
+                             ["source_videos.org_id", "source_videos.project_id", "source_videos.id"],
+                             name="source_videos_live_fkey", ondelete="CASCADE"),
+        Index("source_videos_live_idx", "org_id", "live_id", postgresql_where=text("live_id IS NOT NULL")),
         Index("source_videos_client_idx", "org_id", "client_id", text("created_at DESC")))
 
     client_id: Mapped[uuid.UUID]
@@ -61,6 +65,7 @@ class SourceVideo(HasId, TenantOwned, Base):
     origin: Mapped[str]
     origin_name: Mapped[str | None]
     drive_file_id: Mapped[str | None]
+    live_id: Mapped[uuid.UUID | None]  # a moment of this stream
     title: Mapped[str | None]
     object_key: Mapped[str | None] = mapped_column(unique=True)
     bytes: Mapped[int | None] = mapped_column(BigInteger)
@@ -126,6 +131,17 @@ class Clip(HasId, TenantOwned, Base):
     engine_meta: Mapped[dict] = mapped_column(server_default=text("'{}'"))
     created_at: Mapped[datetime] = now_column()
     updated_at: Mapped[datetime] = now_column()
+
+
+class ClipPicture(HasId, TenantOwned, Base):
+    """Somebody's own picture for the cover. It stays as long as the clip, because older versions may show it."""
+    __tablename__ = "clip_pictures"
+    __table_args__ = (ForeignKeyConstraint(["org_id", "clip_id"], ["clips.org_id", "clips.id"], ondelete="CASCADE"),
+                      Index("clip_pictures_org_id_clip_id_idx", "org_id", "clip_id"))
+
+    clip_id: Mapped[uuid.UUID]
+    object_key: Mapped[str]
+    created_at: Mapped[datetime] = now_column()
 
 
 class ClipVersion(HasId, TenantOwned, Base):

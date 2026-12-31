@@ -70,6 +70,7 @@ export function differences(a: Version, b: Version): Difference[] {
   add('Hook', x.hook ? words(x.hook_text) : 'None', y.hook ? words(y.hook_text) : 'None')
   add('Text for posts', words(a.copy.instagram), words(b.copy.instagram))
   add('Text on the cover', words(x.cover_text), words(y.cover_text))
+  if ((x.cover_picture ?? null) !== (y.cover_picture ?? null)) add('Picture on the cover', x.cover_picture ? 'An own picture' : 'From the clip', y.cover_picture ? (x.cover_picture ? 'Another own picture' : 'An own picture') : 'From the clip')
   const part = (s: Record<string, unknown>) => `${duration(Number(s.start_s))} to ${duration(Number(s.end_s))}`
   if (x.start_s !== y.start_s || x.end_s !== y.end_s) found.push({ what: 'Part of the video', before: part(x), after: part(y) })
   add('Length', duration(a.duration_s), duration(b.duration_s))

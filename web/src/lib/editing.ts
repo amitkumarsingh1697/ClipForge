@@ -13,6 +13,7 @@ export type Draft = {
   hook: string
   cover_text: string
   cover_at: number | null // null: the engine picks the best frame
+  cover_picture: Schemas['Picture'] | null // an own one, instead of a moment
   start: number
   end: number
   crop: number | null // null: the engine follows whoever speaks
@@ -29,7 +30,7 @@ export function draftOf(e: Editing): Draft {
   const { caption_style, captions_language, ...on } = e.effects
   return {
     title: e.title ?? '', caption: e.caption ?? '', hook: e.hook ?? '', cover_text: e.cover_text ?? '',
-    cover_at: e.cover_time == null ? null : e.start_s + e.cover_time, start: e.start_s, end: e.end_s, crop: e.crop, moves: e.crop_moves, lines: e.lines,
+    cover_at: e.cover_time == null ? null : e.start_s + e.cover_time, cover_picture: e.cover_picture, start: e.start_s, end: e.end_s, crop: e.crop, moves: e.crop_moves, lines: e.lines,
     effects: { ...(on as Record<Switch, boolean>), caption_style: caption_style ?? 'pop', captions_language: captions_language ?? 'spoken' },
   }
 }
@@ -94,6 +95,7 @@ export function changes(base: Draft, now: Draft): Changes {
   if (JSON.stringify(now.moves) !== JSON.stringify(base.moves)) out.crop_moves = now.moves
   // Counted from the start of the clip. The API itself moves a frame that stays the same
   if (now.cover_at !== base.cover_at) out.cover_time = now.cover_at === null ? null : Math.max(0, now.cover_at - now.start)
+  if (now.cover_picture?.id !== base.cover_picture?.id) out.cover_picture = now.cover_picture?.id ?? null
   if (now.lines !== base.lines) {
     const lines = now.lines.filter((l) => l.text.trim())
     if (JSON.stringify(lines) !== JSON.stringify(base.lines)) out.lines = lines

@@ -259,6 +259,11 @@ const project = createRoute({
   validateSearch: (s: Record<string, unknown>): { clip?: string; after?: string } => ({ clip: id(s.clip), after: cursor(s.after) }),
   component: lazyRouteComponent(() => import('./pages/content/Project'), 'ProjectPage'),
 })
+const live = createRoute({
+  getParentRoute: () => workspace,
+  path: '/projects/$projectId/live/$sourceId',
+  component: lazyRouteComponent(() => import('./pages/content/Live'), 'LivePage'),
+})
 type LibrarySearch = { show?: 'videos'; client?: string; status?: Clip['render_status'] | Clip['review_status'] | Source['status']; day?: string; q?: string; after?: string; clip?: string }
 const library = createRoute({
   getParentRoute: () => workspace,
@@ -408,6 +413,7 @@ export const router = createRouter({
         campaign,
         projects,
         project,
+        live,
         library,
         clipEditor,
         texts,

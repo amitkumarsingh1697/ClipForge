@@ -66,12 +66,15 @@ def brand(text: str, voice: dict) -> Iterable[tuple[str, str]]:
 
 
 def find(meta: dict, *, start: float, end: float, title: str, copy: dict | None = None, voice: dict | None = None,
-         older_look: bool = False, same_moment: str | None = None, same_title: bool = False) -> list[dict]:
+         older_look: bool = False, same_moment: str | None = None, same_title: bool = False,
+         rights: dict | None = None) -> list[dict]:
     """[{"kind", "text"}], the most important first. `meta` as the engine keeps it for a finished clip. `copy`: the texts
     for the platforms. `same_moment`: the title of another clip that shows much of this one."""
     out: list[tuple[str, str]] = []
     why, voice = meta.get("why") or {}, voice or {}
     parts = why.get("parts") or {}
+    if (rights or {}).get("risk") in ("medium", "high"):
+        out.append(("rights", f"The copyright risk of the original looks {rights['risk']}. {rights['reasons'][0]}"))
     if why.get("flags"):
         out.append(("sensitive", f"It may need the client's consent: {', '.join(why['flags'])}."))
     if meta.get("caption_note"):

@@ -114,6 +114,7 @@ def main() -> int:
         processes.append(subprocess.Popen(api, cwd=ROOT))
         if not a.no_worker:
             processes.append(subprocess.Popen([sys.executable, "-m", "app.modules.production.worker"], cwd=ROOT))
+            processes.append(subprocess.Popen([sys.executable, "-m", "app.modules.production.worker", "--live"], cwd=ROOT))
         processes.append(subprocess.Popen([sys.executable, "-m", "app.courier"], cwd=ROOT))
         print(f"ClipForge for agencies: {os.environ['PUBLIC_URL']}   (Ctrl+C stops it)", flush=True)
         seen: set[Path] = set()

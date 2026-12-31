@@ -121,7 +121,7 @@ def size(key: str) -> int | None:
 _covers: dict[tuple, tuple[float, str]] = {}  # what: (when it was signed, the link)
 
 
-def cover_link(key: str) -> str:
+def cover_link(key: str, content_type: str = "image/jpeg") -> str:
     """The link of a picture in a list. The same one for a few minutes: lists are asked for again and again, signing
     takes longer than reading the rows, and the browser only keeps a picture whose address stays."""
     s, now = get_settings(), time.monotonic()
@@ -130,7 +130,7 @@ def cover_link(key: str) -> str:
     if not url or now - signed > LINK_S / 2:
         if len(_covers) >= 20_000:
             _covers.clear()
-        url = link(key, "image/jpeg")
+        url = link(key, content_type)
         _covers[what] = now, url
     return url
 

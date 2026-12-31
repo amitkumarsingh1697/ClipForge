@@ -16,6 +16,7 @@ import { Failure, Page, Skeleton, Trail } from '@/ui/Page'
 import { toast } from '@/ui/toast'
 import { Ideas } from './Ideas'
 import { Lines } from './Lines'
+import { OwnCover } from './OwnCover'
 import { Place } from './Place'
 import { Stage } from './Stage'
 import { clock, Timeline } from './Timeline'
@@ -145,7 +146,8 @@ function Editor({ clip, first }: { clip: Clip; first: Editing }) {
       }
     >
       {save.error && <div className="mb-5"><FormError error={save.error} /></div>}
-      {locked && <Notice>The original video is no longer stored, so only the title and the text for posts can be changed.</Notice>}
+      {locked && editing.source.joined && <Notice>This clip is made of other clips, so only the title and the text for posts can be changed. To change more, edit those clips and join them again.</Notice>}
+      {locked && !editing.source.joined && <Notice>The original video is no longer stored, so only the title and the text for posts can be changed.</Notice>}
       {!locked && !copy && <Notice>The original can't be shown here, because making the piece to edit with did not work. Your changes still count.</Notice>}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         {!locked && (
@@ -240,11 +242,13 @@ function Editor({ clip, first }: { clip: Clip; first: Editing }) {
               <div className="grid gap-2">
                 <p className="font-medium">Picture</p>
                 <p className="text-text-2">
-                  {draft.cover_at === null ? 'The best moment is chosen automatically.' : coverOutside ? 'The chosen moment is no longer in the clip, so the best one is chosen automatically.' : `The moment at ${clock(draft.cover_at)}.`}
+                  {draft.cover_picture ? 'Your own picture. What doesn’t fit the shape of the clip is cut off.' : draft.cover_at === null ? 'The best moment is chosen automatically.' : coverOutside ? 'The chosen moment is no longer in the clip, so the best one is chosen automatically.' : `The moment at ${clock(draft.cover_at)}.`}
                 </p>
+                {draft.cover_picture && <img src={draft.cover_picture.url} alt="Your cover" className="max-h-60 max-w-full justify-self-start rounded-control border border-line object-contain" />}
                 <div className="flex flex-wrap gap-2">
-                  <Button disabled={now < draft.start || now > draft.end} onClick={() => setDraft({ ...draft, cover_at: Math.round(now * 100) / 100 })}>Use the moment at {clock(now)}</Button>
-                  {draft.cover_at !== null && <Button onClick={() => setDraft({ ...draft, cover_at: null })}>Choose automatically</Button>}
+                  <Button disabled={now < draft.start || now > draft.end} onClick={() => setDraft({ ...draft, cover_picture: null, cover_at: Math.round(now * 100) / 100 })}>Use the moment at {clock(now)}</Button>
+                  <OwnCover clipId={clip.id} has={!!draft.cover_picture} use={(cover_picture) => setDraft((d) => ({ ...d, cover_picture }))} />
+                  {(draft.cover_at !== null || draft.cover_picture) && <Button onClick={() => setDraft({ ...draft, cover_at: null, cover_picture: null })}>Choose automatically</Button>}
                 </div>
               </div>
               {effect('cover_intro')}
