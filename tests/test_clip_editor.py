@@ -68,7 +68,7 @@ def test_the_editor_changes_the_video(boss, clip, heard, storage, tmp_path):
     now = boss.get(f"{path}/editing")
     assert (now["version"], now["start_s"], now["end_s"], now["crop"]) == (1, clip["start_s"], clip["end_s"], None)
     assert 0 < now["crop_at"] <= 1 and now["effects"]["captions"] and not now["effects"]["beat"]
-    assert now["source"] | {"duration_s": 90} == {"available": True, "duration_s": 90, "width": 1280, "height": 720}
+    assert now["source"] | {"duration_s": 90} == {"available": True, "joined": False, "duration_s": 90, "width": 1280, "height": 720}
     # The piece to edit with reaches further than the clip
     copy = now["work_copy"]
     assert copy["start_s"] == max(0, clip["start_s"] - 30) and copy["end_s"] > clip["end_s"] + 5

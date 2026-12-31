@@ -2,10 +2,10 @@ import { expect, test } from 'vitest'
 import { changes, cropWidth, draftOf, onlyTexts, placeAt, placed, room, trimmed, type Editing } from './editing'
 
 const editing: Editing = {
-  version: 1, title: 'A', caption: null, hook: 'Watch', cover_text: null, cover_time: 2, start_s: 40, end_s: 60, format: 'vertical', crop: null, crop_at: 0.4, crop_moves: [], crop_path: [[0, 0.4], [5, 0.4], [5, 0.9], [10, 0.9], [11, 0.5]], crop_people: 2,
+  version: 1, title: 'A', caption: null, hook: 'Watch', cover_text: null, cover_time: 2, cover_picture: null, start_s: 40, end_s: 60, format: 'vertical', crop: null, crop_at: 0.4, crop_moves: [], crop_path: [[0, 0.4], [5, 0.4], [5, 0.9], [10, 0.9], [11, 0.5]], crop_people: 2,
   lines: [{ start_s: 40, end_s: 42, text: 'Hello there' }, { start_s: 45, end_s: 47, text: 'you' }],
   effects: { captions: true, caption_style: 'pop', zoom: true, beat: false },
-  source: { available: true, duration_s: 90, width: 1280, height: 720 }, work_copy: null,
+  source: { available: true, joined: false, duration_s: 90, width: 1280, height: 720 }, work_copy: null,
 }
 const base = draftOf(editing)
 
@@ -17,6 +17,7 @@ test('only what is different is sent', () => {
   expect(changes({ ...base, crop: 0.2 }, base)).toEqual({ crop: null })
   expect(changes(base, { ...base, start: 38, cover_at: 50 })).toEqual({ start_s: 38, cover_time: 12 })
   expect(changes(base, { ...base, cover_at: null })).toEqual({ cover_time: null })
+  expect(changes(base, { ...base, cover_picture: { id: 'p', url: 'x' } })).toEqual({ cover_picture: 'p' })
   expect(onlyTexts({ title: 'x' })).toBe(true)
   expect(onlyTexts({ title: 'x', crop: 0 })).toBe(false)
 })

@@ -24,7 +24,7 @@ export function Checks({ clip }: { clip: Clip }) {
       ) : (
         <p className="flex items-center gap-2.5"><CircleCheck size={16} aria-hidden className="text-success" /> Nothing stands out.</p>
       )}
-      <p className="text-sm text-text-3">Found automatically, so something can be missing. Whether music, pictures and claims may be used is not checked.</p>
+      <p className="text-sm text-text-3">Found automatically, so something can be missing. It does not tell whether music, pictures and claims may be used.</p>
     </section>
   )
 }

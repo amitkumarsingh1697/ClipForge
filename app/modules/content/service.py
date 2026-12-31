@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.core import storage
 from app.core.context import Context
 from app.core.errors import ApiError
+from app.core.pictures import check_cover
 from app.core.tenancy import TenantSession, tenant_session, workspaces_from
 from app.engine.context import EngineContext, use
 from app.modules.audit.service import record
@@ -24,7 +25,7 @@ from app.modules.brands.models import Brand
 from app.modules.campaigns.models import Campaign
 from app.modules.clients import service as clients
 from app.modules.content import captions
-from app.modules.content.models import Clip, ClipVersion, ContentProject, SourceVideo
+from app.modules.content.models import Clip, ClipPicture, ClipVersion, ContentProject, SourceVideo
 from app.modules.notifications import service as notifications
 from app.modules.posts.models import Post
 from app.modules.production import jobs
@@ -38,9 +39,10 @@ SOMEDAY = datetime(9999, 1, 1, tzinfo=UTC)  # sorts work without a date behind e
 PROJECT_OVER = "published", "archived"
 CLIP_OVER = "approved", "rejected"
 CLIP_S = 5, 300  # shortest and longest clip
+JOINED_S = 1200  # clips joined into one
 SPEC_FIELDS = ("format", "captions", "captions_language", "caption_style", "hook", "hook_text", "hook_style", "progress_bar", "jump_cuts", "zoom",
                "cover_intro", "tease", "replay", "beat", "beat_track", "cover_text", "crop", "crop_moves",
-               "cover_time")
+               "cover_time", "cover_picture")
 STATE_FIELDS = ("words", "llm", "hook_custom", "caption_custom", "crop_at", "crop_path", "translation", "cues",
                 "crop_people", "caption_note", "caption_error", "llm_error", "sound")  # what else it takes to go on from an older version
 
@@ -383,17 +385,20 @@ def version(ctx: Context, clip_id: uuid.UUID, number: int | None) -> tuple[Clip,
 def check(ctx: Context, clip_id: uuid.UUID) -> tuple[int, list[dict]]:
     """What a person should look at before the newest finished version goes out."""
     row, current = version(ctx, clip_id, None)
+    joined = bool(joined_of(row))  # it shows what its parts show, and its times are its own
     with ctx.session() as s:
         brand = s.scalar(select(Brand).join(ContentProject, ContentProject.brand_id == Brand.id)
                          .where(ContentProject.id == row.project_id))
+        source = s.get(SourceVideo, row.source_id)
         others = select(Clip).where(Clip.id != row.id, Clip.client_id == row.client_id, Clip.format == row.format,
-                                    Clip.review_status != "rejected")
+                                    Clip.review_status != "rejected", ~Clip.engine_meta.has_key("compilation_of"))
         shared = func.least(Clip.end_s, row.end_s) - func.greatest(Clip.start_s, row.start_s)
-        twin = s.scalar(others.where(Clip.source_id == row.source_id, shared > 0.5 * func.least(
+        twin = None if joined else s.scalar(others.where(Clip.source_id == row.source_id, shared > 0.5 * func.least(
             Clip.end_s - Clip.start_s, row.end_s - row.start_s)).order_by(shared.desc()).limit(1))
         same_title = s.scalar(select(others.where(func.lower(Clip.title) == (row.title or "").lower()).exists()))
     return current.version, checks.find(
         row.engine_meta, start=row.start_s, end=row.end_s, title=row.title or "", copy=current.copy, voice=brand.voice,
+        rights=source.engine_meta.get("rights"),
         older_look=current.brand_kit_version is not None and current.brand_kit_version < brand.kit_version,
         same_moment=(twin.title or "another clip") if twin else None, same_title=same_title and twin is None)
 
@@ -404,21 +409,87 @@ def editing(ctx: Context, clip_id: uuid.UUID) -> dict:
         row = load(s, ctx, Clip, clip_id, "clip")
         source = s.get(SourceVideo, row.source_id)
         current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
-    meta = row.engine_meta
+        picture = _picture(s, clip_id, row.engine_meta.get("cover_picture"))
+    meta, joined = row.engine_meta, bool(joined_of(row))
     return {
         "version": current.version if current else 0, "title": row.title, "caption": meta.get("caption_custom"),
         "hook": meta.get("hook_custom") or meta.get("hook_text") if meta.get("hook", True) else None,
         "cover_text": meta.get("cover_text"), "cover_time": meta.get("cover_time"),
+        "cover_picture": picture and {"id": picture.id, "key": picture.object_key},
         "start_s": row.start_s, "end_s": row.end_s, "format": row.format,
         "crop": meta.get("crop"), "crop_at": meta.get("crop_at"),
         "crop_moves": meta.get("crop_moves") or [], "crop_path": meta.get("crop_path") or [],
         "crop_people": meta.get("crop_people") or 0,
         "lines": captions.lines((_translation(meta) or meta.get("words") or {}).get("items") or []),
         "effects": pipeline.job_options({"meta": {"options": meta}}),
-        "source": {"available": source.object_key is not None, "duration_s": source.duration_s, "width": source.width,
+        "source": {"available": source.object_key is not None and not joined, "joined": joined, "duration_s": source.duration_s, "width": source.width,
                    "height": source.height},
         "work_copy": {"video": row.work_key, "strip": row.strip_key, "start_s": row.work_start_s,
                       "end_s": row.work_end_s} if row.work_key else None}
+
+
+def joined_of(row: Clip) -> list[dict]:
+    """The versions that this clip was made of, if it was not cut out of a video."""
+    return row.engine_meta.get("compilation_of") or []
+
+
+def join(ctx: Context, clip_ids: list[uuid.UUID], title: str | None) -> uuid.UUID:
+    """One longer video out of finished clips, as a new clip. They stay as they are."""
+    with ctx.session() as s:
+        billing.need_open(s)
+        parts = []
+        for clip_id in clip_ids:
+            row = load(s, ctx, Clip, clip_id, "clip")
+            current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
+            if current is None or joined_of(row):
+                raise ApiError(409, "wrong_state", f"“{row.title or 'A clip'}” can't be joined, because it "
+                               + ("is not finished." if current is None else "was made of other clips itself."))
+            parts.append((row, current))
+        first, version = parts[0]
+        if any(row.project_id != first.project_id for row, _ in parts):
+            raise ApiError(422, "invalid", "Only clips of the same project can be joined.")
+        length = sum(v.duration_s for _, v in parts)
+        if length > JOINED_S:
+            raise ApiError(422, "invalid", f"Together they can be up to {JOINED_S // 60} minutes long.")
+        new = Clip(id=uuid.uuid4(), client_id=first.client_id, project_id=first.project_id, source_id=first.source_id,
+                   format=first.format, title=title or f"{(first.title or 'Clips')[:85]} | Best moments", start_s=0, end_s=length,
+                   score=max((row.score or 0 for row, _ in parts), default=None), engine_meta={
+                       "format": first.format, "title_locked": True, "hook": False, "captions": first.engine_meta.get("captions", True),
+                       "compilation_of": [{"clip": str(row.id), "version": str(v.id)} for row, v in parts],
+                       "source": first.engine_meta.get("source"), "source_info": first.engine_meta.get("source_info"),
+                       "llm": {k: v for k, v in (first.engine_meta.get("llm") or {}).items()
+                               if k in ("search_phrases", "hashtags", "keywords")}})
+        s.add(new)
+        s.flush()
+        jobs.enqueue(s, "render", new.client_id, new.id)
+        record(s, ctx, "clip.joined", "clip", new.id, client_id=new.client_id, title=new.title, clips=len(parts))
+        review.follow(s, new.project_id)
+        return new.id
+
+
+def _picture(s: TenantSession, clip_id: uuid.UUID, picture_id: Any) -> ClipPicture | None:
+    return s.scalar(select(ClipPicture).where(ClipPicture.id == uuid.UUID(str(picture_id)), ClipPicture.clip_id == clip_id)
+                    ) if picture_id else None
+
+
+def add_picture(ctx: Context, clip_id: uuid.UUID, data: bytes) -> ClipPicture:
+    """For the cover. Nothing changes until a new version uses it."""
+    with ctx.session() as s:
+        billing.need_open(s)
+        client_id = load(s, ctx, Clip, clip_id, "clip").client_id
+    check_cover(data)
+    key = storage.new_key(ctx.org_id, client_id, "cover", ".jpg")
+    storage.put_bytes(key, data, "image/jpeg")
+    try:
+        with ctx.session() as s:
+            load(s, ctx, Clip, clip_id, "clip")
+            if s.scalar(select(func.count()).select_from(ClipPicture).where(ClipPicture.clip_id == clip_id)) >= 50:
+                raise ApiError(409, "too_many", "This clip has 50 cover pictures already.")
+            s.add(new := ClipPicture(id=uuid.uuid4(), clip_id=clip_id, object_key=key))
+            return new
+    except BaseException:
+        storage.delete(key)
+        raise
 
 
 def delete_clip(ctx: Context, clip_id: uuid.UUID) -> None:
@@ -450,6 +521,10 @@ def _notes(changes: dict) -> dict:
         out["caption_custom"] = changes["caption"]
     if "hook" in changes:
         out |= {"hook": bool(changes["hook"]), "hook_custom": changes["hook"] or None}
+    if "cover_picture" in changes:
+        out["cover_picture"] = changes["cover_picture"] and str(changes["cover_picture"])
+    elif changes.get("cover_time") is not None:
+        out["cover_picture"] = None  # the moment that was chosen last counts
     if "cover_text" in changes:
         out["cover_text"] = changes["cover_text"] or None
     if changes.get("rewrite"):
@@ -538,11 +613,16 @@ def edit(ctx: Context, clip_id: uuid.UUID, base_version: int, changes: dict) -> 
             _new_texts(s, ctx, row, current)
         else:
             source = s.get(SourceVideo, row.source_id)
+            if joined_of(row):
+                raise ApiError(409, "wrong_state", "This clip is made of other clips, so only the title and the caption can be "
+                                                   "changed. Change the clips and join them again.")
             if source.object_key is None:
                 raise ApiError(409, "source_expired", "The original video is no longer stored, so only the title and "
                                                       "the caption can be changed.")
             if {"start_s", "end_s"} & set(changes):
                 _trim(row, source, changes, notes)
+            if changes.get("cover_picture") and _picture(s, clip_id, changes["cover_picture"]) is None:
+                raise ApiError(422, "invalid", "This picture does not belong to this clip.", fields={"cover_picture": "not found"})
             if "lines" in changes:
                 notes |= _correct(row, source, changes["lines"])
             row.engine_meta = row.engine_meta | notes

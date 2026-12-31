@@ -52,6 +52,7 @@ export const ACTIONS: Record<string, string> = {
   'clip.changes_requested': 'asked for changes to a clip',
   'clip.deleted': 'deleted a clip',
   'clip.edited': 'edited a clip',
+  'clip.joined': 'joined clips into one',
   'clip.rejected': 'rejected a clip',
   'clip.restored': 'went back to an older version of a clip',
   'clip.review_withdrawn': 'took back a clip from review',

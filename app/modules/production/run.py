@@ -35,7 +35,7 @@ from app.modules.billing import service as billing
 from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
 from app.modules.content import service as content
-from app.modules.content.models import Clip, ContentProject, SourceVideo
+from app.modules.content.models import Clip, ClipPicture, ClipVersion, ContentProject, SourceVideo
 from app.modules.drive import service as drive
 from app.modules.production import files, jobs
 from app.modules.production.live_store import store_for
@@ -313,9 +313,12 @@ def _work_copy(clip: Clip, source: SourceVideo, raw: Path, folder: Path) -> dict
 def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     began = time.monotonic()
     clip, source, brand = _load(lease, Clip, clip_id)
+    if content.joined_of(clip):
+        return join(lease, clip, folder)
     ctx = _context(lease, clip, brand, folder, [])
     raw = files.source(source.object_key, source.bytes, folder)
-    ctx.jobs.update(clip_id.hex, status="queued", raw_path=str(raw), output_path=None, meta={"cover_path": None})
+    ctx.jobs.update(clip_id.hex, status="queued", raw_path=str(raw), output_path=None,
+                    meta={"cover_path": None, "cover_image": _own_cover(lease, clip, folder)})
     with context.use(ctx):
         out = pipeline.render_clip(clip_id.hex)
         _stop_if_failed(ctx.jobs, clip_id)
@@ -324,8 +327,24 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     if out is None:
         raise RuntimeError("the engine did not start the render")
     cover = Path(row["meta"]["cover_path"]) if row["meta"].get("cover_path") else None
-    info = probe(out)
-    work = _work_copy(clip, source, raw, folder)
+    _finish(lease, clip, began, folder, out, cover, row["meta"], copy, brand.kit_version, _work_copy(clip, source, raw, folder))
+
+
+def _own_cover(lease: jobs.Lease, clip: Clip, folder: Path) -> str | None:
+    if not (picture_id := clip.engine_meta.get("cover_picture")):
+        return None
+    with tenant_session(lease.org_id) as s:
+        picture = s.get(ClipPicture, uuid.UUID(picture_id))
+        if picture is None or picture.clip_id != clip.id:
+            return None
+    storage.fetch(picture.object_key, folder / "own_cover.jpg")
+    return str(folder / "own_cover.jpg")
+
+
+def _finish(lease: jobs.Lease, clip: Clip, began: float, folder: Path, out: Path, cover: Path | None, meta: dict, copy: dict,
+            kit_version: int | None, work: dict | None = None) -> None:
+    """Puts the finished files into storage, and makes them the next version of the clip."""
+    clip_id, info = clip.id, probe(out)
     with out.open("rb") as f:
         sha256 = hashlib.file_digest(f, "sha256").digest()
 
@@ -345,7 +364,7 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
         jobs.succeed(s, lease)
         billing.count(s, "render_seconds", time.monotonic() - began, f"render:{lease.token}", clip.client_id)
         content.save_render(
-            s, clip_id, row["meta"], copy=copy, brand_kit_version=brand.kit_version, video_sha256=sha256,
+            s, clip_id, meta, copy=copy, brand_kit_version=kit_version, video_sha256=sha256,
             video_key=key(attempt, "clip.mp4"), cover_key=key(attempt, "cover.jpg") if cover else None,
             bytes=out.stat().st_size, duration_s=info.duration, width=info.width, height=info.height)
         if work:
@@ -353,6 +372,48 @@ def render(lease: jobs.Lease, clip_id: uuid.UUID, folder: Path) -> None:
     for n in range(1, attempt):  # files of attempts that stopped between uploading and finishing
         for name in ("clip.mp4", "cover.jpg", "work.mp4", "strip.jpg"):
             storage.delete(key(n, name))
+
+
+JOIN_STAGES = [("render", "Join the clips into one video"), ("finish", "Save the video")]
+
+
+def join(lease: jobs.Lease, clip: Clip, folder: Path) -> None:
+    """One video out of finished ones. Their texts and captions come along, moved to where they are now."""
+    began = time.monotonic()
+    ids = [uuid.UUID(p["version"]) for p in content.joined_of(clip)]
+    with tenant_session(lease.org_id) as s:
+        found = {v.id: v for v in s.scalars(select(ClipVersion).where(ClipVersion.id.in_(ids)))}
+    if len(found) < len(ids):
+        raise Refused("not_found", "One of these clips was deleted in the meantime.")
+    parts, ctx = [found[i] for i in ids], _context(lease, clip, _load(lease, Clip, clip.id)[2], folder, [])
+    ctx.jobs.update(clip.id.hex, status="rendering")
+    with context.use(ctx):
+        progress.start(clip.id.hex, JOIN_STAGES)
+        tell = progress.Stepper(clip.id.hex)
+        tell("render", detail=f"Joining {len(parts)} clips", pct=0)
+        paths = []
+        for n, part in enumerate(parts):
+            paths.append(folder / f"part{n}.mp4")
+            storage.fetch(part.video_key, paths[-1])
+        out = video_editor.concat_clips(paths, folder / "joined.mp4", *video_editor.format_size(clip.format),
+                                        on_progress=lambda p: tell("render", pct=p))
+        tell("render", "done")
+        tell("finish", "done")
+        cues, words, at = [], [], 0.0
+        for part, path in zip(parts, paths, strict=True):
+            spec, length = part.edit_spec, probe(path).duration
+            cues += [[c[0] + at, c[1] + at, *c[2:]] for c in spec.get("cues") or []]
+            words += [[w[0] - spec["start_s"] + at, w[1] - spec["start_s"] + at, *w[2:]]
+                      for w in (spec.get("words") or {}).get("items") or [] if spec["start_s"] <= w[0] < spec["end_s"]]
+            at += length
+        ctx.jobs.update(clip.id.hex, status="awaiting_approval", start_s=0.0, end_s=at, error=None,
+                        meta={"cues": cues, "hook_text": parts[0].edit_spec.get("hook_text"), "words": {"from": 0.0, "to": at, "items": words}})
+        row = ctx.jobs.get(clip.id.hex)
+        copy = pipeline.post_package(row["title"] or "", row["meta"])
+    cover = folder / "cover.jpg" if parts[0].cover_key else None
+    if cover:
+        storage.fetch(parts[0].cover_key, cover)
+    _finish(lease, clip, began, folder, out, cover, row["meta"], copy, None)  # the parts may have had different looks
 
 
 # ---------------------------------------------------------------- a picture of a brand kit

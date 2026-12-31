@@ -1174,6 +1174,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/clips/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join Clips
+         * @description Makes one longer video of finished clips. It is a new clip, and the others stay as they are.
+         */
+        post: operations["join_clips_api_v1_orgs__org_id__clips_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/clips/{clip_id}": {
         parameters: {
             query?: never;
@@ -1313,6 +1333,26 @@ export interface paths {
         get: operations["get_media_api_v1_orgs__org_id__clips__clip_id__media_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/clips/{clip_id}/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Picture
+         * @description An own picture for the cover. A new version with `cover_picture` uses it.
+         */
+        post: operations["add_picture_api_v1_orgs__org_id__clips__clip_id__pictures_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3407,7 +3447,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "sensitive" | "texts" | "hook" | "context" | "captions" | "sound" | "brand" | "duplicate";
+            kind: "rights" | "sensitive" | "texts" | "hook" | "context" | "captions" | "sound" | "brand" | "duplicate";
             /** Text */
             text: string;
         };
@@ -3602,6 +3642,8 @@ export interface components {
              */
             id: string;
             job: components["schemas"]["Work"] | null;
+            /** Joined */
+            joined: number;
             /** Note */
             note: string | null;
             /** Progress */
@@ -3918,6 +3960,8 @@ export interface components {
             duration_s: number | null;
             /** Height */
             height: number | null;
+            /** Joined */
+            joined: boolean;
             /** Width */
             width: number | null;
         };
@@ -3928,6 +3972,7 @@ export interface components {
         Editing: {
             /** Caption */
             caption: string | null;
+            cover_picture: components["schemas"]["Picture"] | null;
             /** Cover Text */
             cover_text: string | null;
             /** Cover Time */
@@ -4265,6 +4310,16 @@ export interface components {
             subject_id: string;
             /** Title */
             title: string | null;
+        };
+        /**
+         * Join
+         * @description Finished clips of one project, in the order in which they are shown.
+         */
+        Join: {
+            /** Clip Ids */
+            clip_ids: string[];
+            /** Title */
+            title?: string | null;
         };
         /**
          * Judged
@@ -5029,6 +5084,8 @@ export interface components {
             captions_language?: ("en" | "hi" | "bn" | "mr" | "ta" | "te" | "gu" | "kn" | "ml" | "pa" | "ur" | "ar" | "cs" | "da" | "de" | "el" | "es" | "fi" | "fr" | "he" | "hu" | "id" | "it" | "ms" | "nl" | "no" | "pl" | "pt" | "ro" | "ru" | "sv" | "sw" | "tr" | "uk" | "vi") | "spoken" | null;
             /** Cover Intro */
             cover_intro?: boolean | null;
+            /** Cover Picture */
+            cover_picture?: string | null;
             /** Cover Text */
             cover_text?: string | null;
             /** Cover Time */
@@ -5243,6 +5300,16 @@ export interface components {
              * @enum {string}
              */
             platform: "youtube" | "instagram" | "facebook" | "tiktok";
+        };
+        /** Picture */
+        Picture: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
         };
         /**
          * PlanChange
@@ -6159,6 +6226,26 @@ export interface components {
             /** State */
             state: string;
         };
+        /**
+         * Rights
+         * @description How likely a claim is, guessed from what the site shows about the video. Not legal advice.
+         */
+        Rights: {
+            /** Advice */
+            advice: string[];
+            /**
+             * Monetised
+             * @enum {string}
+             */
+            monetised: "likely" | "unlikely" | "unknown";
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high" | "unknown";
+        };
         /** RoleList */
         RoleList: {
             /** Items */
@@ -6410,6 +6497,7 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            rights: components["schemas"]["Rights"] | null;
             /**
              * Status
              * @enum {string}
@@ -9605,6 +9693,41 @@ export interface operations {
             };
         };
     };
+    join_clips_api_v1_orgs__org_id__clips_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Join"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_clip_api_v1_orgs__org_id__clips__clip_id__get: {
         parameters: {
             query?: never;
@@ -9961,6 +10084,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Media"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_picture_api_v1_orgs__org_id__clips__clip_id__pictures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Picture"];
                 };
             };
             /** @description Validation Error */

@@ -133,6 +133,17 @@ class Clip(HasId, TenantOwned, Base):
     updated_at: Mapped[datetime] = now_column()
 
 
+class ClipPicture(HasId, TenantOwned, Base):
+    """Somebody's own picture for the cover. It stays as long as the clip, because older versions may show it."""
+    __tablename__ = "clip_pictures"
+    __table_args__ = (ForeignKeyConstraint(["org_id", "clip_id"], ["clips.org_id", "clips.id"], ondelete="CASCADE"),
+                      Index("clip_pictures_org_id_clip_id_idx", "org_id", "clip_id"))
+
+    clip_id: Mapped[uuid.UUID]
+    object_key: Mapped[str]
+    created_at: Mapped[datetime] = now_column()
+
+
 class ClipVersion(HasId, TenantOwned, Base):
     """A finished render. Never changed: the runtime role has no UPDATE on this table."""
     __tablename__ = "clip_versions"

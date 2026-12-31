@@ -247,6 +247,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db, 
               "/approval-requests": {"version": 1}, "/{comment_id}": {"resolved": True},
               "/comments": {"version": 1, "body": "x"}, "/decisions": {"decision": "approved", "content_hash": "0" * 64},
               "/live": {"project_id": theirs["project_id"], "url": "https://videos.test/x"}, "/clips": {"start_s": 0, "end_s": 20},
+              "/clips/join": {"clip_ids": [theirs["clip_id"], other]},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/posts": {"clip_id": theirs["clip_id"], "version": 1, "accounts": [{"account_id": theirs["account_id"]}]},
               "/{post_id}": {"publish_at": (datetime.now(UTC) + timedelta(days=2)).isoformat()}, "/resolve": {"posted": True},
@@ -271,6 +272,8 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db, 
             if org == b.org and ("/ai/" in inner or "/client-review/" in inner):
                 continue
             sent = {"json": body}
+            if inner.endswith("/pictures"):
+                sent = {"content": b"x", "headers": {"Content-Type": "image/jpeg"}}
             if inner.endswith(("/logo", "/font")):
                 sent = {"content": font if inner.endswith("/font") else b"x", "headers": {"Content-Type": "image/png"}}
             r = b.c.request(method, url, **(sent if method in ("POST", "PATCH", "PUT") else {}))
@@ -289,6 +292,8 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db, 
             body = {"body": "x"} if "/client-review/" in inner and inner.endswith("/comments") else next((v for k, v in bodies.items() if inner.endswith(k)), {})
             sent = {"json": body} if not inner.endswith(("/logo", "/font")) else {
                 "content": font if inner.endswith("/font") else b"x", "headers": {"Content-Type": "image/png"}}
+            if inner.endswith("/pictures"):
+                sent = {"content": b"x", "headers": {"Content-Type": "image/jpeg"}}
             r = near.c.request(method, path.format(org_id=a.org, **theirs), **(sent if method in ("POST", "PATCH", "PUT") else {}))
             assert code(r) in ((404, "not_found"), (403, "forbidden")), (role, method, path, r.text)
             if role == "account_manager" and "/client-review/" not in inner:

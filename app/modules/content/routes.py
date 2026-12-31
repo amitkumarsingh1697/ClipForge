@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal, get_args
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Body, Depends, Query, Response
 
 from app.config import get_settings
 from app.core import storage
@@ -15,7 +15,7 @@ from app.core.errors import ApiError
 from app.core.paging import after, marker
 from app.modules.clients import service as clients
 from app.modules.content import live, service
-from app.modules.content.schemas import (Assignment, CheckList, ClipOut, ClipPage, Dashboard, DayCount, Editing,
+from app.modules.content.schemas import (Assignment, CheckList, ClipOut, ClipPage, Dashboard, Join, Picture, DayCount, Editing,
                                          Effects, LinksAllowed, LiveOut, LiveState, Media, MomentClip, MomentOut, NewLink, NewProject, NewSource,
                                          NewStream, NewVersion, Options, Part, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
                                          StageCount, Task, VersionList, VersionOut, WorkList)
@@ -120,6 +120,7 @@ def _sources(ctx: Context, found: list) -> list[SourceOut]:
     for v in found:
         v.progress, v.job = _progress(v.engine_meta), jobs.get(v.id)
         v.live = v.origin == "live" and v.live_id is None
+        v.rights = v.engine_meta.get("rights") if v.origin in ("url", "live") else None
     return [SourceOut.model_validate(v) for v in found]
 
 
@@ -213,7 +214,7 @@ def clips_out(ctx: Context, found: list[tuple]) -> list[ClipOut]:
         clip.assignee = people.get(clip.editor_membership_id)
         clip.version, clip.progress, clip.job = v.version if v else 0, _progress(clip.engine_meta), jobs.get(clip.id)
         clip.note = clip.engine_meta.get("caption_note")
-        clip.why = clip.engine_meta.get("why")
+        clip.why, clip.joined = clip.engine_meta.get("why"), len(service.joined_of(clip))
         clip.duration_s = v.duration_s if v else clip.end_s - clip.start_s
         clip.cover_url = storage.cover_link(v.cover_key) if v and v.cover_key else None
     return [ClipOut.model_validate(clip) for clip, _ in found]
@@ -232,6 +233,12 @@ def list_clips(ctx: See, client_id: uuid.UUID | None = None, project_id: uuid.UU
                              source_id=source_id, render_status=render_status, review_status=review_status, mine=mine,
                              find=q, made_on=made_on, unplanned=unplanned)
     return ClipPage(items=clips_out(ctx, rows[:limit]), next_cursor=_next([r[0] for r in rows], limit))
+
+
+@router.post("/clips/join", status_code=201)
+def join_clips(body: Join, ctx: Edit) -> ClipOut:
+    """Makes one longer video of finished clips. It is a new clip, and the others stay as they are."""
+    return clips_out(ctx, [service.clip(ctx, service.join(ctx, body.clip_ids, body.title))])[0]
 
 
 @router.get("/clips/{clip_id}")
@@ -277,12 +284,21 @@ def get_checks(clip_id: uuid.UUID, ctx: See) -> CheckList:
 @router.get("/clips/{clip_id}/editing")
 def get_editing(clip_id: uuid.UUID, ctx: Edit) -> Editing:
     found = service.editing(ctx, clip_id)
-    copy = found["work_copy"]
+    copy, picture = found["work_copy"], found["cover_picture"]
+    if picture:
+        picture["url"] = storage.link(picture.pop("key"), "image/jpeg")
     if copy:
         copy["video_url"] = storage.link(copy.pop("video"), "video/mp4")
         copy["strip_url"] = storage.link(copy.pop("strip"), "image/jpeg")
     found["effects"] = Effects(**{k: v for k, v in found["effects"].items() if k in Effects.model_fields})
     return Editing(**found)
+
+
+@router.post("/clips/{clip_id}/pictures", status_code=201)
+def add_picture(clip_id: uuid.UUID, picture: Annotated[bytes, Body(media_type="image/jpeg")], ctx: Edit) -> Picture:
+    """An own picture for the cover. A new version with `cover_picture` uses it."""
+    new = service.add_picture(ctx, clip_id, picture)
+    return Picture(id=new.id, url=storage.link(new.object_key, "image/jpeg"))
 
 
 @router.post("/clips/{clip_id}/versions/{number}/restore")

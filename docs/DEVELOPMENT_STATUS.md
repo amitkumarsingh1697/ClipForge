@@ -133,7 +133,7 @@ Amit decided on 31 December 2026 that everything the original app can do comes i
 | O-2 | Links to videos | F-10 | Tested | `VIDEO_LINKS`, `app/core/filter_proxy.py`, `tests/test_links.py`. Off unless the operator switches it on, and to stay off online until D-1 changes. YouTube's Most replayed graph chooses the moments when there is one. The whole video is downloaded, not only its peaks as in the original app, because the editor needs it. Tried with one real YouTube video |
 | O-3 | Live clipping | O-2 | Tested | `app/modules/content/live.py`, `app/modules/production/live_store.py`, `web/src/pages/content/Live.tsx`, `tests/test_live_hosted.py`. Same condition as O-2. The watcher is the original one (`app/live.py`); each moment is a source video of its own, so its clips are edited and kept like all others. Workers with `--live` watch, one stream each. Recording and chat tried with one real YouTube stream |
 | O-4 | Real accounts on one's own computer | W-6 | Planned | |
-| O-5 | Copyright check, own cover, compilations | O-2 | Planned | |
+| O-5 | Copyright check, own cover, compilations | O-2 | Tested | `app/services/rights.py`, `checks.py`, `app/modules/content/`, `app/modules/production/run.py`, `tests/test_covers_and_joined.py`, `web/e2e/covers.spec.ts`. A video from a link shows its copyright risk after the download, and the clip's checks repeat it. Joined clips keep their captions as a file; only their title and caption can be edited |
 | O-6 | Telegram, "Make public on YouTube", Earn | O-4 | Planned | |
 
 ## The existing app

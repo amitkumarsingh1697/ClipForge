@@ -57,4 +57,4 @@ Everything here was tested with stand-ins on the same computer. That proves our 
 
 ## The local edition
 
-For one person on one computer or a private network. It has one shared password (`API_TOKEN`) and no users. **Don't open it to the internet.** Its open bugs B-03, B-08 and B-11 are in [PRODUCT_AUDIT.md](PRODUCT_AUDIT.md). Its links, live clipping, Telegram bot, compilations, Earn page and rights check are not in the hosted edition.
+For one person on one computer or a private network. It has one shared password (`API_TOKEN`) and no users. **Don't open it to the internet.** Its open bugs B-03, B-08 and B-11 are in [PRODUCT_AUDIT.md](PRODUCT_AUDIT.md). Its Telegram bot and Earn page are not in the hosted edition, and neither is checking the copyright risk of a link before adding it.

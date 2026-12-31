@@ -39,6 +39,9 @@ def fetch(boss):
 # ---------------------------------------------------------------- the download
 def test_everything_in_one_file(ready, db, outbox):  # noqa: F811
     boss = ready
+    own = b"\xff\xd8\xff\xc0\x00\x11\x08" + (1280).to_bytes(2, "big") + (720).to_bytes(2, "big") + b"a cover"
+    clip = boss.get("/clips")["items"][0]["id"]
+    assert boss.c.post(f"/api/v1/orgs/{boss.org}/clips/{clip}/pictures", content=own, headers={"Content-Type": "image/jpeg"}).status_code == 201
     boss.ok("POST", "/exports")
     assert code(boss("POST", "/exports")) == (409, "wrong_state")
     make()
@@ -47,6 +50,7 @@ def test_everything_in_one_file(ready, db, outbox):  # noqa: F811
     video = next(n for n in names if n.endswith(".mp4"))
     assert video.startswith("clips/Acme") and z.read(video) == files.read("org/clip.mp4")
     assert video.replace(".mp4", ".jpg") in names
+    assert [z.read(n) for n in names if n.startswith("covers/Acme")] == [own]
     clients = json.loads(z.read("data/clients.json"))
     assert [c["name"] for c in clients] == ["Acme"]
     assert json.loads(z.read("data/audit_events.json"))
@@ -67,7 +71,7 @@ def test_each_new_table_is_in_the_download_or_left_out_on_purpose():
     """A new table lands in the download by itself. This is the list to read before that: does it hold a secret?"""
     assert {t.name for t in export.tables()} == {
         "ai_runs", "analytics_snapshots", "approval_decisions", "approval_links", "approval_requests", "audit_events", "billing_accounts",
-        "brands", "campaigns", "client_assignments", "clients", "clip_versions", "clips", "comments", "content_projects", "invitations",
+        "brands", "campaigns", "client_assignments", "clients", "clip_pictures", "clip_versions", "clips", "comments", "content_projects", "invitations",
         "invoices", "learned_models", "memberships", "post_numbers", "posts", "report_links", "report_schedules", "reports", "roles",
         "social_accounts", "source_videos", "subscriptions", "templates", "texts", "usage_records"}
 
