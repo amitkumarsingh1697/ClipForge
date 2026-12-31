@@ -21,7 +21,7 @@ class JobOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     client_id: uuid.UUID
-    kind: Literal["ingest", "render"]
+    kind: Literal["ingest", "render", "live"]
     subject_id: uuid.UUID
     project_id: uuid.UUID | None
     title: str | None  # of the video or clip

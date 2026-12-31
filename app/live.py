@@ -139,7 +139,7 @@ class Watch:
         with self.lock:
             events, lines = list(self.events), list(self.lines)
         self.store.update(self.id, meta={"live": {
-            "state": state, "began": self.began, "seen_at": now, "watched_s": round(self.watched + (self.buf.total_s if self.buf else 0), 1),
+            "state": state, "began": self.began, "seen_at": now, "gone_at": None if self.buf else self.gone_at, "watched_s": round(self.watched + (self.buf.total_s if self.buf else 0), 1),
             "buffer": {"held_s": round(sum(x["dur"] for x in segs), 1), "keep_s": self.keep_s,
                        "bytes": sum(x["file"].stat().st_size for x in segs), "last_piece_s": round(now - self.last_piece, 1)},
             "gaps": self.gaps[-50:], "missed_s": round(sum(g["s"] for g in self.gaps), 1),
@@ -426,7 +426,7 @@ class Watch:
                            f"Moments saved so far are kept; Retry goes on watching. Last answer: {last[:150]}")
 
     def run(self) -> list[str]:
-        self.gone_at = float(self.before.get("seen_at") or time.time())
+        self.gone_at = float(self.before.get("gone_at") or self.before.get("seen_at") or time.time())
         progress.start(self.id, STAGES)
         try:
             self.store.update(self.id, status="recording", error=None)
@@ -512,7 +512,7 @@ def choose(moment_id: str, start: float, end: float) -> list[str]:
     start, end = max(0.0, start), min(length, end)
     if not SHORTEST_S <= end - start <= LONGEST_S:
         raise NotPossible(f"A clip has {SHORTEST_S} to {LONGEST_S} seconds, and this moment has {length:.0f}.")
-    if not Path(m["raw_path"]).exists():
+    if not (m["meta"].get("stored") or Path(m["raw_path"]).exists()):
         raise NotPossible("The video of this moment was deleted.")
     if any(c["meta"].get("moment") == m["id"] and abs(c["start_s"] - start) < 0.05 and abs(c["end_s"] - end) < 0.05
            for c in get_store().children(m["parent_id"])):

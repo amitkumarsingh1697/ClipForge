@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal, get_args
@@ -13,10 +14,10 @@ from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.paging import after, marker
 from app.modules.clients import service as clients
-from app.modules.content import service
+from app.modules.content import live, service
 from app.modules.content.schemas import (Assignment, CheckList, ClipOut, ClipPage, Dashboard, DayCount, Editing,
-                                         Effects, LinksAllowed, Media, NewLink, NewProject, NewSource, NewVersion,
-                                         Options, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
+                                         Effects, LinksAllowed, LiveOut, LiveState, Media, MomentClip, MomentOut, NewLink, NewProject, NewSource,
+                                         NewStream, NewVersion, Options, Part, ProjectOut, ProjectPage, ProjectPatch, SourceOut, Restore, ReviewStatus, SourcePage, Stage,
                                          StageCount, Task, VersionList, VersionOut, WorkList)
 from app.modules.workspaces.deps import require
 from app.services import subtitles
@@ -118,6 +119,7 @@ def _sources(ctx: Context, found: list) -> list[SourceOut]:
     jobs = service.latest_jobs(ctx, [v.id for v in found])
     for v in found:
         v.progress, v.job = _progress(v.engine_meta), jobs.get(v.id)
+        v.live = v.origin == "live" and v.live_id is None
     return [SourceOut.model_validate(v) for v in found]
 
 
@@ -147,6 +149,49 @@ def add_link(body: NewLink, ctx: Make) -> SourceOut:
     """A video on YouTube, Twitch and many other sites. A worker downloads it."""
     made = service.add_from_link(ctx, body.project_id, body.url, body.title, body.options.model_dump(exclude_none=True))
     return _sources(ctx, [made])[0]
+
+
+# ---------------------------------------------------------------- live streams
+@router.post("/live", status_code=201)
+def watch_stream(body: NewStream, ctx: Make) -> SourceOut:
+    """A stream on YouTube, Twitch and other sites. Its best moments are saved while it runs."""
+    more = {"pick_first": body.pick_first, "live_transcript": body.live_transcript}
+    if body.live_transcript:
+        more["listen_for"] = body.listen_for
+    return _sources(ctx, [live.add(ctx, body.project_id, body.url, body.title, body.options.model_dump(exclude_none=True) | more)])[0]
+
+
+@router.get("/live/{source_id}")
+def get_stream(source_id: uuid.UUID, ctx: See) -> LiveOut:
+    row, moments = live.state(ctx, source_id)
+    meta = row.engine_meta
+    now, options = meta.get("live"), meta.get("options") or {}
+    return LiveOut(
+        source=_sources(ctx, [row])[0], url=row.origin_name, stopping=bool(meta.get("stop_requested")),
+        pick_first=bool(options.get("pick_first")), live_transcript=bool(options.get("live_transcript")),
+        silent_s=max(0.0, time.time() - now["seen_at"]) if now else None, state=LiveState.model_validate(now) if now else None,
+        moments=[MomentOut(id=m.id, title=m.title, state=m.engine_status, video_url=url,
+                           clips=[MomentClip.model_validate(c) for c in clips],
+                           **{k: m.engine_meta[k] for k in ("reason", "said", "at_s", "length_s", "start_s", "end_s")})
+                 for m, clips, url in moments])
+
+
+@router.post("/live/{source_id}/mark", status_code=202)
+def mark_moment(source_id: uuid.UUID, ctx: Make) -> None:
+    """Save what just happened as a moment. It is there a few seconds later."""
+    live.mark(ctx, source_id)
+
+
+@router.post("/moments/{moment_id}/clips", status_code=202)
+def clip_moment(moment_id: uuid.UUID, body: Part, ctx: Make) -> None:
+    """Make clips of this part of a moment, one for each shape."""
+    live.choose(ctx, moment_id, body.start_s, body.end_s)
+
+
+@router.delete("/moments/{moment_id}", status_code=204)
+def drop_moment(moment_id: uuid.UUID, ctx: Make) -> None:
+    """Only one that no clip was made of."""
+    live.drop(ctx, moment_id)
 
 
 @router.get("/sources/{source_id}")

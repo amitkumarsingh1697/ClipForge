@@ -19,7 +19,7 @@ Everything here was tested with stand-ins on the same computer. That proves our 
 ## Limits of the product
 
 **Videos**
-- Uploads and Google Drive. Links to YouTube, Twitch and other sites only where the operator sets `VIDEO_LINKS`, which is not meant for a server with customers (D-1). No live streams in the hosted edition yet; they exist in the local edition.
+- Uploads and Google Drive. Links to YouTube, Twitch and other sites only where the operator sets `VIDEO_LINKS`, which is not meant for a server with customers (D-1). The same goes for watching live streams, which also needs a worker of its own (`--live`) for each stream at the same time, two for a workspace at most. The minutes of a stream count for the plan when watching ends, so a stream that is being watched can go past the limit.
 - Up to 10 GB and 6 hours for each video. Both are settings.
 - The picture follows a face from the front or the side. One from behind, or smaller than an eighth of the height, isn't followed. It was tried on a made-up video with two faces, not on real podcasts.
 - No captions in Chinese, Japanese or Thai, because their lines break without spaces.

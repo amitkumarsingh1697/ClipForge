@@ -116,7 +116,7 @@ People can never type an address themselves, because the server would then open 
 
 | Setting | Meaning |
 |---|---|
-| `VIDEO_LINKS` | `1` lets people add videos with a link to YouTube, Twitch and other sites. 0 by default |
+| `VIDEO_LINKS` | `1` lets people add videos with a link to YouTube, Twitch and other sites, and watch live streams. 0 by default. Live streams are watched by workers of their own: `python -m app.modules.production.worker --live`, one for each stream at the same time |
 
 **Leave it off on a server for customers** until YouTube has approved it or Amit decides otherwise (D-1): YouTube's rules forbid storing its videos, and breaking them puts the permission to upload at risk. It is meant for ClipForge on one's own computer. The API and the workers need the setting.
 

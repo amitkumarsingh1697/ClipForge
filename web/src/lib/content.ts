@@ -192,7 +192,7 @@ export const workQuery = (id: string) =>
 
 /** Something about videos, clips or projects changed. */
 export const contentChanged = (id: string) =>
-  Promise.all(['approvals', 'posts', 'projects', 'project', 'work', 'campaigns', 'campaign', 'sources', 'clips', 'clip', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
+  Promise.all(['approvals', 'posts', 'projects', 'project', 'work', 'campaigns', 'campaign', 'sources', 'clips', 'clip', 'live', 'jobs', 'dashboard'].map((kind) => queryClient.invalidateQueries({ queryKey: ['org', id, kind] })))
 
 // ---------------------------------------------------------------- in words
 export type Shown = { tone: 'wait' | 'busy' | 'good' | 'warn' | 'bad' | 'off'; text: string }
@@ -206,7 +206,7 @@ function working(job: Schemas['Work'] | null, busy: string): Shown | null {
 }
 
 export function sourceStatus(s: Source): Shown {
-  const now = working(s.job, 'Finding the best moments')
+  const now = working(s.job, s.live ? 'Watching live' : 'Finding the best moments')
   if (now) return now
   if (s.status === 'failed') return { tone: 'bad', text: 'Failed' }
   if (s.status === 'expired') return { tone: 'off', text: 'Original deleted' }

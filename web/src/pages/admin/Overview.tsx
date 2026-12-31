@@ -101,7 +101,7 @@ export function Overview() {
                 <Rows empty="">
                   {[
                     ...o.processes.map((p) => (
-                      <Line key={p.name} name={p.kind === 'worker' ? 'Worker' : 'Courier'} about={`${p.name}, started ${ago(p.started_at)}`}>
+                      <Line key={p.name} name={{ worker: 'Worker', courier: 'Courier', live: 'Worker for live streams' }[p.kind]} about={`${p.name}, started ${ago(p.started_at)}`}>
                         <Status tone={p.alive ? 'good' : 'bad'}>{p.alive ? 'Running' : `Silent since ${ago(p.seen_at)}`}</Status>
                       </Line>
                     )),

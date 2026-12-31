@@ -20,6 +20,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, func, select, update
 
+from app import live as studio
 from app import pipeline
 from app.config import get_settings
 from app.core import filter_proxy, storage
@@ -37,6 +38,7 @@ from app.modules.content import service as content
 from app.modules.content.models import Clip, ContentProject, SourceVideo
 from app.modules.drive import service as drive
 from app.modules.production import files, jobs
+from app.modules.production.live_store import store_for
 from app.modules.production.models import Job
 from app.modules.production.store import HostedJobStore
 from app.modules.social.platforms.base import NeedsReconnect
@@ -248,6 +250,47 @@ def ingest(lease: jobs.Lease, source_id: uuid.UUID, folder: Path) -> None:
         jobs.succeed(s, lease)
 
 
+# ---------------------------------------------------------------- watch a live stream
+def live(lease: jobs.Lease, stream_id: uuid.UUID, folder: Path) -> None:
+    """For hours. A restart of the server, or the next attempt, goes on where this one stopped."""
+    if not get_settings().video_links:
+        raise Refused("not_configured", "Live streams are not switched on for this server.")
+    row, _, brand = _load(lease, SourceVideo, stream_id)
+    try:
+        with tenant_session(lease.org_id) as s:
+            billing.need(s, "processing_minutes", 0.01)
+    except ApiError as e:
+        raise Refused(e.code, e.message) from None
+
+    recording: list[str] = []  # the stream was over already: what it left is a video like any other
+
+    def dispatch(task: str, job_id: str) -> None:
+        if task == "ingest_source_task":
+            return recording.append(job_id)
+        with tenant_session(lease.org_id) as s:
+            lease.check(s)
+            jobs.enqueue(s, "render", row.client_id, uuid.UUID(job_id))
+    store = store_for(row, lease.org_id, lease)
+    ctx = _context(lease, row, brand, folder, [])
+    with filter_proxy.running() as proxy, context.use(replace(
+            ctx, jobs=store, dispatch=dispatch, settings=ctx.settings.model_copy(update={"fetch_proxy": proxy}))):
+        studio.watch(stream_id.hex)
+    meta = store.get(stream_id.hex)["meta"]
+    watched, counted = (meta.get("live") or {}).get("watched_s") or 0, meta.get("counted_s") or 0
+    with tenant_session(lease.org_id) as s:
+        lease.check(s)
+        if watched > counted:
+            billing.count(s, "processing_seconds", watched - counted, f"live:{lease.token}", row.client_id)
+    store.update(stream_id.hex, meta={"counted_s": watched})
+    _stop_if_failed(store, stream_id)
+    with tenant_session(lease.org_id) as s:
+        jobs.succeed(s, lease, tell=not recording)
+        if recording:
+            s.execute(update(SourceVideo).where(SourceVideo.id == stream_id).values(
+                object_key=storage.new_key(lease.org_id, row.client_id, "source", ".mp4")))
+            jobs.enqueue(s, "ingest", row.client_id, stream_id)
+
+
 # ---------------------------------------------------------------- render a clip
 AROUND_S, ENOUGH_S = 30, 10  # of the original before and after a clip, for the editor
 
@@ -397,7 +440,7 @@ def main(org_id: str, job_id: str, token: str) -> int:
         with tenant_session(lease.org_id) as s:
             lease.check(s)
             job = s.get(Job, lease.job_id)
-        {"ingest": ingest, "render": render, "preview": preview, "write": write}[job.kind](lease, job.subject_id, folder)
+        {"ingest": ingest, "render": render, "preview": preview, "write": write, "live": live}[job.kind](lease, job.subject_id, folder)
         return FINISHED
     except Refused as e:
         jobs.fail(lease, e.code, e.message)

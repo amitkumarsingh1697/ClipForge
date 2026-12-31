@@ -14,6 +14,7 @@ Only download content you own or have the rights to repost.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -51,6 +52,15 @@ def is_network_error(msg: str) -> bool:
 def _way_out() -> dict:
     proxy = get_settings().fetch_proxy
     return {"proxy": proxy} if proxy else {}
+
+
+def ffmpeg_way_out() -> tuple[list[str], dict | None]:
+    """(options before each input from the web, environment) for ffmpeg."""
+    proxy = get_settings().fetch_proxy
+    if not proxy:
+        return [], None
+    env = {k: v for k, v in os.environ.items() if k.lower() != "no_proxy"}
+    return ["-protocol_whitelist", "http,https,httpproxy,tls,tcp,crypto,data"], env | {"http_proxy": proxy}
 
 
 def _formats(size: str) -> str:
@@ -178,7 +188,10 @@ def probe_url(url: str) -> dict:
             opts["source_address"] = "0.0.0.0"
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
-                return ydl.extract_info(url, download=False, process=False) or {}
+                info = ydl.extract_info(url, download=False, process=False) or {}
+                if info.get("_type") in ("url", "url_transparent") and info.get("url"):  # a channel's /live leads to its stream
+                    info = ydl.extract_info(info["url"], download=False, process=False) or {}
+                return info
         except yt_dlp.utils.DownloadError as e:
             last = e
             if not is_network_error(str(e)):
@@ -212,7 +225,7 @@ def resolve_streams(url: str) -> tuple[list[str], dict]:
         return [url], {}
     import yt_dlp
 
-    base = {"quiet": True, "no_warnings": True, "noplaylist": True, "socket_timeout": 20}
+    base = {"quiet": True, "no_warnings": True, "noplaylist": True, "socket_timeout": 20, **_way_out()}
     info: dict = {}
     last = ""
     for fmt in (LIVE_FORMATS, None):  # None = let yt-dlp pick its default
@@ -240,7 +253,7 @@ def playlist_ended(url: str) -> bool:
     import httpx
 
     try:
-        r = httpx.get(url, timeout=15, follow_redirects=True)
+        r = httpx.get(url, timeout=15, follow_redirects=True, proxy=get_settings().fetch_proxy or None)
     except httpx.HTTPError:
         return False
     return "#EXT-X-ENDLIST" in r.text if r.is_success else r.status_code in (403, 404, 410)
