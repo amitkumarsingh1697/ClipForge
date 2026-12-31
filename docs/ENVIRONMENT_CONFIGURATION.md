@@ -104,6 +104,14 @@ How to get these values is in [INTEGRATION_SETUP.md](INTEGRATION_SETUP.md). The 
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | TikTok |
 | `PLATFORMS_TEST_URL` | Stand-ins for all platforms, for development. Only an address on the same computer is accepted |
 
+### AI on your own computer
+
+| Setting | Meaning |
+|---|---|
+| `LOCAL_AI` | AI servers that belong to whoever runs ClipForge: `ollama=http://localhost:11434,lmstudio=http://localhost:1234/v1`. `openai=…` is any other server with that interface, such as llama.cpp. Every workspace can then choose them under Settings, AI, without a key. The API and the workers need the setting, and both have to reach the address. Empty on a rented server, unless it has a model of its own |
+
+People can never type an address themselves, because the server would then open it for them.
+
 ### Payments
 
 The API and the courier need them. Without all three Razorpay values nothing is sold: new workspaces get the Preview plan, and nobody is on trial or paused. Setting them up later leaves existing workspaces on Preview.

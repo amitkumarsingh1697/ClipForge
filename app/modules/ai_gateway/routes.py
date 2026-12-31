@@ -25,6 +25,7 @@ class KeyOut(BaseModel):
 class ProviderOut(BaseModel):
     id: str
     label: str
+    local: bool  # belongs to whoever runs this server, and needs no key
     key_url: str
     key: KeyOut | None
 
@@ -105,15 +106,15 @@ class AiRunPage(BaseModel):
 
 
 def _out(name: str, saved) -> ProviderOut:
-    p = service.PROVIDERS[name]
-    return ProviderOut(id=name, label=p["label"], key_url=p["key_url"],
+    p = service.providers()[name]
+    return ProviderOut(id=name, label=p["label"], local=bool(p.get("local")), key_url=p.get("key_url", ""),
                        key=KeyOut(hint=saved.hint, created_at=saved.created_at) if saved else None)
 
 
 @router.get("/providers")
 def list_providers(ctx: ManageOrg) -> ProviderList:
     keys = service.keys(ctx)
-    return ProviderList(items=[_out(name, keys.get(name)) for name in service.PROVIDERS])
+    return ProviderList(items=[_out(name, keys.get(name)) for name in service.providers()])
 
 
 @router.put("/providers/{provider}/key")

@@ -1,7 +1,8 @@
 """AI providers for the hosted edition: a fixed list with fixed addresses.
 
 People choose a provider and give its key. They can never type an address, so the server can't be sent to an internal
-machine and a key can't be sent to a stranger's. Local AI servers exist only in the local edition.
+machine and a key can't be sent to a stranger's. AI servers of the operator's own, such as Ollama on their Mac, are on
+the list when the operator names them in LOCAL_AI. They need no key.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import httpx
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.config import get_settings
 from app.core.context import Context
 from app.core.errors import ApiError
 from app.core.tenancy import TenantSession, tenant_session
@@ -30,10 +32,15 @@ PROVIDERS = {k: p for k, p in llm.PROVIDERS.items() if not p.get("local")}
 REFUSED = {400, 401, 403}
 
 
+def providers() -> dict[str, dict]:
+    own = {k: {**llm.PROVIDERS[k], "url": url} for k, url in get_settings().local_ai_urls.items()}
+    return {**own, **PROVIDERS}
+
+
 def _provider(name: str) -> dict:
-    if name not in PROVIDERS:
+    if (found := providers().get(name)) is None:
         raise ApiError(404, "not_found", "This AI provider is not available.")
-    return PROVIDERS[name]
+    return found
 
 
 def _check(name: str, key: str) -> list[str]:
@@ -42,7 +49,7 @@ def _check(name: str, key: str) -> list[str]:
     try:
         if name == "openrouter":  # its model list is public and would accept any key
             httpx.get(f"{provider['url']}/key", headers={"Authorization": f"Bearer {key}"}, timeout=15).raise_for_status()
-        return llm.list_models(name, "", key)
+        return llm.list_models(name, provider["url"], key)
     except (llm.LLMError, httpx.HTTPError) as e:
         cause = e.__cause__ if isinstance(e, llm.LLMError) else e
         if isinstance(cause, httpx.HTTPStatusError) and cause.response.status_code in REFUSED:
@@ -61,6 +68,8 @@ def keys(ctx: Context) -> dict[str, Credential]:
 
 
 def set_key(ctx: Context, provider: str, key: str) -> Credential:
+    if _provider(provider).get("local"):
+        raise ApiError(409, "wrong_state", "This provider needs no key.")
     _check(provider, key)
     with ctx.session() as s:
         s.execute(delete(Credential).where(Credential.purpose == "ai", Credential.provider == provider))
@@ -87,7 +96,8 @@ def remove_key(ctx: Context, provider: str) -> None:
 
 def models(ctx: Context, provider: str) -> list[str]:
     """The models this workspace's key can use, asked from the provider."""
-    _provider(provider)
+    if _provider(provider).get("local"):
+        return _check(provider, "")
     with ctx.session() as s:
         saved = s.scalar(_keys().where(Credential.provider == provider))
     if saved is None:
@@ -132,17 +142,20 @@ def choose(ctx: Context, provider: str | None, model: str | None, fallback: tupl
 
 def preferences(s: TenantSession) -> dict:
     """In the engine's names, with the keys in the clear: for the worker only."""
-    ai = _saved(s)
-    if not ai.get("provider"):
+    ai, known = _saved(s), providers()
+    if ai.get("provider") not in known:  # none, or the operator took it off the list
         return {}
     keys = {c.provider: credentials.reveal(c) for c in s.scalars(
         _keys().where(Credential.provider.in_([ai["provider"], (ai.get("fallback") or ai)["provider"]])))}
-    if ai["provider"] not in keys:
+    ready = {p for p in known if p in keys or known[p].get("local")}
+    if ai["provider"] not in ready:
         return {}
     fallback = ai.get("fallback")
-    return {"llm_provider": ai["provider"], "llm_model": ai["model"], "llm_base_url": PROVIDERS[ai["provider"]]["url"],
-            "llm_rank": True, "llm_keys": keys, "llm_key_urls": {p: PROVIDERS[p]["url"] for p in keys},
-            "llm_fallback": fallback if fallback and fallback["provider"] in keys else None}
+    if fallback:
+        fallback = {**fallback, "url": known[fallback["provider"]]["url"]} if fallback["provider"] in ready else None
+    return {"llm_provider": ai["provider"], "llm_model": ai["model"], "llm_base_url": known[ai["provider"]]["url"],
+            "llm_rank": True, "llm_keys": keys, "llm_key_urls": {p: known[p]["url"] for p in keys},
+            "llm_fallback": fallback}
 
 
 # ---------------------------------------------------------------- the budget and the log

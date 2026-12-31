@@ -9,7 +9,7 @@ from web import api, browser, code, outbox, sql  # noqa: F401
 
 import httpx
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.core.tenancy import tenant_session
 from app.engine import context
 from app.modules.ai_gateway import service as ai
@@ -79,6 +79,14 @@ def test_a_model_that_wants_its_own_temperature(ask):
     no = httpx.Response(400, json={"error": {"message": "Unsupported value: 'temperature' does not support 0.7"}})
     assert ask(cfg, no, chat("{}", prompt_tokens=10, completion_tokens=5)) == {}
     assert "temperature" not in ask.sent[1][1] and "response_format" in ask.sent[1][1]
+
+
+def test_a_long_question_fits_into_a_local_model(ask):
+    cfg = {**CLAUDE, "llm_provider": "ollama", "llm_model": "llama3.1:8b", "llm_base_url": "http://localhost:11434"}
+    answer = httpx.Response(200, json={"message": {"content": "{}"}, "prompt_eval_count": 1, "eval_count": 1})
+    ask(cfg, answer)
+    assert "num_ctx" not in ask.sent[0][1]["options"]  # Ollama's own choice
+    assert llm._context_size("x" * 30_000) == 12_288 and llm._context_size("x" * 10**6) == 32_768
 
 
 def test_a_busy_provider_is_asked_again(ask):
@@ -158,7 +166,7 @@ def test_choosing_a_backup_and_a_budget(boss):
     full = {**main, "fallback": BACKUP, "monthly_tokens": 5000}
     assert boss.ok("PUT", "/ai/choice", **full) == full == boss.get("/ai/choice")
     p = prefs(boss)
-    assert p["llm_keys"] == {"claude": "sk-claude-secret", "gemini": "sk-gemini-secret"} and p["llm_fallback"] == BACKUP
+    assert p["llm_keys"] == {"claude": "sk-claude-secret", "gemini": "sk-gemini-secret"} and p["llm_fallback"].items() >= BACKUP.items()
     assert p["llm_rank"] is True
     boss.ok("DELETE", "/ai/providers/gemini/key")
     assert boss.get("/ai/choice") == {**full, "fallback": None} and prefs(boss)["llm_fallback"] is None
@@ -195,3 +203,46 @@ def test_a_broken_log_does_not_lose_the_answer(boss, ask, monkeypatch):
     from app.modules.ai_gateway.models import AiRun as ai_run
     port.refusal = lambda: None
     assert ask(CLAUDE, claude('{"a": 1}'), port=port) == {"a": 1}
+
+
+# ---------------------------------------------------------------- AI on the operator's own computer
+@pytest.fixture
+def own_ai(monkeypatch):
+    monkeypatch.setattr(get_settings(), "local_ai", "ollama=http://localhost:11999/, lmstudio=http://127.0.0.1:1234/v1")
+    asked = []
+    monkeypatch.setattr(ai.llm, "list_models", lambda p, url, key="": asked.append((p, url, key)) or [
+        "llama3.1:8b" if p == "ollama" else "gemini-3.5-flash"])
+    return asked
+
+
+def test_local_ai_needs_no_key_and_keeps_to_its_address(agency, own_ai, monkeypatch):
+    who = agency()
+    listed = {p["id"]: p for p in who.get("/ai/providers")["items"]}
+    assert {i for i, p in listed.items() if p["local"]} == {"ollama", "lmstudio"} and "openai" not in listed
+    assert who.get("/ai/providers/ollama/models")["items"] == ["llama3.1:8b"]
+    assert own_ai == [("ollama", "http://localhost:11999", "")]
+    assert code(who("PUT", "/ai/providers/ollama/key", key="sk-not-needed-1")) == (409, "wrong_state")
+    who.ok("PUT", "/ai/providers/gemini/key", key="sk-gemini-secret")
+    own = {"provider": "ollama", "model": "llama3.1:8b"}
+    who.ok("PUT", "/ai/choice", **own, fallback=BACKUP)
+    p = prefs(who)
+    assert (p["llm_provider"], p["llm_base_url"], p["llm_keys"]) == (
+        "ollama", "http://localhost:11999", {"gemini": "sk-gemini-secret"})
+    who.ok("PUT", "/ai/choice", **BACKUP, fallback=own)
+    assert prefs(who)["llm_fallback"] == {**own, "url": "http://localhost:11999"}
+    who.ok("PUT", "/ai/choice", **own)
+    monkeypatch.setattr(get_settings(), "local_ai", "")  # the operator took it away: clips are made without AI
+    assert prefs(who) == {} and all(not p["local"] for p in who.get("/ai/providers")["items"])
+    assert code(who("GET", "/ai/providers/ollama/models")) == (404, "not_found")
+
+
+def test_a_local_backup_is_asked_at_its_address_without_a_key(ask):
+    cfg = {**CLAUDE, "llm_fallback": {"provider": "lmstudio", "model": "m", "url": "http://mac.internal:1234/v1"}}
+    assert ask(cfg, httpx.Response(401), chat("{}", prompt_tokens=1, completion_tokens=1)) == {}
+    assert [host for host, _ in ask.sent] == ["api.anthropic.com", "mac.internal"]
+
+
+@pytest.mark.parametrize("bad", ["ollama", "claude=https://x.example", "ollama=file:///etc", "ollama=http://u:p@h"])
+def test_a_malformed_local_ai_stops_the_start(bad):
+    with pytest.raises(ValueError, match="LOCAL_AI"):
+        Settings(local_ai=bad)
