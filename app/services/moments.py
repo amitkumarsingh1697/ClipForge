@@ -30,7 +30,9 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.config import get_settings
 from app.engine.context import carry
+from app.services import ingest
 
 log = logging.getLogger(__name__)
 
@@ -68,15 +70,13 @@ def download_sections(url: str, ranges: list[tuple[float, float]], dest_dir: Pat
     import yt_dlp
     from yt_dlp.utils import download_range_func
 
-    from app.services.ingest import _progress_hook, _ydl_opts
-
     dest_dir.mkdir(parents=True, exist_ok=True)
-    opts = _ydl_opts(dest_dir, max_height, False)
+    opts = ingest._ydl_opts(dest_dir, max_height, False)
     opts.update({"outtmpl": str(dest_dir / "%(id)s_%(section_start)06d.%(ext)s"),
                  "download_ranges": download_range_func(None, [(a, b) for a, b in ranges]),
                  "force_keyframes_at_cuts": False})
     if on_progress is not None:
-        opts["progress_hooks"] = [_progress_hook(on_progress)]
+        opts["progress_hooks"] = [ingest._progress_hook(on_progress)]
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
     vid = info.get("id") or ""
@@ -253,11 +253,13 @@ class YouTubeChat(ChatSource):
             f.unlink(missing_ok=True)
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "yt_dlp", "--skip-download", "--write-subs", "--sub-langs", "live_chat",
-             "--no-warnings", "--quiet", "-o", str(self.work_dir / "chat"), self.url],
+             *(["--proxy", proxy] if (proxy := get_settings().fetch_proxy) else []), "--no-warnings", "--quiet", "-o", str(self.work_dir / "chat"), self.url],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         pos: dict[str, int] = {}
         while not self._stop.is_set():
             for f in self.work_dir.glob("chat*live_chat.json*"):
+                if "-Frag" in f.name:  # a piece on its way into the file, in the site's own form
+                    continue
                 with open(f, "rb") as fh:
                     fh.seek(pos.get(f.name, 0))
                     chunk = fh.read()
@@ -278,6 +280,8 @@ class YouTubeChat(ChatSource):
         try:
             d = json.loads(line)
         except ValueError:
+            return
+        if not isinstance(d, dict):
             return
         for act in (d.get("replayChatItemAction") or {}).get("actions") or []:
             item = ((act.get("addChatItemAction") or {}).get("item") or {})
@@ -384,8 +388,10 @@ class RollingBuffer:
         self.list_file = out_dir / "buffer.csv"
         self.list_file.write_text("")
         cmd = ["ffmpeg", "-y", "-v", "error"]
+        only, env = ingest.ffmpeg_way_out()
         for src in urls:
             if str(src).startswith("http"):
+                cmd += only
                 cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "10"]
                 if headers:
                     cmd += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
@@ -398,7 +404,7 @@ class RollingBuffer:
                 "-reset_timestamps", "1", "-segment_list", str(self.list_file), "-segment_list_type", "csv",
                 "-segment_format", "mp4", "-segment_format_options", "movflags=+faststart",
                 str(out_dir / "buf_%03d.mp4")]
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=env)
         self.segments: collections.deque[dict] = collections.deque(maxlen=self.wrap - 1)
         self._read = 0
         self.total_s = 0.0

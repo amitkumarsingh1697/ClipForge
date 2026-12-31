@@ -235,6 +235,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db, 
     theirs["export_id"] = a.ok("POST", "/exports")["items"][0]["id"]
     theirs["comment_id"] = a.ok("POST", f"{path}/comments", version=1, body="Hm")["items"][0]["id"]
     theirs["template_id"] = a.ok("POST", "/templates", name="Fast")["id"]
+    theirs["moment_id"] = theirs["source_id"]  # a real one is tried in test_live_hosted.py
     theirs["text_id"] = a.ok("POST", f"{path}/texts", kind="linkedin", body="Hello")["id"]
     bodies = {"/templates": {"name": "x"}, "/{template_id}": {"name": "x"}, "/texts": {"kind": "x", "body": "x"}, "/rewrite": {"base_version": 1},
               "/{text_id}": {"base_version": 1, "body": "x"}, "/approval": {"base_version": 1, "approved": True}, "/uploads": {"client_id": c, "name": "v.mp4", "bytes": 1}, "/parts": {"numbers": [1]}, "/clients": {"name": "x"},
@@ -245,6 +246,7 @@ def test_another_agency_gets_404_on_every_route(storage, api, agency, hire, db, 
               "/client-decision": {"version": 1, "decision": "approved", "on_behalf_of": "x", "reason": "x"},
               "/approval-requests": {"version": 1}, "/{comment_id}": {"resolved": True},
               "/comments": {"version": 1, "body": "x"}, "/decisions": {"decision": "approved", "content_hash": "0" * 64},
+              "/live": {"project_id": theirs["project_id"], "url": "https://videos.test/x"}, "/clips": {"start_s": 0, "end_s": 20},
               "/sources": {"project_id": theirs["project_id"], "upload_id": upload},
               "/posts": {"clip_id": theirs["clip_id"], "version": 1, "accounts": [{"account_id": theirs["account_id"]}]},
               "/{post_id}": {"publish_at": (datetime.now(UTC) + timedelta(days=2)).isoformat()}, "/resolve": {"posted": True},

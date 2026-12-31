@@ -54,6 +54,16 @@ services:
     mem_limit: ${WORKER_MEMORY:-4g}
     deploy: { replicas: "${WORKERS:-1}" }  # one for each 4 CPUs
 
+  # Watches live streams. Only useful with VIDEO_LINKS:  docker compose --profile live up -d
+  live:
+    <<: *app
+    profiles: [live]
+    command: python -m app.modules.production.worker --live
+    volumes: ["live-work:/work"]
+    networks: [database, internet]
+    stop_grace_period: 20s
+    deploy: { replicas: "${LIVE_STREAMS:-1}" }  # one for each stream at the same time
+
   courier:
     <<: *app
     command: python -m app.courier
@@ -97,4 +107,4 @@ networks:
   database: { internal: true }  # no way in or out
   internet: {}
 
-volumes: { database: {}, certificates: {}, api-work: {}, worker-work: {}, courier-work: {} }
+volumes: { database: {}, certificates: {}, api-work: {}, worker-work: {}, live-work: {}, courier-work: {} }

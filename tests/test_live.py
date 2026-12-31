@@ -1,5 +1,6 @@
 """P-6 Live Studio: moments, choosing them, going on after an interruption, and disk use with limits."""
 import itertools
+import json
 import os
 import shutil
 import subprocess
@@ -350,3 +351,31 @@ def test_is_a_playlist_over(monkeypatch, answer, ended):
         return httpx.Response(answer[0], text=answer[1])
     monkeypatch.setattr(httpx, "get", get)
     assert ingest.playlist_ended("https://x/live.m3u8") is ended
+
+
+def test_only_whole_chat_lines_are_read(tmp_path, monkeypatch):
+    """yt-dlp keeps the piece it is loading next to the file, and that one is not made of chat lines."""
+    line = {"replayChatItemAction": {"actions": [{"addChatItemAction": {"item": {"liveChatTextMessageRenderer": {
+        "message": {"runs": [{"text": "clip it"}]}, "timestampUsec": str(int(time.time() * 1e6))}}}}]}}
+    chat = moments.YouTubeChat("https://youtu.be/x", tmp_path)
+
+    class Reader:
+        returncode, stderr = 0, None
+
+        def __init__(self, *a, **k):
+            (tmp_path / "chat.live_chat.json.part").write_text(json.dumps(line) + '\n"text"\n')
+            (tmp_path / "chat.live_chat.json.part-Frag5").write_text(json.dumps(line) + "\n")
+
+        def poll(self):
+            return 0
+    monkeypatch.setattr(moments.subprocess, "Popen", Reader)
+    chat.run()
+    assert len(chat.messages) == 1
+
+
+def test_a_channels_live_address_leads_to_its_stream(monkeypatch):
+    import yt_dlp
+    answers = {"https://youtube.test/@a/live": {"_type": "url", "url": "https://youtube.test/watch?v=1"},
+               "https://youtube.test/watch?v=1": {"title": "On air", "live_status": "is_live"}}
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", lambda self, url, **k: answers[url])
+    assert ingest.probe_url("https://youtube.test/@a/live")["title"] == "On air"

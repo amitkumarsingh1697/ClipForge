@@ -72,6 +72,7 @@ export const ACTIONS: Record<string, string> = {
   'role.changed': 'changed the role',
   'role.created': 'created the role',
   'source.added': 'added a video',
+  'moment.chosen': 'made a clip from a moment of a live stream',
   'source.deleted': 'deleted a video',
   'upload.completed': 'uploaded a file',
   'workspace.changed': 'changed the workspace settings',

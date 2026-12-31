@@ -8,4 +8,4 @@ export const overviewQuery = queryOptions({
   retry: false,
 })
 
-export const JOB_KIND: Record<string, string> = { ingest: 'Watching a video', render: 'Making a clip', preview: 'Making a preview', write: 'Writing texts' }
+export const JOB_KIND: Record<string, string> = { ingest: 'Watching a video', live: 'Live stream', render: 'Making a clip', preview: 'Making a preview', write: 'Writing texts' }

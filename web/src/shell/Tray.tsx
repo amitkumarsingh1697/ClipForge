@@ -21,7 +21,7 @@ type Job = Schemas['JobOut']
 function Row({ job, onClose }: { job: Job; onClose: () => void }) {
   const { slug } = useWorkspace()
   const { stop, retry } = useJob()
-  const name = job.title || (job.kind === 'ingest' ? 'Video' : 'Clip')
+  const name = job.title || (job.kind === 'render' ? 'Clip' : 'Video')
   const active = moving({ job })
   const now = job.progress.find((s) => s.state === 'active')
   return (
@@ -42,7 +42,7 @@ function Row({ job, onClose }: { job: Job; onClose: () => void }) {
         {active ? (
           <Button look="ghost" icon={Square} busy={stop.isPending || job.cancel_requested} onClick={() => stop.mutate(job.id)}>Stop</Button>
         ) : job.status === 'succeeded' ? (
-          <Status tone="good">{job.kind === 'ingest' ? 'Moments found' : 'Clip ready'}</Status>
+          <Status tone="good">{job.kind === 'ingest' ? 'Moments found' : job.kind === 'live' ? 'Stream ended' : 'Clip ready'}</Status>
         ) : (
           <Button icon={RotateCcw} busy={retry.isPending} onClick={() => retry.mutate(job.id)}>Try again</Button>
         )}
@@ -50,7 +50,7 @@ function Row({ job, onClose }: { job: Job; onClose: () => void }) {
       {job.status === 'queued' && <Status tone="wait">Waiting</Status>}
       {job.status === 'running' && (
         <>
-          <Progress label={`Progress of ${name}`} share={overall(job.progress)} />
+          {job.kind !== 'live' && <Progress label={`Progress of ${name}`} share={overall(job.progress)} />}
           <p className="text-sm text-text-2">{now?.label ?? 'Starting'}</p>
         </>
       )}

@@ -49,7 +49,7 @@ def _visible(ctx: Context, model: type) -> Select:
     return select(model).where(model.client_id.in_(clients.visible_ids(ctx)))
 
 
-def _load(s: TenantSession, ctx: Context, model: type, row_id: uuid.UUID, name: str, lock: bool = False) -> Any:
+def load(s: TenantSession, ctx: Context, model: type, row_id: uuid.UUID, name: str, lock: bool = False) -> Any:
     q = _visible(ctx, model).where(model.id == row_id)
     row = s.scalar(q.with_for_update() if lock else q)
     if row is None:
@@ -101,14 +101,14 @@ def projects(ctx: Context, limit: int, after: After, mine: bool = False, by_due:
 
 def project(ctx: Context, project_id: uuid.UUID) -> ContentProject:
     with ctx.session() as s:
-        return _load(s, ctx, ContentProject, project_id, "project")
+        return load(s, ctx, ContentProject, project_id, "project")
 
 
 def counts(ctx: Context, project_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[int, int, int]]:
     """(videos, clips, finished clips) of each project."""
     with ctx.session() as s:
         videos = dict(s.execute(select(SourceVideo.project_id, func.count()).where(
-            SourceVideo.project_id.in_(project_ids)).group_by(SourceVideo.project_id)).all())
+            SourceVideo.project_id.in_(project_ids), SourceVideo.live_id.is_(None)).group_by(SourceVideo.project_id)).all())
         clips = {p: (n, ready) for p, n, ready in s.execute(
             select(Clip.project_id, func.count(), func.count().filter(Clip.render_status == "ready"))
             .where(Clip.project_id.in_(project_ids)).group_by(Clip.project_id))}
@@ -152,7 +152,7 @@ def create_project(ctx: Context, brand_id: uuid.UUID, values: dict) -> ContentPr
 
 def change_project(ctx: Context, project_id: uuid.UUID, values: dict) -> ContentProject:
     with ctx.session() as s:
-        row = _load(s, ctx, ContentProject, project_id, "project", lock=True)
+        row = load(s, ctx, ContentProject, project_id, "project", lock=True)
         _check_links(s, row, values)
         before = row.owner_membership_id
         for k, v in values.items():
@@ -168,17 +168,17 @@ def change_project(ctx: Context, project_id: uuid.UUID, values: dict) -> Content
 # ---------------------------------------------------------------- source videos
 def sources(ctx: Context, limit: int, after: After, **filters: Any) -> list[SourceVideo]:
     with ctx.session() as s:
-        return list(s.scalars(_page(_visible(ctx, SourceVideo), SourceVideo, limit, after, **filters)))
+        return list(s.scalars(_page(_visible(ctx, SourceVideo).where(SourceVideo.live_id.is_(None)), SourceVideo, limit, after, **filters)))
 
 
 def source(ctx: Context, source_id: uuid.UUID) -> SourceVideo:
     with ctx.session() as s:
-        return _load(s, ctx, SourceVideo, source_id, "video")
+        return load(s, ctx, SourceVideo, source_id, "video")
 
 
 def takes_videos(s: TenantSession, ctx: Context, project_id: uuid.UUID) -> ContentProject:
     """The project, if videos can be added to it now."""
-    project = _load(s, ctx, ContentProject, project_id, "project")
+    project = load(s, ctx, ContentProject, project_id, "project")
     billing.need(s, "processing_minutes", 0.01)  # a video's length is known when the worker opens it, and checked there
     client = clients.load(s, ctx, project.client_id)
     if client.status == "archived":
@@ -188,17 +188,17 @@ def takes_videos(s: TenantSession, ctx: Context, project_id: uuid.UUID) -> Conte
     return project
 
 
-def _add(s: TenantSession, ctx: Context, project: ContentProject, name: str, title: str | None, options: dict,
-         **values: Any) -> SourceVideo:
+def add_row(s: TenantSession, ctx: Context, project: ContentProject, name: str, title: str | None, options: dict,
+            job: str = "ingest", notes: dict | None = None, **values: Any) -> SourceVideo:
     """The search for its best moments is queued."""
     kit = s.scalar(select(Brand.kit).where(Brand.id == project.brand_id))
     chosen = {k: kit[k] for k in ("formats", "caption_style", "ranking") if kit.get(k)} | project.options | options
     row = SourceVideo(client_id=project.client_id, project_id=project.id, origin_name=name,
-                      title=title or PurePath(name).stem[:100], engine_meta={"options": chosen}, created_by=ctx.user_id,
+                      title=title or PurePath(name).stem[:100], engine_meta={"options": chosen, **(notes or {})}, created_by=ctx.user_id,
                       **values)
     s.add(row)
     s.flush()
-    jobs.enqueue(s, "ingest", row.client_id, row.id)
+    jobs.enqueue(s, job, row.client_id, row.id)
     record(s, ctx, "source.added", "source", row.id, client_id=row.client_id, title=row.title)
     return row
 
@@ -211,7 +211,7 @@ def add_source(ctx: Context, project_id: uuid.UUID, upload_id: uuid.UUID, title:
         upload = uploads.take(s, ctx, upload_id)
         if upload.client_id != project.client_id:
             raise ApiError(409, "wrong_state", "This file was uploaded for another client.")
-        return _add(s, ctx, project, upload.name, title, options, origin="upload", object_key=upload.object_key,
+        return add_row(s, ctx, project, upload.name, title, options, origin="upload", object_key=upload.object_key,
                     bytes=upload.bytes)
 
 
@@ -220,7 +220,7 @@ def add_from_drive(s: TenantSession, ctx: Context, project_id: uuid.UUID, file_i
     """Its place in storage is taken now and counts for the plan. The worker fills it before it looks for moments."""
     project = takes_videos(s, ctx, project_id)
     billing.need(s, "storage_gb", size / billing.GB)
-    return _add(s, ctx, project, name, None, {}, origin="drive", drive_file_id=file_id, bytes=size,
+    return add_row(s, ctx, project, name, None, {}, origin="drive", drive_file_id=file_id, bytes=size,
                 object_key=storage.new_key(ctx.org_id, project.client_id, "source", ext))
 
 
@@ -236,17 +236,17 @@ def add_from_link(ctx: Context, project_id: uuid.UUID, url: str, title: str | No
         if s.scalar(select(SourceVideo.id).where(SourceVideo.project_id == project_id, SourceVideo.origin == "url",
                                                  SourceVideo.origin_name == url)):
             raise ApiError(409, "wrong_state", "This link is in this project already.")
-        row = _add(s, ctx, project, url, title or "Video from a link", options, origin="url",
-                   object_key=storage.new_key(ctx.org_id, project.client_id, "source", ".mp4"))
-        row.engine_meta = {**row.engine_meta, "named": title is not None}
-        return row
+        return add_row(s, ctx, project, url, title or "Video from a link", options, origin="url",
+                       notes={"named": title is not None},
+                       object_key=storage.new_key(ctx.org_id, project.client_id, "source", ".mp4"))
 
 
 def delete_source(ctx: Context, source_id: uuid.UUID) -> None:
     """With its clips. Their files follow within a minute: the database notes them in unused_files."""
     with ctx.session() as s:
-        row = _load(s, ctx, SourceVideo, source_id, "video", lock=True)
-        clip_ids = list(s.scalars(select(Clip.id).where(Clip.source_id == row.id).with_for_update()))
+        row = load(s, ctx, SourceVideo, source_id, "video", lock=True)
+        moments = select(SourceVideo.id).where(SourceVideo.live_id == row.id)
+        clip_ids = list(s.scalars(select(Clip.id).where((Clip.source_id == row.id) | Clip.source_id.in_(moments)).with_for_update()))
         jobs.forget(s, [row.id, *clip_ids])
         record(s, ctx, "source.deleted", "source", row.id, client_id=row.client_id, title=row.title,
                clips=len(clip_ids))
@@ -292,7 +292,7 @@ def clip_list(ctx: Context, limit: int, after: After, mine: bool = False, unplan
 def assign(ctx: Context, clip_id: uuid.UUID, values: dict) -> None:
     """Who does this clip, and until when."""
     with ctx.session() as s:
-        row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
+        row = load(s, ctx, Clip, clip_id, "clip", lock=True)
         new = values.get("editor_membership_id")
         given = new if new != row.editor_membership_id else None
         clients.check_staff(s, row.client_id, given)
@@ -364,7 +364,7 @@ def dashboard(ctx: Context, days: int = 14, rows: int = 6) -> dict:
 
 def versions(ctx: Context, clip_id: uuid.UUID) -> list[ClipVersion]:
     with ctx.session() as s:
-        _load(s, ctx, Clip, clip_id, "clip")
+        load(s, ctx, Clip, clip_id, "clip")
         return list(s.scalars(select(ClipVersion).where(ClipVersion.clip_id == clip_id)
                               .order_by(ClipVersion.version.desc())))
 
@@ -372,7 +372,7 @@ def versions(ctx: Context, clip_id: uuid.UUID) -> list[ClipVersion]:
 def version(ctx: Context, clip_id: uuid.UUID, number: int | None) -> tuple[Clip, ClipVersion]:
     """One finished version, the current one by default."""
     with ctx.session() as s:
-        row = _load(s, ctx, Clip, clip_id, "clip")
+        row = load(s, ctx, Clip, clip_id, "clip")
         found = s.scalar(select(ClipVersion).where(ClipVersion.clip_id == clip_id, ClipVersion.version == number
                                                    if number else ClipVersion.id == row.current_version_id))
     if found is None:
@@ -401,7 +401,7 @@ def check(ctx: Context, clip_id: uuid.UUID) -> tuple[int, list[dict]]:
 def editing(ctx: Context, clip_id: uuid.UUID) -> dict:
     """Everything the clip editor starts from."""
     with ctx.session() as s:
-        row = _load(s, ctx, Clip, clip_id, "clip")
+        row = load(s, ctx, Clip, clip_id, "clip")
         source = s.get(SourceVideo, row.source_id)
         current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
     meta = row.engine_meta
@@ -423,7 +423,7 @@ def editing(ctx: Context, clip_id: uuid.UUID) -> dict:
 
 def delete_clip(ctx: Context, clip_id: uuid.UUID) -> None:
     with ctx.session() as s:
-        row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
+        row = load(s, ctx, Clip, clip_id, "clip", lock=True)
         jobs.forget(s, [row.id])
         record(s, ctx, "clip.deleted", "clip", row.id, client_id=row.client_id, title=row.title)
         s.delete(row)
@@ -490,7 +490,7 @@ def _correct(row: Clip, source: SourceVideo, found: list[dict]) -> dict:
 
 def _to_edit(s: TenantSession, ctx: Context, clip_id: uuid.UUID, base_version: int) -> tuple[Clip, ClipVersion | None]:
     """The clip and its current version, if that is the one this person saw, and nothing is at work on it."""
-    row = _load(s, ctx, Clip, clip_id, "clip", lock=True)
+    row = load(s, ctx, Clip, clip_id, "clip", lock=True)
     current = s.get(ClipVersion, row.current_version_id) if row.current_version_id else None
     if (current.version if current else 0) != base_version:
         raise ApiError(409, "version_changed", "There is a newer version of this clip. Reload it first.")

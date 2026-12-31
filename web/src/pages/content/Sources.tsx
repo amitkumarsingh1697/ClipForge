@@ -1,12 +1,13 @@
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronDown, Ellipsis, RotateCcw, Square, Trash2 } from 'lucide-react'
+import { ChevronDown, Ellipsis, Radio, RotateCcw, Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, get } from '@/api/client'
 import { contentChanged, sourceStatus, type Source } from '@/lib/content'
 import { ago, duration, size } from '@/lib/format'
 import { useWorkspace } from '@/lib/session'
 import { Button, IconButton } from '@/ui/Button'
+import { ButtonLink } from '@/ui/ButtonLink'
 import { Confirm } from '@/ui/Dialog'
 import { cx } from '@/ui/cx'
 import { Menu, MenuItem } from '@/ui/Menu'
@@ -56,6 +57,11 @@ export function SourceRow({ source: s, showClient }: { source: Source; showClien
               Try again
             </Button>
           )}
+          {s.live && (
+            <ButtonLink icon={Radio} to="/w/$slug/projects/$projectId/live/$sourceId" params={{ slug, projectId: s.project_id, sourceId: s.id }}>
+              {active ? 'Watch live' : 'Moments'}
+            </ButtonLink>
+          )}
           {s.progress.length > 0 && (
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-9 items-center gap-1 rounded-control px-2.5 text-text-2 hover:bg-surface-2 hover:text-text max-md:h-11">
               Steps <ChevronDown size={16} className={cx('transition-transform', open && 'rotate-180')} aria-hidden />
@@ -77,7 +83,7 @@ export function SourceRow({ source: s, showClient }: { source: Source; showClien
       </div>
       {job?.status === 'running' && (
         <div className="mt-2.5 grid gap-1.5">
-          <Progress label={`Progress of ${name}`} share={overall(s.progress)} />
+          {!s.live && <Progress label={`Progress of ${name}`} share={overall(s.progress)} />}
           {now && <p className="text-sm text-text-2">{now.label}</p>}
         </div>
       )}

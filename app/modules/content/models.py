@@ -54,6 +54,10 @@ class SourceVideo(HasId, TenantOwned, Base):
         ForeignKeyConstraint(["org_id", "client_id", "project_id"],
                              ["content_projects.org_id", "content_projects.client_id", "content_projects.id"],
                              ondelete="CASCADE"),
+        ForeignKeyConstraint(["org_id", "project_id", "live_id"],
+                             ["source_videos.org_id", "source_videos.project_id", "source_videos.id"],
+                             name="source_videos_live_fkey", ondelete="CASCADE"),
+        Index("source_videos_live_idx", "org_id", "live_id", postgresql_where=text("live_id IS NOT NULL")),
         Index("source_videos_client_idx", "org_id", "client_id", text("created_at DESC")))
 
     client_id: Mapped[uuid.UUID]
@@ -61,6 +65,7 @@ class SourceVideo(HasId, TenantOwned, Base):
     origin: Mapped[str]
     origin_name: Mapped[str | None]
     drive_file_id: Mapped[str | None]
+    live_id: Mapped[uuid.UUID | None]  # a moment of this stream
     title: Mapped[str | None]
     object_key: Mapped[str | None] = mapped_column(unique=True)
     bytes: Mapped[int | None] = mapped_column(BigInteger)
